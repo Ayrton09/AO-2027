@@ -2,12 +2,18 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
-## 1.1.5 (en preparación)
+## 1.1.5 (2026-11-28)
+
+Esta versión cambia cuándo salen a pelear los bots: ya no buscan pelea en la puerta de un pueblo, cargados, ni contra uno mucho más débil. Mueren menos y los más chicos pueden progresar.
 
 ### Bots
 
 - Los bots ya no salen a buscar pelea en la puerta de un pueblo, por donde pasan todos al entrar y salir, ni cuando van cargados con lo que juntaron. Antes casi cuatro de cada diez muertes entre bots eran al lado de la entrada a Rinkel.
 - Los bots ya no salen a cazar a uno que tiene siete niveles menos o más. Si el más débil le pega, se defiende igual. Así los más chicos pueden progresar sin que los fuertes les saquen todo.
+
+### Cómo actualizar
+
+- Actualizá el cliente de escritorio y el servidor a **1.1.5**. Si hosteás, conservá tu `Server.ini` y la carpeta `data`.
 
 ## 1.1.4 (2026-11-28)
 
