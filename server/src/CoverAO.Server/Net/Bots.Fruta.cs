@@ -16,8 +16,10 @@ public sealed partial class Bot
     /// <summary>A cuántos pasos se desvía por una fruta teniendo plata, y a cuántos la busca en el mapa sin plata.</summary>
     public const int RadioDeFrutaDePaso = 12, RadioDeFrutaSinPlata = 60;
 
-    /// <summary>Hasta cuántos mapas va a buscarla sin plata, y cada cuánto lo vuelve a intentar.</summary>
-    private const int SaltosHastaLaFruta = 3, EsperaDeLaFrutaMs = 60_000;
+    /// <summary>Hasta cuántos mapas va a buscarla sin plata, y cada cuánto lo vuelve a intentar. Desde Rinkel la más cercana a la que se
+    /// llega está a 7 (el Arroyo de Nix, que además tiene agua para la botella), y desde el Puerto a 4: con 3, en la ronda 223 (29/11)
+    /// nueve bots dijeron 174 veces que no había. Con el hambre en cero no se muere, así que el viaje largo no le cuesta.</summary>
+    private const int SaltosHastaLaFruta = 8, EsperaDeLaFrutaMs = 60_000;
 
     private long _proximaFruta;
 
