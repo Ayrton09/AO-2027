@@ -1864,9 +1864,12 @@ public sealed partial class Bot
         bool venderAlcanza = VenderAlcanzaParaElegirlo(faltaComida || faltaBebida, PlataDe(sentidos),
                                                        ReservaPara(sentidos, comida: true, bebida: true));
 
+        bool soloLosHechizos = false;
         bool Sirve(int ficha)
         {
             if (_entorno.Datos.Npc(ficha) is not { StockItems: { Count: > 0 } stock } mercader) return false;
+            // CRUZANDO POR LOS HECHIZOS, SÓLO EL QUE LOS VENDE: ver `CruzaPorLosHechizos`.
+            if (soloLosHechizos) return stock.Any(s => ValeElViajePorElPergamino(sentidos, (short)s.ObjIndex, sobraParaEquipo));
             // DESNUDO, AL QUE VENDE ROPA ANTES QUE A NADIE: ver `ElDesnudoVaPorLaRopa`.
             if (ElDesnudoVaPorLaRopa(desnudo, hayRopaAlAlcance)) return VendeRopa(ficha);
             if (primeroLasPociones) return stock.Any(s => EsPocionDeVida((short)s.ObjIndex));
@@ -1942,6 +1945,8 @@ public sealed partial class Bot
         // bolsones 382/394/66 y 275, que salen sólo por el 65 o el 195 y huyen de sus Lobos, salían a Rinkel cada minuto y medio y
         // el viaje daba "desde acá no se llega" en el acto: 89 de 89 dentro de los cinco minutos de una huida.
         pisableParaComprar = SinHuidas(pisableParaComprar, sentidos.Mapa);
+        // Y POR LOS HECHIZOS, SI NO HAY POR DÓNDE SIN PELIGRO, COMO CUANDO CAZA: ver `CruzaPorLosHechizos`.
+        bool cruzaPorLosHechizos = CruzaPorLosHechizos(vaPorHechizo, LeFaltaLoEsencial(), sentidos.CuantoTiene(EsPocionDeVida));
         // NO HAY NINGUNO A LA VISTA: se viaja. Se intenta DOS veces porque el primer destino se elige sin
         // conocer el mapa de llegada —desde otro mapa no se puede saber por dónde se va a entrar— y muchos
         // mercaderes están adentro de un edificio al que no se llega caminando: medido, en el mapa donde nacen
@@ -1960,6 +1965,13 @@ public sealed partial class Bot
                 if (conLaDelBanco)
                 {
                     conLaDelBanco = false;
+                    continue;
+                }
+                if (cruzaPorLosHechizos && !soloLosHechizos)
+                {
+                    soloLosHechizos = true;
+                    pisableParaComprar = SinHuidas(Pisable(sentidos), sentidos.Mapa);
+                    Console.WriteLine($"[bot {Nombre}] cruza por los hechizos desde m{sentidos.Mapa}");
                     continue;
                 }
                 // SIN TIENDA A LA QUE SE LLEGUE CAMINANDO, LA RUNA. Hay mapas a los que se entra y de los que no se
@@ -8782,7 +8794,7 @@ public sealed partial class Bot
     private const int GolpeTolerableSinPociones = GolpeTolerable * 2;
 
     /// <summary>Con menos pociones de vida que éstas pelea como el que no tiene ninguna: dos o tres peleas duras se las comen.</summary>
-    private const int PocionesParaPelear = 10;
+    public const int PocionesParaPelear = 10;
 
     /// <summary>
     /// ¿ESTA POCIÓN CURA EL VENENO? No alcanza con el SubTipo: el 5 es "lanza un hechizo sobre quien la
