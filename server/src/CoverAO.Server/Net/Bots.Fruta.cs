@@ -54,7 +54,7 @@ public sealed partial class Bot
         int plata = PlataDe(sentidos);
         bool pobre = plata < PlataDelPozo;
         var fruta = FrutaMasCercana(sentidos, pobre ? RadioDeFrutaSinPlata : RadioDeFrutaDePaso);
-        if (!VaPorLaFruta(true, plata, fruta?.Pasos ?? int.MaxValue))
+        if (fruta is null)
         {
             // SIN PLATA Y SIN FRUTA EN ESTE MAPA, A OTRO: ver la clase.
             if (!pobre) return false;
@@ -69,8 +69,9 @@ public sealed partial class Bot
             await IrHastaAsync(transporte, sentidos, lejos.Mapa, lejos.X, lejos.Y, cerrada, ct, 2);
             return true;
         }
+        if (!VaPorLaFruta(true, plata, fruta.Value.Pasos)) return false;
         _proximaFruta = ahora + EsperaDeLaFrutaMs / 4;
-        var (x, y) = fruta!.Value.Donde;
+        var (x, y) = fruta.Value.Donde;
         int mapa = sentidos.Mapa;
         if (fruta.Value.Pasos > 0 && !await IrHastaAsync(transporte, sentidos, mapa, x, y, cerrada, ct, tolerancia: 0)) return true;
         if (sentidos.Mapa != mapa || sentidos.Posicion != (x, y)) return true;
