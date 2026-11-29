@@ -4,6 +4,11 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 ## 1.1.6 (en preparación)
 
+### Bots
+
+- El bot que se queda sin plata y sin comida ni bebida va al banquero, saca de la bóveda lo que más vale y lo vende para comprar. Antes se quedaba quieto al lado del banco, con la energía en cero y la bóveda llena de escudos y armas: en el servidor de prueba eran casi la mitad de los bots.
+- Los bots de Rinkel compran la comida y la bebida en el Puerto aunque tengan la plata en el banco. Antes iban y venían entre los dos muelles sin comprar nada.
+
 ### Mundo
 
 - Todas las ciudades donde se puede tener el hogar, salvo Ullathorpe, tienen los dos Hechiceros que venden los hechizos para todas las clases: los de ataque, parálisis y maldiciones, y los de cura, invisibilidad y llamados. Los hechizos de cada clase se siguen vendiendo en Rinkel, Banderbill y Suramei; por eso Nueva Esperanza y Tiama ya no tienen al Druida y al Clérigo de la 1.1.4.
