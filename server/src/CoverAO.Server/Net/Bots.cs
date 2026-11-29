@@ -1962,9 +1962,13 @@ public sealed partial class Bot
                 // se venden en el Puerto (99), que no tiene banquero, y el pueblo, que sí tiene, no las vende. Medido en las rondas 213 y
                 // 215 (29/11): Elmo y Kael, con 3.172 encima y 24.158 en el banco, iban y venían entre el 99 y el 100 sin comer los 30
                 // minutos, con la energía en cero, al lado del Tabernero.
+                // Los dos reintentos NO GASTAN EL INTENTO: los caminos caros (la puerta, el viaje al pueblo) se prueban sólo en el
+                // primero (`TocaProbarLosCaminosCaros`). Gastándolo, en la ronda 225 (29/11) Bruma cruzó 45 veces y no llegó nunca, y
+                // los que antes aprendían (Rufo, Kael y Nadia) dejaron de aprender.
                 if (conLaDelBanco)
                 {
                     conLaDelBanco = false;
+                    intento--;
                     continue;
                 }
                 if (cruzaPorLosHechizos && !soloLosHechizos)
@@ -1972,6 +1976,7 @@ public sealed partial class Bot
                     soloLosHechizos = true;
                     pisableParaComprar = SinHuidas(Pisable(sentidos), sentidos.Mapa);
                     Console.WriteLine($"[bot {Nombre}] cruza por los hechizos desde m{sentidos.Mapa}");
+                    intento--;
                     continue;
                 }
                 // SIN TIENDA A LA QUE SE LLEGUE CAMINANDO, LA RUNA. Hay mapas a los que se entra y de los que no se
