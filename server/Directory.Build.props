@@ -2,8 +2,8 @@
   <!-- Versión de todos los proyectos .NET del server. Debe coincidir con /VERSION en la raíz
        y Build.Version al publicar un release. El ingreso exige esa misma versión. -->
   <PropertyGroup>
-    <Version>1.1.8</Version>
-    <AssemblyVersion>1.1.8.0</AssemblyVersion>
-    <FileVersion>1.1.8.0</FileVersion>
+    <Version>1.1.9</Version>
+    <AssemblyVersion>1.1.9.0</AssemblyVersion>
+    <FileVersion>1.1.9.0</FileVersion>
   </PropertyGroup>
 </Project>
