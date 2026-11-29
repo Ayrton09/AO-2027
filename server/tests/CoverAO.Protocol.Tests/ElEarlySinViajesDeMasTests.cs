@@ -11,9 +11,8 @@ namespace CoverAO.Protocol.Tests;
 /// </summary>
 public class ElEarlySinViajesDeMasTests
 {
-    /// <summary>Las pociones de vida que el bot quiere para pelear: la constante privada de <c>Bot</c>, leída y no copiada.</summary>
-    private static int PocionesParaPelear =>
-        (int)typeof(Bot).GetField("PocionesParaPelear", BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!;
+    /// <summary>Las pociones de vida que el bot quiere para pelear: la constante de <c>Bot</c>, leída y no copiada.</summary>
+    private const int PocionesParaPelear = Bot.PocionesParaPelear;
 
     [Fact]
     public void Envenenado_con_pociones_no_va_a_un_templo_de_otro_mapa()
