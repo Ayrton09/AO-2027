@@ -90,8 +90,11 @@ public class BotsTests
         Assert.Equal(PobladoDeBots.EntreTandasMs, PobladoDeBots.RetardoDeEntrada(true, PobladoDeBots.NuevosPorTanda));
         Assert.Equal(2 * PobladoDeBots.EntreTandasMs, PobladoDeBots.RetardoDeEntrada(true, 2 * PobladoDeBots.NuevosPorTanda));
         Assert.Equal((ServerIni.MaxBots - 1) * 1_500, PobladoDeBots.RetardoDeEntrada(esNuevo: false, ServerIni.MaxBots - 1));
-        Assert.InRange(PobladoDeBots.RetardoDeEntrada(esNuevo: true, ServerIni.MaxBots - 1),
-            (ServerIni.MaxBots - 1) / PobladoDeBots.NuevosPorTanda * PobladoDeBots.EntreTandasMs, ((ServerIni.MaxBots - 1) / PobladoDeBots.NuevosPorTanda + 1) * PobladoDeBots.EntreTandasMs - 1);
+        Assert.Equal(PobladoDeBots.NuevosPorTanda, PobladoDeBots.NuevosPorTandaPara(20));
+        Assert.Equal(84, PobladoDeBots.NuevosPorTandaPara(ServerIni.MaxBots));
+        // Con el máximo, el último nuevo entra antes de la hora.
+        int ultimo = PobladoDeBots.RetardoDeEntrada(esNuevo: true, ServerIni.MaxBots - 1, PobladoDeBots.NuevosPorTandaPara(ServerIni.MaxBots));
+        Assert.InRange(ultimo, 50 * 60_000, 60 * 60_000 - 1);
     }
 
     /// <summary>Los nombres pasan por las MISMAS reglas que las de un jugador: la del personaje (sólo letras y

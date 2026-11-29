@@ -279,9 +279,16 @@ public sealed class PobladoDeBots
     /// <summary>Cuánto se espera entre una tanda de nuevos y la siguiente.</summary>
     public const int EntreTandasMs = 5 * 60_000;
 
+    /// <summary>En cuántas tandas entran, como mucho, los nuevos: con muchos bots la tanda crece, para que estén todos adentro en
+    /// menos de una hora. Con 1000 son 84 por tanda.</summary>
+    public const int TandasComoMucho = 12;
+
+    /// <summary>Cuántos nuevos entran por tanda con <paramref name="cantidad"/> bots pedidos.</summary>
+    public static int NuevosPorTandaPara(int cantidad) => Math.Max(NuevosPorTanda, (cantidad + TandasComoMucho - 1) / TandasComoMucho);
+
     /// <summary>Cuánto espera para entrar el bot que es el <paramref name="orden"/>-ésimo de los suyos (nuevos o con personaje).</summary>
-    public static int RetardoDeEntrada(bool esNuevo, int orden) =>
-        esNuevo ? orden / NuevosPorTanda * EntreTandasMs + orden % NuevosPorTanda * EntreUnoYOtroMs
+    public static int RetardoDeEntrada(bool esNuevo, int orden, int porTanda = NuevosPorTanda) =>
+        esNuevo ? orden / porTanda * EntreTandasMs + orden % porTanda * EntreUnoYOtroMs
                 : orden * EntreUnoYOtroMs;
 
     private readonly List<Bot> _bots = new();
@@ -403,7 +410,7 @@ public sealed class PobladoDeBots
         var ajenos = nombresConsultados.Where(p => p.Value).Select(p => p.Key).ToArray();
         var poblado = new PobladoDeBots(entorno, credenciales, ajenos.Concat(elegidos));
         int cuantos = elegidos.Count;
-        int nuevos = 0, conPersonaje = 0;
+        int nuevos = 0, conPersonaje = 0, porTanda = NuevosPorTandaPara(cuantos);
 
         for (int i = 0; i < cuantos; i++)
         {
@@ -412,7 +419,7 @@ public sealed class PobladoDeBots
             var bot = new Bot(nombre, clave, entorno, semilla: Environment.TickCount + i * 7919);
             lock (poblado._bots) poblado._bots.Add(bot);   // el primero ya puede estar llamando a un relevo
             bool tienePersonaje = clave is not null && db.CharacterExists(nombre);
-            int retardo = tienePersonaje ? RetardoDeEntrada(false, conPersonaje++) : RetardoDeEntrada(true, nuevos++);
+            int retardo = tienePersonaje ? RetardoDeEntrada(false, conPersonaje++) : RetardoDeEntrada(true, nuevos++, porTanda);
             _ = Task.Run(async () =>
             {
                 try { await Task.Delay(retardo, ct); } catch (OperationCanceledException) { return; }
@@ -426,8 +433,8 @@ public sealed class PobladoDeBots
         Console.WriteLine($"BOTS: {cuantos} ({string.Join(", ", elegidos)})");
         if (ajenos.Length > 0)
             Console.WriteLine($"   no entran como bots, porque el nombre (o su cuenta _bot) ya es de un jugador: {string.Join(", ", ajenos)}.");
-        if (nuevos > NuevosPorTanda)
-            Console.WriteLine($"   {nuevos} son nuevos: entran de a {NuevosPorTanda} cada {EntreTandasMs / 60_000} minutos.");
+        if (nuevos > porTanda)
+            Console.WriteLine($"   {nuevos} son nuevos: entran de a {porTanda} cada {EntreTandasMs / 60_000} minutos.");
         if (cantidad > cuantos)
             Console.WriteLine($"   pedidos {cantidad}, pero hay {cuantos} nombres disponibles.");
         return poblado;

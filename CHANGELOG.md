@@ -2,6 +2,18 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.9 (2026-11-29)
+
+Los bots nuevos llegan más rápido.
+
+### Servidor
+
+- En un mundo nuevo todos los bots están adentro en menos de una hora: siguen entrando por tandas cada 5 minutos, pero con muchos bots la tanda es más grande. Con 1000 entran de a 84; antes, de a 6, la última tanda llegaba unas 14 horas después del arranque.
+
+### Cómo actualizar
+
+- Actualizá el servidor a **1.1.9**. Conservá tu `Server.ini` y la carpeta `data`.
+
 ## 1.1.8 (2026-11-29)
 
 Los servidores pueden tener hasta mil bots.
