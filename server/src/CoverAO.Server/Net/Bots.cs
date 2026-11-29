@@ -1099,6 +1099,8 @@ public sealed partial class Bot
             // Elmo tenía 317.400 y dejó 230.000 en el Hechicero de Rinkel. Ver `IrPorLaMonturaAsync`.
             // EL EQUIPO QUE TIENE GUARDADO, ANTES QUE COMPRAR O PEDIR PRESTADO: ver `SacarElEquipoDeLaBovedaAsync`.
             if (await SacarElEquipoDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
+            // SIN PLATA PARA COMER, VENDE LO DE LA BÓVEDA: ver `VenderLoDeLaBovedaAsync`.
+            if (await VenderLoDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await IrPorLaMonturaAsync(transporte, sentidos, cerrada, ct)) continue;
             // SIN NADA, EL PRÉSTAMO DEL BANCO: ver `PedirPrestamoAsync`.
             if (await PedirPrestamoAsync(transporte, sentidos, cerrada, ct)) continue;
