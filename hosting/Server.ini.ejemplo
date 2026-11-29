@@ -179,7 +179,7 @@ GuardiasDelCaosAtacanA=Ciudadano, Republicano, Armada, Milicia
 
 ; --- Bots --------------------------------------------------------------------
 ; Personajes que juegan solos, para que el mundo no se vea vacio. VIENEN
-; APAGADOS: 0 = ninguno. Podes configurar hasta 256 bots.
+; APAGADOS: 0 = ninguno. Podes configurar hasta 1000 bots.
 ; Entran por tandas de 6 cada 5 minutos cuando hay que crear sus personajes.
 ; Usan el mismo login y reglas que un jugador, con transporte interno por fuera
 ; del cupo de conexiones de red MaxUsers. Salen en /ONLINE y en la pagina publica.

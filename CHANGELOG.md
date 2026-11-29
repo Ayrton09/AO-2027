@@ -2,6 +2,18 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.8 (2026-11-29)
+
+Los servidores pueden tener hasta mil bots.
+
+### Servidor
+
+- `Bots` en `Server.ini` acepta hasta **1000** (antes 256), y el catálogo suma nombres hasta 1311. En un mundo nuevo los bots nuevos siguen entrando de a 6 cada 5 minutos, así que con 1000 la última tanda entra unas 14 horas después del arranque.
+
+### Cómo actualizar
+
+- Actualizá el servidor a **1.1.8** y subí `Bots` en tu `Server.ini`. Conservá tu `Server.ini` y la carpeta `data`. El cliente de escritorio no cambia, pero podés actualizarlo igual.
+
 ## 1.1.7 (2026-11-29)
 
 Esta versión pone al día lo que usan por dentro la app de escritorio, el cliente y el servidor. No cambia nada del juego.

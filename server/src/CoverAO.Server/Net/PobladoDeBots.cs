@@ -208,7 +208,32 @@ public sealed class PobladoDeBots
         "Isaro", "Jalin", "Leira", "Manel", "Nelva", "Oriel", "Pavel", "Rudra",
     };
 
-    internal static readonly IReadOnlyList<string> NombresEnOrden = [.. Nombres, .. Suplentes, .. NombresNuevos];
+    // PARA LLEGAR A LOS MIL: cada comienzo con cada final, en este orden y sin los que ya están arriba. Las dos listas sólo se
+    // pueden alargar al final de cada una, porque el lugar de un nombre decide la clase de su personaje.
+    private static readonly string[] Comienzos =
+    {
+        "Ab", "Bel", "Cor", "Dam", "Ev", "Fal", "Gor", "Hal", "Is", "Jor", "Kel", "Lor", "Mor", "Nar", "Ol", "Per", "Quen", "Ros",
+        "Sal", "Tor", "Ul", "Ven", "Yar", "Zor", "Ard", "Brel", "Cel", "Dor", "Ern", "Fel", "Gil", "Hor", "Ilm", "Jas", "Lis", "Mel",
+        "Nor", "Orm", "Ral", "Sev",
+    };
+
+    private static readonly string[] Finales =
+    {
+        "ina", "ino", "el", "an", "ia", "eo", "ira", "ar", "en", "ela", "ito", "ana", "or", "ida", "ion", "ita", "ero", "isa", "ald",
+        "ena", "ius", "ara", "ian", "ora", "ic",
+    };
+
+    private static IEnumerable<string> NombresCompuestos() =>
+        Finales.SelectMany(f => Comienzos.Select(c => c + f));
+
+    internal static readonly IReadOnlyList<string> NombresEnOrden = AgregarSinRepetir([.. Nombres, .. Suplentes, .. NombresNuevos], NombresCompuestos());
+
+    private static List<string> AgregarSinRepetir(List<string> base_, IEnumerable<string> mas)
+    {
+        var vistos = new HashSet<string>(base_, StringComparer.OrdinalIgnoreCase);
+        base_.AddRange(mas.Where(vistos.Add));
+        return base_;
+    }
     private static readonly Dictionary<string, int> OrdenPorNombre = NombresEnOrden
         .Select((nombre, orden) => (nombre, orden))
         .ToDictionary(p => p.nombre, p => p.orden, StringComparer.OrdinalIgnoreCase);

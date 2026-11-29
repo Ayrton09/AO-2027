@@ -48,7 +48,7 @@ public class BotsTests
     [Fact]
     public void Hay_un_nombre_por_cada_bot_que_el_ini_permite()
     {
-        Assert.Equal(256, ServerIni.Desde(IniFile.Parse("[INIT]\r\nBots=256\r\n")).Bots);
+        Assert.Equal(ServerIni.MaxBots, ServerIni.Desde(IniFile.Parse($"[INIT]\r\nBots={ServerIni.MaxBots}\r\n")).Bots);
         var poblado = PobladoDeBots.NombresParaArrancar(ServerIni.MaxBots, _ => false);
         Assert.Equal(ServerIni.MaxBots, poblado.Count);
         Assert.Equal(PobladoDeBots.Nombres, poblado.Take(PobladoDeBots.Nombres.Count));
@@ -61,10 +61,10 @@ public class BotsTests
         var ocupados = PobladoDeBots.NombresEnOrden.Take(64).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var seleccion = PobladoDeBots.NombresParaArrancar(ServerIni.MaxBots, ocupados.Contains, _ => null);
 
-        Assert.Equal(256, seleccion.Count);
-        Assert.Equal(256, seleccion.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(ServerIni.MaxBots, seleccion.Count);
+        Assert.Equal(ServerIni.MaxBots, seleccion.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.DoesNotContain(seleccion, ocupados.Contains);
-        Assert.Equal(PobladoDeBots.NombresEnOrden.Skip(64), seleccion);
+        Assert.Equal(PobladoDeBots.NombresEnOrden.Skip(64).Take(ServerIni.MaxBots), seleccion);
     }
 
     [Fact]
@@ -89,9 +89,9 @@ public class BotsTests
         Assert.True(PobladoDeBots.RetardoDeEntrada(true, PobladoDeBots.NuevosPorTanda - 1) < 60_000);
         Assert.Equal(PobladoDeBots.EntreTandasMs, PobladoDeBots.RetardoDeEntrada(true, PobladoDeBots.NuevosPorTanda));
         Assert.Equal(2 * PobladoDeBots.EntreTandasMs, PobladoDeBots.RetardoDeEntrada(true, 2 * PobladoDeBots.NuevosPorTanda));
-        Assert.Equal(255 * 1_500, PobladoDeBots.RetardoDeEntrada(esNuevo: false, ServerIni.MaxBots - 1));
+        Assert.Equal((ServerIni.MaxBots - 1) * 1_500, PobladoDeBots.RetardoDeEntrada(esNuevo: false, ServerIni.MaxBots - 1));
         Assert.InRange(PobladoDeBots.RetardoDeEntrada(esNuevo: true, ServerIni.MaxBots - 1),
-            42 * PobladoDeBots.EntreTandasMs, 43 * PobladoDeBots.EntreTandasMs - 1);
+            (ServerIni.MaxBots - 1) / PobladoDeBots.NuevosPorTanda * PobladoDeBots.EntreTandasMs, ((ServerIni.MaxBots - 1) / PobladoDeBots.NuevosPorTanda + 1) * PobladoDeBots.EntreTandasMs - 1);
     }
 
     /// <summary>Los nombres pasan por las MISMAS reglas que las de un jugador: la del personaje (sólo letras y

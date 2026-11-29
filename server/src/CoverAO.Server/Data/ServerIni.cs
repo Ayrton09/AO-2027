@@ -988,7 +988,7 @@ public sealed class ServerIni
     public int Bots { get; private set; }
 
     /// <summary>El techo de <see cref="Bots"/>. El catálogo tiene nombres adicionales para reemplazar los ocupados.</summary>
-    public const int MaxBots = 256;
+    public const int MaxBots = 1000;
 
     /// <summary>Privilegio del personaje según las listas del ini, o 1 (<c>PlayerType.User</c>) si no es staff.
     /// VB6 <c>UserDarPrivilegioLevel</c> (Admin.bas:418).</summary>
