@@ -2020,7 +2020,8 @@ public sealed partial class Bot
                 if (TocaProbarLosCaminosCaros(intento, abrioUnaPuerta, llegoAlPueblo) && conMercader is { } pueblo
                     && ValeViajarAlPueblo(false, pueblo.Mapa != sentidos.Mapa)
                     && await IrHastaAsync(transporte, sentidos, pueblo.Mapa, pueblo.X, pueblo.Y, cerrada, ct, ToleranciaDelCoto,
-                                          topeDeMapas: Math.Max(Navegante.TopeDeMapas, pueblo.Saltos), cortaAntesDePaso: CortaParaAcompanar))
+                                          topeDeMapas: Math.Max(Navegante.TopeDeMapas, pueblo.Saltos), cortaAntesDePaso: CortaParaAcompanar,
+                                          porCualquierCamino: soloLosHechizos))
                 { llegoAlPueblo = true; continue; }
                 if (CortaParaAcompanar()) return true;
                 bool vaAComprar = HayAlgoQueComprar(vaPorLaHerramienta, vaPorComida, vaPorBebida, vaPorPociones,
@@ -2060,8 +2061,10 @@ public sealed partial class Bot
                 { llegoAlPueblo = true; continue; }
                 Fracaso("sin mercader al que se llegue"); return intento > 0;
             }
+            // CRUZANDO POR LOS HECHIZOS, EL VIAJE TAMBIÉN: sin esto, en la ronda 227 Bruma encontró al Hechicero de Illiandor y 10 veces
+            // "no llegó al mapa 194".
             if (!await IrAbriendoAsync(transporte, sentidos, lugar.Mapa, lugar.X, lugar.Y, cerrada, ct, RadioDelMostrador,
-                                       Sirve, CortaParaAcompanar)
+                                       Sirve, CortaParaAcompanar, porCualquierCamino: soloLosHechizos)
                 && sentidos.Mapa != lugar.Mapa)
             {
                 if (CortaParaAcompanar()) return true;
@@ -6380,11 +6383,13 @@ public sealed partial class Bot
     /// </summary>
     private async Task<bool> IrAbriendoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, int mapa, byte x, byte y,
                                              Task cerrada, CancellationToken ct, int tolerancia, Func<int, bool> sirve,
-                                             Func<bool>? cortaAntesDePaso = null)
+                                             Func<bool>? cortaAntesDePaso = null, bool porCualquierCamino = false)
     {
-        if (await IrHastaAsync(transporte, sentidos, mapa, x, y, cerrada, ct, tolerancia, cortaAntesDePaso: cortaAntesDePaso)) return true;
+        if (await IrHastaAsync(transporte, sentidos, mapa, x, y, cerrada, ct, tolerancia, cortaAntesDePaso: cortaAntesDePaso,
+                               porCualquierCamino: porCualquierCamino)) return true;
         return sentidos.Mapa == mapa && await AbrirUnaPuertaAsync(transporte, sentidos, sirve, cerrada, ct, cortaAntesDePaso)
-               && await IrHastaAsync(transporte, sentidos, mapa, x, y, cerrada, ct, tolerancia, cortaAntesDePaso: cortaAntesDePaso);
+               && await IrHastaAsync(transporte, sentidos, mapa, x, y, cerrada, ct, tolerancia, cortaAntesDePaso: cortaAntesDePaso,
+                                     porCualquierCamino: porCualquierCamino);
     }
 
     /// <summary>
