@@ -21,6 +21,7 @@ updates:
       menores:
         update-types: ["minor", "patch"]
 
+  # Los paquetes de Microsoft y Npgsql van con la versión de .NET del servidor (net10.0): el salto de versión mayor, a mano.
   - package-ecosystem: "nuget"
     directory: "/server"
     schedule:
@@ -29,6 +30,11 @@ updates:
     groups:
       menores:
         update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
 
   # La imagen base va con la versión de .NET del servidor (net10.0): el salto de versión mayor se hace a mano, junto con el servidor.
   - package-ecosystem: "docker"
