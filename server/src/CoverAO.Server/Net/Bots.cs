@@ -1825,6 +1825,12 @@ public sealed partial class Bot
         if (vaPorEquipo && PiezaDeLaMeta is { } pieza && _entorno.Datos.Obj(pieza) is { } o
             && LoQueSePuedeRetirar(sentidos) is > 0 and var guardado)
             conLaDelBanco |= o.Value <= PlataParaElEquipo(sentidos) && o.Value > PlataParaElEquipo(sentidos) - guardado;
+        bool porLaPlata = conLaDelBanco;
+        // Y SI VA POR POCIONES Y TIENE GUARDADAS, TAMBIÉN DONDE HAY BANQUERO, y las saca antes del mostrador: ver
+        // `SacarLasPocionesDeLaBovedaAsync`. Mirándolas sólo al pasar por un banco, en la ronda 217 (29/11) los diez bots con 5000 rojas
+        // guardadas las sacaron 8 veces y fueron igual 14 veces al Alquimista, lo mismo que sin sacarlas: la poción se termina cazando.
+        bool pocionesGuardadas = vaPorPociones && PocionesQueSaca(sentidos).Count > 0;
+        conLaDelBanco |= pocionesGuardadas;
         bool MapaDondeCompra(int mapa) => MapaAtiende(mapa) && (!conLaDelBanco || TieneBanquero(mapa));
         // EL VIAJE QUE NO CONSIGUIÓ NADA: ver `DescansoTrasElFracaso`. Y EL LOG DICE POR QUÉ, para ver dónde se traba.
         void Fracaso(string porque)
@@ -2055,8 +2061,14 @@ public sealed partial class Bot
         // LO GUARDADO, ANTES DEL MOSTRADOR (ver `NecesitaElBanco`), y del banquero se vuelve adonde estaba el mercader.
         if (conLaDelBanco && sentidos.Donde(t.Quien.CharIndex) is { } antesDelBanco)
         {
-            await RetirarParaComprarAsync(transporte, sentidos, cerrada, ct, CortaParaAcompanar);
+            if (porLaPlata) await RetirarParaComprarAsync(transporte, sentidos, cerrada, ct, CortaParaAcompanar);
             if (CortaParaAcompanar()) return true;
+            if (pocionesGuardadas)
+            {
+                _proximasPocionesGuardadas = 0;
+                await SacarLasPocionesDeLaBovedaAsync(transporte, sentidos, cerrada, ct);
+                if (CortaParaAcompanar()) return true;
+            }
             if (sentidos.Donde(t.Quien.CharIndex) is null)
                 await IrHastaAsync(transporte, sentidos, sentidos.Mapa, antesDelBanco.X, antesDelBanco.Y, cerrada, ct,
                                    RadioDelMostrador, cortaAntesDePaso: CortaParaAcompanar);
