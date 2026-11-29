@@ -22,6 +22,7 @@ public sealed partial class Bot
     private const int SaltosHastaLaFruta = 8, EsperaDeLaFrutaMs = 60_000;
 
     private long _proximaFruta;
+    private readonly HashSet<int> _sinFrutaAvisado = new();
 
     /// <summary>Las baldosas que ya juntó (o encontró vacías), hasta cuándo no vuelve a mirarlas.</summary>
     private readonly Dictionary<(int Mapa, byte X, byte Y), long> _frutaJuntada = new();
@@ -61,10 +62,15 @@ public sealed partial class Bot
             // SIN PLATA Y SIN FRUTA EN ESTE MAPA, A OTRO: ver la clase.
             if (!pobre) return false;
             _proximaFruta = ahora + EsperaDeLaFrutaMs;
-            if (_entorno.Mapas.DondeSeTrabaja(sentidos.Mapa, false, EsFrutaDelMapa, sentidos.Posicion, null, CruzaSinPeligro(sentidos),
+            // NI EN LA ZONA DE NOVATOS, que pasado el 15 no le sirve: en la ronda 224 dos fueron a buscarla al Dungeon Newbie (37).
+            int nivel = sentidos.Nivel;
+            bool MapaSirve(int m) => nivel <= GameLimits.NewbieMaxLevel
+                                     || !string.Equals(_entorno.Datos.MapZone(m)?.Trim(), "NEWBIE", StringComparison.OrdinalIgnoreCase);
+            if (_entorno.Mapas.DondeSeTrabaja(sentidos.Mapa, false, EsFrutaDelMapa, sentidos.Posicion, MapaSirve, CruzaSinPeligro(sentidos),
                                               SaltosHastaLaFruta) is not { } lejos || lejos.Mapa == sentidos.Mapa)
             {
-                Console.WriteLine($"[bot {Nombre}] sin plata para comer: no hay fruta a {SaltosHastaLaFruta} mapas de m{sentidos.Mapa}");
+                if (_sinFrutaAvisado.Add(sentidos.Mapa))
+                    Console.WriteLine($"[bot {Nombre}] sin plata para comer: no hay fruta a {SaltosHastaLaFruta} mapas de m{sentidos.Mapa}");
                 return false;
             }
             Console.WriteLine($"[bot {Nombre}] sin plata para comer: va a buscar fruta a m{lejos.Mapa} desde m{sentidos.Mapa}");
