@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import ts from 'typescript';
+// La API de TypeScript (createSourceFile) es la de la 5.9: la 7, que arma el cliente, no la trae.
+import ts from 'typescript-api';
 import { ByteQueueWriter, xorBuffer } from './dist/src/codec/bytequeue.js';
 import { parseLocaleMsg } from './dist/src/protocol/localeSmg.js';
 

@@ -5,12 +5,13 @@
   "type": "module",
   "description": "Fase 3 — cliente web de CoverAO (TypeScript). Arranca por el codec del protocolo.",
   "scripts": {
-    "build": "tsc && node generar-version.mjs",
+    "build": "node node_modules/typescript/bin/tsc && node generar-version.mjs",
     "test": "npm run build && node check-version.mjs && node dist/test/codec.test.js && node check-index.mjs && node check-interacciones.mjs && node check-comandos-gm.mjs && node check-emisores.mjs && node check-assets.mjs && node check-graficos.mjs && node check-cadencia.mjs && node check-particulas.mjs && node check-portales.mjs && node check-fuentes.mjs && node check-pistas.mjs && node check-mapa.mjs",
     "smoke": "node ws-smoke.mjs",
     "smoke:cierre": "node ws-close-reason.mjs"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "typescript-api": "npm:typescript@^5.9.3"
   }
 }

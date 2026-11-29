@@ -3,6 +3,7 @@
 # juntos en un PR por carpeta; los cambios de versión mayor, cada uno en el suyo.
 version: 2
 updates:
+  # typescript-api es la 5.9 con otro nombre, por la API que usa check-interacciones.mjs: la 7 no la trae.
   - package-ecosystem: "npm"
     directory: "/client-web"
     schedule:
@@ -11,6 +12,9 @@ updates:
     groups:
       menores:
         update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "typescript-api"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/desktop"
