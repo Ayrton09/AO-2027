@@ -20,7 +20,7 @@ public sealed class MagosDeHechizosTests
     private const int AtiendeA = 3;
 
     /// <summary>Las ciudades donde se pusieron el 28/11. En Rinkel, Banderbill y Suramei ya estaban, en una sala con puerta.</summary>
-    public static TheoryData<int> Nuevas => new() { 34, 63, 112, 151, 180, 194, 218 };
+    public static TheoryData<int> Nuevas => new() { 1, 34, 63, 112, 151, 180, 194, 218 };
 
     [Theory]
     [InlineData(20)]

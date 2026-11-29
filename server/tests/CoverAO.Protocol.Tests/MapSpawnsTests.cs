@@ -31,7 +31,8 @@ public class MapSpawnsTests
         // decía 26 — la población de IAO-Clon. Hay tres mapa1.csm distintos en el árbol y MapSpawns.json se
         // había transcodificado del equivocado, así que este test fijaba el mundo de OTRO JUEGO (8 serpientes y
         // sin entrenadores de clase). Ver el aviso en fase0/transcode/decode_map.py.
-        Assert.Equal(23, spawns.Count);
+        // Más los dos Hechiceros que vienen de AO 2027, como en las demás ciudades (51 y 63).
+        Assert.Equal(25, spawns.Count);
 
         // Every spawn is inside a 100x100 map with a positive NpcIndex.
         Assert.All(spawns, s =>

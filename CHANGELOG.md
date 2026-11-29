@@ -4,11 +4,15 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 ## 1.1.9 (2026-11-29)
 
-Los bots nuevos llegan más rápido.
+Los bots nuevos llegan más rápido, y Ullathorpe también vende los hechizos para todas las clases.
 
 ### Servidor
 
 - En un mundo nuevo todos los bots están adentro en menos de una hora: siguen entrando por tandas cada 5 minutos, pero con muchos bots la tanda es más grande. Con 1000 entran de a 84; antes, de a 6, la última tanda llegaba unas 14 horas después del arranque.
+
+### Mundo
+
+- Ullathorpe tiene los dos Hechiceros que venden los hechizos para todas las clases, en el templo al lado del sacerdote, como las demás ciudades donde se puede tener el hogar.
 
 ### Cómo actualizar
 
