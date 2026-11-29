@@ -1101,6 +1101,8 @@ public sealed partial class Bot
             if (await SacarElEquipoDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
             // SIN PLATA PARA COMER, VENDE LO DE LA BÓVEDA: ver `VenderLoDeLaBovedaAsync`.
             if (await VenderLoDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
+            // Y LAS POCIONES GUARDADAS, ANTES QUE COMPRARLAS: ver `SacarLasPocionesDeLaBovedaAsync`.
+            if (await SacarLasPocionesDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await IrPorLaMonturaAsync(transporte, sentidos, cerrada, ct)) continue;
             // SIN NADA, EL PRÉSTAMO DEL BANCO: ver `PedirPrestamoAsync`.
             if (await PedirPrestamoAsync(transporte, sentidos, cerrada, ct)) continue;
