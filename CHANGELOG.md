@@ -2,6 +2,13 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.6 (en preparación)
+
+### Mundo
+
+- Todas las ciudades donde se puede tener el hogar tienen los dos Hechiceros que venden los hechizos para todas las clases: los de ataque, parálisis y maldiciones, y los de cura, invisibilidad y llamados. Los hechizos de cada clase se siguen vendiendo en Rinkel, Banderbill y Suramei; por eso Nueva Esperanza y Tiama ya no tienen al Druida y al Clérigo de la 1.1.4.
+- La fruta de los bosques (manzanas, sandías y bananas) se junta y queda en el piso: a los diez minutos se puede volver a juntar. Antes desaparecía hasta que se reiniciaba el servidor.
+
 ## 1.1.5 (2026-11-28)
 
 Esta versión cambia cuándo salen a pelear los bots: ya no buscan pelea en la puerta de un pueblo, cargados, ni contra uno mucho más débil. Mueren menos y los más chicos pueden progresar.

@@ -21,6 +21,8 @@ public sealed partial class PacketDispatcher
     private readonly Persistence _db;
     private readonly GameData _data;
     private readonly Leveling _leveling;
+    /// <summary>La fruta del bosque que vuelve: ver <see cref="FrutaQueVuelve"/>.</summary>
+    private readonly FrutaQueVuelve _fruta;
     private readonly Random _rng = new();
     // Anti-cheat de cadencia (ms). 0 = desactivado (modo test/fixture, donde los flows mandan en ráfaga).
     // En producción se setean desde Program.cs con los valores tipo VB6 (IntervaloParaCaminar/ParaGolpe).
@@ -59,6 +61,7 @@ public sealed partial class PacketDispatcher
         _loop = loop;
         _db = db;
         _data = data;
+        _fruta = new FrutaQueVuelve(data);
         _leveling = leveling;
         _walkIntervalMs = walkIntervalMs;
         _attackIntervalMs = attackIntervalMs;
@@ -13313,6 +13316,11 @@ public sealed partial class PacketDispatcher
                 GuardarConElSuelo(p, p.Pos);
                 return;
             }
+            // LA FRUTA DEL MAPA SE JUNTA Y QUEDA EN EL PISO, y vuelve a dar en unos minutos: ver `FrutaQueVuelve`.
+            long ahora = Environment.TickCount64;
+            bool vuelve = _fruta.EsDelMapa(p.Pos, ground.ObjIndex);
+            if (vuelve && !_fruta.HayParaJuntar(p.Pos, ahora))
+            { session.Send(ServerMessages.ConsoleMsg("Ya juntaron la fruta de acá. Volvé a buscarla en un rato.", FuenteInfo)); return; }
             int slot = FindSlotFor(p, ground.ObjIndex, ground.Amount);
             if (slot == 0) { session.Send(ServerMessages.LocaleMsg(25)); return; }
 
@@ -13323,8 +13331,12 @@ public sealed partial class PacketDispatcher
             // este recorte se comía el excedente sin avisar.
             inv.Amount = (short)Math.Min(GameLimits.MaxInventoryObjs, inv.Amount + ground.Amount);
             p.Inventory[slot] = inv;
-            _world.RemoveGround(p.Pos);
-            _world.BroadcastToObservers(p.Pos, ServerMessages.ObjectDelete(p.Pos.X, p.Pos.Y));
+            if (vuelve) _fruta.Juntada(p.Pos, ahora);
+            else
+            {
+                _world.RemoveGround(p.Pos);
+                _world.BroadcastToObservers(p.Pos, ServerMessages.ObjectDelete(p.Pos.X, p.Pos.Y));
+            }
             session.Send(ServerMessages.ChangeInventorySlot((byte)slot, inv.ObjIndex, inv.Amount, inv.Equipped, 0f, 1));
             // Levantar también: el piso salía a los 500 ms sin el objeto y la mochila recién en el autoguardado.
             GuardarConElSuelo(p, p.Pos);
