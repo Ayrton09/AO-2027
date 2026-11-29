@@ -1,0 +1,42 @@
+# Dependabot: además de las alertas de seguridad (prendidas en el repo), revisa una vez por semana las versiones del
+# cliente web, de la app de escritorio, del servidor y de la imagen de Docker. Las versiones menores y los parches van
+# juntos en un PR por carpeta; los cambios de versión mayor, cada uno en el suyo.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/client-web"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/desktop"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "nuget"
+    directory: "/server"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      menores:
+        update-types: ["minor", "patch"]
+
+  # La imagen base va con la versión de .NET del servidor (net10.0): el salto de versión mayor se hace a mano, junto con el servidor.
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/hosting"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
