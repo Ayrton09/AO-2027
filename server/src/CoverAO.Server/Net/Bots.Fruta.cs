@@ -60,7 +60,11 @@ public sealed partial class Bot
             if (!pobre) return false;
             _proximaFruta = ahora + EsperaDeLaFrutaMs;
             if (_entorno.Mapas.DondeSeTrabaja(sentidos.Mapa, false, EsFrutaDelMapa, sentidos.Posicion, null, CruzaSinPeligro(sentidos),
-                                              SaltosHastaLaFruta) is not { } lejos || lejos.Mapa == sentidos.Mapa) return false;
+                                              SaltosHastaLaFruta) is not { } lejos || lejos.Mapa == sentidos.Mapa)
+            {
+                Console.WriteLine($"[bot {Nombre}] sin plata para comer: no hay fruta a {SaltosHastaLaFruta} mapas de m{sentidos.Mapa}");
+                return false;
+            }
             Console.WriteLine($"[bot {Nombre}] sin plata para comer: va a buscar fruta a m{lejos.Mapa} desde m{sentidos.Mapa}");
             await IrHastaAsync(transporte, sentidos, lejos.Mapa, lejos.X, lejos.Y, cerrada, ct, 2);
             return true;

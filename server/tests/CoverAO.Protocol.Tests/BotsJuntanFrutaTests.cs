@@ -4,7 +4,7 @@ using Xunit;
 
 namespace CoverAO.Protocol.Tests;
 
-/// <summary>El bot junta la fruta del bosque (Bots.Fruta.cs).</summary>
+/// <summary>El bot junta la fruta del bosque (Bots.Fruta.cs y Bots.Botella.cs).</summary>
 public sealed class BotsJuntanFrutaTests
 {
     [Theory]
@@ -24,4 +24,15 @@ public sealed class BotsJuntanFrutaTests
         Assert.True(fruta.Count > 100);
         Assert.True(fruta.Count(f => !d.IsBlockedTile(f.Mapa, f.X, f.Y) && !d.IsWater(f.Mapa, f.X, f.Y)) * 10 >= fruta.Count * 9);
     }
+}
+
+/// <summary>La botella para el agua del río (Bots.Botella.cs).</summary>
+public sealed class BotsTomanDelRioTests
+{
+    [Theory]
+    [InlineData(false, Bot.PlataParaLaBotella, true)]
+    [InlineData(false, Bot.PlataParaLaBotella - 1, false)]
+    [InlineData(true, 1_000_000, false)]
+    public void Compra_la_botella_si_no_tiene_y_le_sobra_la_plata(bool tiene, int plata, bool compra) =>
+        Assert.Equal(compra, Bot.ComprarLaBotella(tiene, plata));
 }

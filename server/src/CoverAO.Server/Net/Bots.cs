@@ -1103,7 +1103,8 @@ public sealed partial class Bot
             if (await VenderLoDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
             // Y LAS POCIONES GUARDADAS, ANTES QUE COMPRARLAS: ver `SacarLasPocionesDeLaBovedaAsync`.
             if (await SacarLasPocionesDeLaBovedaAsync(transporte, sentidos, cerrada, ct)) continue;
-            // Y LA FRUTA DEL BOSQUE, QUE ES GRATIS: ver `JuntarFrutaAsync`.
+            // EL AGUA DEL RÍO EN LA BOTELLA, Y LA FRUTA DEL BOSQUE, QUE SON GRATIS: ver `TomarDelAguaAsync` y `JuntarFrutaAsync`.
+            if (await TomarDelAguaAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await JuntarFrutaAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await IrPorLaMonturaAsync(transporte, sentidos, cerrada, ct)) continue;
             // SIN NADA, EL PRÉSTAMO DEL BANCO: ver `PedirPrestamoAsync`.
@@ -2516,6 +2517,8 @@ public sealed partial class Bot
                                      ReservaPara(sentidos, comida: true, bebida: true));
         // LA VERDE Y LA AMARILLA DEL GUERRERO, en el mismo Alquimista: ver `TomarLasDeAtributoAsync`.
         compro |= await ReponerLasDeAtributoAsync(transporte, sentidos, ct);
+        // Y LA BOTELLA PARA EL AGUA DEL RÍO: ver `ComprarLaBotellaAsync`.
+        compro |= await ComprarLaBotellaAsync(transporte, sentidos, ct);
         // Y EL ARCO DEL CAZADOR, en el Carpintero: ver `ComprarElArcoAsync`.
         compro |= await ComprarElArcoAsync(transporte, sentidos, ct);
         // Y EL QUE USA MANÁ, LAS AZULES: ver `TomarPocionesDeManaAsync`. Las vende el mismo Alquimista, y no se viaja por ellas.
@@ -2867,6 +2870,8 @@ public sealed partial class Bot
     /// puesto ya lo descarta la mochila.</summary>
     private bool EsBotin(SentidosDelBot sentidos, short obj)
     {
+        // LA BOTELLA NO SE VENDE: es el agua gratis del que se queda sin plata. Ver `TomarDelAguaAsync`.
+        if (EsBotella(obj)) return false;
         // LO QUE TRAJO DE CASA NO SE VENDE. La regla anterior era por descarte —todo lo que no fuera poción,
         // comida, bebida ni oro— y con eso el bot le ofrecía al mercader su propia arma: medido en los
         // `.chr`, terminaban peleando con el martillo en la mochila. Acá se invierte: se vende lo que
