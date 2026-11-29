@@ -10,6 +10,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 - Los bots de Rinkel compran la comida y la bebida en el Puerto aunque tengan la plata en el banco. Antes iban y venían por el Puerto sin comprar nada, con la energía en cero.
 - Los bots usan las pociones que guardaron en la bóveda antes de comprar más: si van por pociones y tienen guardadas, pasan por el banquero y las sacan. Antes las volvían a comprar; en el servidor de prueba tenían más de ochenta mil rojas guardadas.
 - Los bots compran una botella vacía cuando les sobra la plata, la llenan en el río y toman de ella cuando no tienen otra bebida. Sin plata, juntan la fruta del bosque si la tienen a mano sin pasar por lugares peligrosos.
+- Los bots que usan magia van a comprar hechizos aunque el camino a la ciudad tenga criaturas peligrosas, si llevan las pociones para pelear. Antes no salían de donde cazaban: en las pruebas, una Maga de nivel 26 con 400 mil monedas sabía un solo hechizo, y ahora aprende Paralizar, Remover parálisis y los de ataque.
 
 ### Mundo
 
