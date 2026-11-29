@@ -7,7 +7,8 @@ namespace CoverAO.Protocol.Tests;
 /// <summary>
 /// LOS HECHIZOS QUE NO SON DE UNA CLASE SE VENDEN EN TODAS LAS CIUDADES (pedido del tester, 28/11, decidido por el autor). Los dos
 /// Hechiceros de Rinkel, Banderbill y Suramei (fichas 51, los de ataque, parálisis y maldiciones, y 63, los de cura, invisibilidad y
-/// llamados) están también en cada ciudad que puede ser hogar, cerca del sacerdote. Los de clase (Druida, Clérigo, Paladín, Bardo,
+/// llamados) están también en cada ciudad que puede ser hogar, cerca del sacerdote, salvo Ullathorpe: el mapa 1 es el que carga el
+/// oráculo contra el VB6, y su población queda como la del original. Los de clase (Druida, Clérigo, Paladín, Bardo,
 /// Guerrero y el Hechicero 47 de Magos y Nigromantes) quedan sólo en las tres capitales: por eso Nueva Esperanza y Tiama ya no tienen al
 /// Druida y al Clérigo que se les había puesto en la 1.1.4.
 /// </summary>
@@ -19,7 +20,7 @@ public sealed class MagosDeHechizosTests
     private const int AtiendeA = 3;
 
     /// <summary>Las ciudades donde se pusieron el 28/11. En Rinkel, Banderbill y Suramei ya estaban, en una sala con puerta.</summary>
-    public static TheoryData<int> Nuevas => new() { 1, 34, 63, 112, 151, 180, 194, 218 };
+    public static TheoryData<int> Nuevas => new() { 34, 63, 112, 151, 180, 194, 218 };
 
     [Theory]
     [InlineData(20)]
