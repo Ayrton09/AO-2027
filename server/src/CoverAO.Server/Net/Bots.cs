@@ -1942,6 +1942,15 @@ public sealed partial class Bot
             if (CortaParaAcompanar()) return true;
             if (_entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, Sirve, MapaDondeCompra, pisableParaComprar) is not { } lugar)
             {
+                // Y SI PIDIENDO EL BANQUERO NO HAY NINGUNO, CON LO QUE TIENE ENCIMA: ver `NecesitaElBanco`. En Rinkel la comida y la bebida
+                // se venden en el Puerto (99), que no tiene banquero, y el pueblo, que sí tiene, no las vende. Medido en las rondas 213 y
+                // 215 (29/11): Elmo y Kael, con 3.172 encima y 24.158 en el banco, iban y venían entre el 99 y el 100 sin comer los 30
+                // minutos, con la energía en cero, al lado del Tabernero.
+                if (conLaDelBanco)
+                {
+                    conLaDelBanco = false;
+                    continue;
+                }
                 // SIN TIENDA A LA QUE SE LLEGUE CAMINANDO, LA RUNA. Hay mapas a los que se entra y de los que no se
                 // sale a pie: medido, desde el mapa 62 no hay a pie ningún vendedor de piquetes ni de hachas, y la
                 // única salida hacia la cuna está en un cuarto cerrado. Después de un par de intentos, a casa, igual
