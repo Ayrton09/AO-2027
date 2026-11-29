@@ -2,6 +2,19 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.7 (2026-11-29)
+
+Esta versión pone al día lo que usan por dentro la app de escritorio, el cliente y el servidor. No cambia nada del juego.
+
+### App y servidor
+
+- La app de escritorio usa una versión más nueva de Electron, con las correcciones de seguridad del navegador que trae adentro.
+- El cliente se arma con la versión nueva de TypeScript y el servidor usa la última corrección del conector de PostgreSQL.
+
+### Cómo actualizar
+
+- Actualizá el cliente de escritorio y el servidor a **1.1.7**. Si hosteás, conservá tu `Server.ini` y la carpeta `data`.
+
 ## 1.1.6 (2026-11-29)
 
 Esta versión saca a los bots del pozo: el que se queda sin plata vende lo que tiene guardado, usa las pociones de la bóveda, toma agua del río con la botella y junta fruta del bosque. Los que usan magia salen a comprar hechizos, y casi todas las ciudades venden los hechizos para todas las clases.
