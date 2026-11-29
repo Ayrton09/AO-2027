@@ -7,7 +7,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 ### Bots
 
 - El bot que se queda sin plata y sin comida ni bebida va al banquero, saca de la bóveda lo que más vale y lo vende para comprar. Antes se quedaba quieto al lado del banco, con la energía en cero y la bóveda llena de escudos y armas: en el servidor de prueba eran casi la mitad de los bots.
-- Los bots de Rinkel compran la comida y la bebida en el Puerto aunque tengan la plata en el banco. Antes iban y venían entre los dos muelles sin comprar nada.
+- Los bots de Rinkel compran la comida y la bebida en el Puerto aunque tengan la plata en el banco. Antes iban y venían por el Puerto sin comprar nada, con la energía en cero.
 
 ### Mundo
 
