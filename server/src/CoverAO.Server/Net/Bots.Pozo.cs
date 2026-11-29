@@ -54,7 +54,8 @@ public sealed partial class Bot
     private async Task<bool> VenderLoDeLaBovedaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
         long ahora = Environment.TickCount64;
-        if (sentidos.Nivel <= GameLimits.NewbieMaxLevel || !sentidos.Vivo || _acompana is not null || sentidos.Comerciando
+        // EL NOVATO TAMBIÉN: en la base del tester, Tulio, de nivel 15, estaba igual que los otros.
+        if (!sentidos.Vivo || _acompana is not null || sentidos.Comerciando
             || ahora < _proximoPozo || cerrada.IsCompleted || ct.IsCancellationRequested
             || !SinPlataParaComer(PlataDe(sentidos), FaltaComida(sentidos), FaltaBebida(sentidos))) return false;
         int libres = GameLimits.MaxInventorySlots - sentidos.RanurasOcupadas().Count;

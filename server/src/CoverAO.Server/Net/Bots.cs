@@ -1824,9 +1824,13 @@ public sealed partial class Bot
             && LoQueSePuedeRetirar(sentidos) is > 0 and var guardado)
             conLaDelBanco |= o.Value <= PlataParaElEquipo(sentidos) && o.Value > PlataParaElEquipo(sentidos) - guardado;
         bool MapaDondeCompra(int mapa) => MapaAtiende(mapa) && (!conLaDelBanco || TieneBanquero(mapa));
-        // EL VIAJE QUE NO CONSIGUIÓ NADA: ver `DescansoTrasElFracaso`.
-        void Fracaso() => PostergarCompra(exito: DescansoTrasElFracaso(soloGustos, vaPorAntidoto || vaPorAtributo, vaPorElArma: hayArmaAlAlcance)
+        // EL VIAJE QUE NO CONSIGUIÓ NADA: ver `DescansoTrasElFracaso`. Y EL LOG DICE POR QUÉ, para ver dónde se traba.
+        void Fracaso(string porque)
+        {
+            Console.WriteLine($"[bot {Nombre}] no llegó a comprar desde m{sentidos.Mapa}: {porque}");
+            PostergarCompra(exito: DescansoTrasElFracaso(soloGustos, vaPorAntidoto || vaPorAtributo, vaPorElArma: hayArmaAlAlcance)
                                                  == DescansoDeCompras.Largo, porFracaso: true);
+        }
         // Una sola vez: `Sirve` corre por cada mercader del mapa y esto recorre la mochila entera.
         double sobraParaEquipo = PlataParaGustos(sentidos);
 
@@ -2008,7 +2012,7 @@ public sealed partial class Bot
                         // `tardeN7` y `tardeN9` (03/10): Milo volvía con la runa a Illiandor con 3 pociones y el hambre en cero, y
                         // se iba al 275 sin comprarle a nadie, cinco a siete veces por corrida.
                         if ((leFaltaLoEsencial || porElPiquete) && LeVendenAca(sentidos.Mapa)) { llegoAlPueblo = true; continue; }
-                        Fracaso(); return true;
+                        Fracaso("la runa no lo dejó donde le venden"); return true;
                     }
                 }
                 // Y SI LE FALTA LO ESENCIAL, NO HAY PUEBLO POR DONDE NO HAY PELIGRO Y LA RUNA NO LO LLEVA A DONDE LE VENDEN, ESTÁ
@@ -2017,7 +2021,7 @@ public sealed partial class Bot
                     && (_runaNoSirveParaComprar || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) == 0)
                     && await RescatarseAsync(transporte, sentidos, LoEsencial, cerrada, ct))
                 { llegoAlPueblo = true; continue; }
-                Fracaso(); return intento > 0;
+                Fracaso("sin mercader al que se llegue"); return intento > 0;
             }
             if (!await IrAbriendoAsync(transporte, sentidos, lugar.Mapa, lugar.X, lugar.Y, cerrada, ct, RadioDelMostrador,
                                        Sirve, CortaParaAcompanar)
@@ -2028,12 +2032,12 @@ public sealed partial class Bot
                 if (_agotadoPorPeligro && LeFaltaLoEsencial() && sentidos.Vivo
                     && await RescatarseAsync(transporte, sentidos, LoEsencial, cerrada, ct))
                 { llegoAlPueblo = true; continue; }
-                Fracaso(); return true;   // ni siquiera se llegó al mapa
+                Fracaso($"no llegó al mapa {lugar.Mapa}"); return true;
             }
             tienda = MapaDondeCompra(sentidos.Mapa) ? sentidos.MasCercano(ficha => Sirve(ficha)) : null;
         }
         if (CortaParaAcompanar()) return true;
-        if (tienda is null || tienda.Value.Pasos > RadioDeCompras) { Fracaso(); return true; }
+        if (tienda is null || tienda.Value.Pasos > RadioDeCompras) { Fracaso(tienda is null ? "ningún mercader a la vista" : $"el mercader a {tienda.Value.Pasos} pasos"); return true; }
         _tiendasSinCamino = 0;
         var t = tienda.Value;
 
@@ -2055,7 +2059,7 @@ public sealed partial class Bot
             && !await IrHastaAsync(transporte, sentidos, sentidos.Mapa, donde.X, donde.Y, cerrada, ct, RadioDelMostrador,
                                    cortaAntesDePaso: CortaParaAcompanar))
         {
-            if (!CortaParaAcompanar()) Fracaso();
+            if (!CortaParaAcompanar()) Fracaso("no llegó al mostrador");
             return true;
         }
 
@@ -2063,7 +2067,7 @@ public sealed partial class Bot
         if (sentidos.Donde(t.Quien.CharIndex) is { } delMercader
             && !await EntrarAlMostradorAsync(transporte, sentidos, (delMercader.X, delMercader.Y), cerrada, ct, CortaParaAcompanar))
         {
-            if (!CortaParaAcompanar()) Fracaso();
+            if (!CortaParaAcompanar()) Fracaso("no entró a la casa del mercader");
             return true;
         }
 
@@ -2079,7 +2083,7 @@ public sealed partial class Bot
         transporte.Mandar(Paquete(ClientPacketId.DoubleClick, w => w.WriteByte(mostrador.X).WriteByte(mostrador.Y)));
 
         for (int espera = 0; espera < 12 && !sentidos.Comerciando; espera++) await Task.Delay(250, ct);
-        if (!sentidos.Comerciando) { Fracaso(); return true; }   // no atendió (facción, distancia, o no era mercader)
+        if (!sentidos.Comerciando) { Fracaso($"el {t.Quien.FichaNpc} no lo atendió"); return true; }   // no atendió (facción, distancia, o no era mercader)
         Charlar(transporte, sentidos);
         if (CortaParaAcompanar())
         {
