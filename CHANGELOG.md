@@ -2,7 +2,9 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
-## 1.1.6 (en preparación)
+## 1.1.6 (2026-11-29)
+
+Esta versión saca a los bots del pozo: el que se queda sin plata vende lo que tiene guardado, usa las pociones de la bóveda, toma agua del río con la botella y junta fruta del bosque. Los que usan magia salen a comprar hechizos, y casi todas las ciudades venden los hechizos para todas las clases.
 
 ### Bots
 
@@ -16,6 +18,10 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 - Todas las ciudades donde se puede tener el hogar, salvo Ullathorpe, tienen los dos Hechiceros que venden los hechizos para todas las clases: los de ataque, parálisis y maldiciones, y los de cura, invisibilidad y llamados. Los hechizos de cada clase se siguen vendiendo en Rinkel, Banderbill y Suramei; por eso Nueva Esperanza y Tiama ya no tienen al Druida y al Clérigo de la 1.1.4.
 - La fruta de los bosques (manzanas, sandías y bananas) se junta y queda en el piso: a los diez minutos se puede volver a juntar. Antes desaparecía hasta que se reiniciaba el servidor.
+
+### Cómo actualizar
+
+- Actualizá el cliente de escritorio y el servidor a **1.1.6**. Si hosteás, conservá tu `Server.ini` y la carpeta `data`.
 
 ## 1.1.5 (2026-11-28)
 
