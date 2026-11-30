@@ -873,6 +873,7 @@ public sealed partial class GameData
     /// <summary>Marca un tile como bloqueado en runtime (fixture: pared interior para el test de blocking).</summary>
     public void AddBlocked(int map, int x, int y)
     {
+        Interlocked.Increment(ref _versionDelMundo);
         if (!_fixtureBlocked.TryGetValue(map, out var fb)) _fixtureBlocked[map] = fb = new HashSet<int>();
         fb.Add((y << 8) | x);
     }
@@ -881,6 +882,7 @@ public sealed partial class GameData
     /// o cerrarse. Puede desbloquear un tile que el .csm trae bloqueado.</summary>
     public void SetTileBlocked(int map, int x, int y, bool blocked)
     {
+        Interlocked.Increment(ref _versionDelMundo);
         if (!_unblocked.TryGetValue(map, out var ub)) _unblocked[map] = ub = new HashSet<int>();
         // `_unblocked` es un override NEGATIVO: quitar una entrada sólo revoca un desbloqueo previo. Para BLOQUEAR
         // de verdad un tile que el .csm trae libre (lo que hace /BLOQ, que se tira parado sobre un tile caminable)
@@ -950,11 +952,24 @@ public sealed partial class GameData
     /// <summary>Crea/reemplaza la salida de un tile en RUNTIME (VB6 <c>MapData(...).TileExit</c>, que /CT escribe
     /// a mano). Como el <c>TileExit</c> del original, vive en memoria: no se reescribe el .csm, así que un
     /// teleport creado por un GM se pierde al reiniciar — igual que en la fuente.</summary>
-    public void SetMapExit(int map, int x, int y, int destMap, int destX, int destY) =>
+    public void SetMapExit(int map, int x, int y, int destMap, int destX, int destY)
+    {
+        Interlocked.Increment(ref _versionDelMundo);
         _mapExits[(map, x, y)] = (destMap, destX, destY);
+    }
 
     /// <summary>Borra la salida de un tile (VB6 <c>.TileExit.Map = 0</c> de /DT). Devuelve si había una.</summary>
-    public bool RemoveMapExit(int map, int x, int y) => _mapExits.Remove((map, x, y));
+    public bool RemoveMapExit(int map, int x, int y)
+    {
+        Interlocked.Increment(ref _versionDelMundo);
+        return _mapExits.Remove((map, x, y));
+    }
+
+    private int _versionDelMundo;
+
+    /// <summary>Sube cada vez que cambia lo que decide por dónde se camina: bloqueos, desbloqueos y salidas. El navegante la usa para
+    /// invalidar lo que calculó por mapa.</summary>
+    public int VersionDelMundo => Volatile.Read(ref _versionDelMundo);
 
     /// <summary>
     /// ¿Los dos mapas son de la misma TIERRA, o sea que se llega de uno al otro caminando? Dos mapas se unen si una
