@@ -179,7 +179,33 @@ public static class Equipment
     /// <c>DarCuerpoDesnudo</c> (General.bas:106) y limpia <c>EquiparInvItem</c> (InvUsuario.bas:1171); acá se
     /// deriva del equipo, que es la misma respuesta y no se puede desincronizar.
     /// </summary>
-    public static bool EstaDesnudo(Player p, GameData data) => EquippedOfCategory(p, data, 2) is null;
+    public static bool EstaDesnudo(Player p, GameData data) => !TieneArmaduraPuesta(p, data);
+
+    /// <summary>¿Hay una armadura de cuerpo (categoría 2) puesta? Lo mismo que <c>EquippedOfCategory(p, data, 2) is not null</c>.
+    /// Recuerda la ranura donde la encontró la última vez y la da por buena mientras esa ranura siga con el mismo objeto
+    /// puesto (la categoría sale del objeto, que no cambia); si no, vuelve a barrer el inventario. Sin ganchos en cada
+    /// lugar que toca el inventario, así que no hay invalidación que olvidar.</summary>
+    public static bool TieneArmaduraPuesta(Player p, GameData data)
+    {
+        int s = p.ArmaduraRanura;
+        if (s > 0 && ReferenceEquals(p.ArmaduraData, data))
+        {
+            var slot = p.Inventory[s];
+            if (slot.Equipped && slot.ObjIndex == p.ArmaduraObjeto) return true;
+        }
+        for (int i = 1; i <= GameLimits.MaxInventorySlots; i++)
+        {
+            var slot = p.Inventory[i];
+            if (slot.IsEmpty || !slot.Equipped) continue;
+            var o = data.Obj(slot.ObjIndex);
+            if (o is not null && Category(o) == 2)
+            {
+                p.ArmaduraRanura = (byte)i; p.ArmaduraObjeto = slot.ObjIndex; p.ArmaduraData = data;
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static ObjInfo? MonturaEquipada(Player p, GameData data)
     {

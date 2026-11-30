@@ -62,7 +62,7 @@ public static class EfectosDeLaVuelta
         // saca el 5% del máximo: en un mapa de NIEVE se lo saca a la VIDA y PUEDE MATAR; en cualquier otro
         // terreno se lo saca a la ENERGÍA. Los 95 mapas nevados del install no gateaban nada hasta ahora
         // porque el transcode se salteaba el campo `terrain` del header de cada .csm.
-        if (!pl.IsGm && Equipment.EquippedOfCategory(pl, gameData, 2) is null
+        if (!pl.IsGm && !Equipment.TieneArmaduraPuesta(pl, gameData)
             && Survival.Cumplio(ref pl.ColdCounter, Survival.ColdIntervalTicks))
         {
             if (gameData.IsSnowMap(pl.Pos.Map))

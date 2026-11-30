@@ -334,7 +334,12 @@ public sealed class ClientSession : IConnection
         new BoundedChannelOptions(4096) { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
     private volatile string _motivoDeCierre = "";
 
-    public void Send(byte[] packet) => EncolarSalida(new Salida(packet));
+    public void Send(byte[] packet)
+    {
+        // A un bot de la población no se le encola lo que sus lectores descartan (el orden del resto no cambia).
+        if (_transport is TransporteDeBot { SoloLoQueLee: true } && !TransporteDeBot.SeLee(packet)) return;
+        EncolarSalida(new Salida(packet));
+    }
 
     internal void AvisarCombateAlBot(short persona, short criatura = 0, bool persigue = false)
     {

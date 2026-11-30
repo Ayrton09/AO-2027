@@ -3028,10 +3028,9 @@ public sealed partial class PacketDispatcher
     /// al que se le pasó el intervalo sin volver a golpear, la criatura le queda libre.</summary>
     internal static void VencerPertenencias(World world, long ahoraMs, int intervaloMs)
     {
-        foreach (var p in world.Players)
+        // Sólo los que tienen una criatura apropiada (el mundo los lleva aparte), en el orden de World.Players.
+        foreach (var p in world.ConPertenenciaVencida(ahoraMs, intervaloMs))
         {
-            if (p.NpcApropiado == 0) continue;
-            if (!PertenenciaDeNpc.SeAgoto(p, ahoraMs, intervaloMs)) continue;
             PertenenciaDeNpc.Perder(p,
                 idx => { if (world.NpcByIndex(idx) is { } n) n.ApropiadoPor = 0; },
                 () => MascotasVuelvenConSuAmo(world, p));
