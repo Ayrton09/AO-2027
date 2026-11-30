@@ -80,6 +80,22 @@ public sealed class TransporteDeBot : ITransport
         return n;
     }
 
+    /// <summary>Los ids que alguien le lee a un bot: los de <see cref="SentidosDelBot.Recibir"/>, más los cuatro que mira la
+    /// vida del bot (<c>Bots.cs</c>: Logged, AbrirFormularios, ConsoleMsg, ShowMessageBox).</summary>
+    private static readonly bool[] _loQueSeLee = ConstruirLoQueSeLee();
+    private static bool[] ConstruirLoQueSeLee()
+    {
+        var t = new bool[256];
+        foreach (var id in SentidosDelBot.IdsQueLee) t[(byte)id] = true;
+        t[(byte)ServerPacketId.Logged] = t[(byte)ServerPacketId.AbrirFormularios] = t[(byte)ServerPacketId.ShowMessageBox] = true;
+        return t;
+    }
+    internal static bool SeLee(byte[] paquete) => paquete.Length == 0 || _loQueSeLee[paquete[0]];
+
+    /// <summary>La vida del bot lo prende: <see cref="ClientSession.Send"/> no encola lo que ningún lector del bot mira (sonidos,
+    /// partículas, clima...). Apagado, que es lo que ve cualquiera que se suscriba a <see cref="Recibido"/> (las pruebas), llega todo.</summary>
+    public bool SoloLoQueLee { get; set; }
+
     public void Send(byte[] data)
     {
         // EL PAQUETE LLEGA ENTERO Y DE A UNO: el escritor de la sesión (ClientSession.BucleDeSalidaAsync) hace

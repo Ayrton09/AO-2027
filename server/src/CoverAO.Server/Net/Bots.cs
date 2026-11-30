@@ -595,7 +595,7 @@ public sealed partial class Bot
     internal async Task<FinDeLaVida> UnaVidaAsync(CancellationToken ct)
     {
         _entroEstaVida = false;
-        var transporte = new TransporteDeBot(Nombre);
+        var transporte = new TransporteDeBot(Nombre) { SoloLoQueLee = true };
         var enElMundo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tieneCuenta = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cerrada = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

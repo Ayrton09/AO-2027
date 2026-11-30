@@ -409,15 +409,25 @@ public sealed class Player
         if (attr < 1 || attr >= AttrBonus.Length) return;
         AttrBonus[attr] += amount;
         AttrBonusExpiry[attr] = nowTick + durationTicks;
+        _hayBonus = true;
     }
+
+    /// <summary>Hay (o pudo haber) algún <see cref="AttrBonus"/> distinto de cero: sin eso <see cref="ExpireEffects"/> no recorre nada.
+    /// Sólo <see cref="ApplyAttrBonus"/> sube un bono; las puestas a cero (vencimiento, reset) lo dejan en true hasta el próximo repaso.</summary>
+    private bool _hayBonus;
 
     /// <summary>Clears temporary attribute effects whose expiry tick has passed. Returns true if any expired.</summary>
     public bool ExpireEffects(long nowTick)
     {
-        bool any = false;
+        if (!_hayBonus) return false;
+        bool any = false, quedan = false;
         for (int i = 1; i < AttrBonus.Length; i++)
+        {
             if (AttrBonus[i] != 0 && AttrBonusExpiry[i] != 0 && nowTick >= AttrBonusExpiry[i])
             { AttrBonus[i] = 0; AttrBonusExpiry[i] = 0; any = true; }
+            if (AttrBonus[i] != 0) quedan = true;
+        }
+        _hayBonus = quedan;
         return any;
     }
 
@@ -585,7 +595,20 @@ public sealed class Player
     public long LastAttackMs { get; set; }
     /// <summary>La criatura de la que este jugador se apropió, por charIndex (VB6 <c>flags.OwnedNpc</c>). Es
     /// UNA sola: apropiarse de otra suelta la anterior.</summary>
-    public short NpcApropiado { get; set; }
+    public short NpcApropiado
+    {
+        get => _npcApropiado;
+        set { var tenia = _npcApropiado != 0; _npcApropiado = value; if (tenia != (value != 0)) Mundo?.AvisarPertenencia(this, value != 0); }
+    }
+    private short _npcApropiado;
+    /// <summary>Posición de este jugador en el recorrido de <c>World.Players</c> en la generación <see cref="GeneracionDeRango"/>
+    /// (ver <c>World.OrdenarComoElRecorrido</c>).</summary>
+    internal int RangoEnum;
+    /// <summary>Dónde se encontró la armadura puesta la última vez (ver <c>Equipment.TieneArmaduraPuesta</c>).</summary>
+    internal byte ArmaduraRanura;
+    internal short ArmaduraObjeto;
+    internal Data.GameData? ArmaduraData;
+    internal int GeneracionDeRango;
     /// <summary>Cuándo fue el último golpe que renovó esa pertenencia (VB6
     /// <c>Counters.TimerPerteneceNpc</c>), en ms de reloj monótono.</summary>
     public long TimerNpcApropiadoMs { get; set; }

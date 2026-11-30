@@ -167,11 +167,13 @@ public sealed class World
     {
         if (_players.TryGetValue(p.CharIndex, out var pisado) && !ReferenceEquals(pisado, p)) SacarDelIndice(pisado);
         _players[p.CharIndex] = p;
+        Interlocked.Increment(ref _versionDelOrden);
         if (!ReferenceEquals(p.Mundo, this))
         {
             p.Mundo?.SacarDelIndice(p);
             p.Mundo = this; PonerEnElIndice(p, p.Pos);
         }
+        if (p.NpcApropiado != 0) lock (_indice) _conPertenencia.Add(p);
         if (_players.Count > RecordUsuarios) RecordUsuarios = _players.Count;
     }
 
@@ -185,6 +187,7 @@ public sealed class World
     public Player? Remove(short charIndex)
     {
         _players.TryRemove(charIndex, out var p);
+        Interlocked.Increment(ref _versionDelOrden);
         if (p is not null) SacarDelIndice(p);
         return p;
     }
@@ -218,7 +221,66 @@ public sealed class World
             if (ReferenceEquals(p.Mundo, this)) p.Mundo = null;
             var k = ClaveDe(p.Pos);
             if (_bloques.TryGetValue(k, out var lista) && lista.Remove(p) && lista.Count == 0) _bloques.Remove(k);
+            _conPertenencia.Remove(p);
         }
+    }
+
+    // --- ORDEN DE ENUMERACIÓN DE _players ---------------------------------------------------------------------------
+    // El orden en que recorre un ConcurrentDictionary sólo cambia cuando se agrega o se saca una entrada (cambiar el valor
+    // de una clave existente no la mueve). Mientras no pase, cada jugador tiene un rango fijo: su posición en ese recorrido.
+    // Con el rango, "el primero del recorrido entre unos pocos candidatos" es el de menor rango, sin recorrer a todos. El
+    // rango se calcula enumerando el diccionario de verdad (nada de reproducir su estructura interna), una vez por cambio
+    // de la colección y sólo cuando alguien lo pide.
+    private long _versionDelOrden;
+    private long _versionDeLosRangos = -1;
+    private int _generacionDeRangos;
+    private readonly object _rangos = new();
+
+    /// <summary>Ordena <paramref name="cand"/> como lo haría el recorrido de <see cref="Players"/>. false = no se pudo
+    /// garantizar (alguno no figura en el último recorrido, p. ej. entró durante él): el que llama recorre todo.</summary>
+    private bool OrdenarComoElRecorrido(List<Player> cand)
+    {
+        lock (_rangos)
+        {
+            long ver = Interlocked.Read(ref _versionDelOrden);
+            if (_versionDeLosRangos != ver)
+            {
+                int gen = ++_generacionDeRangos, i = 0;
+                foreach (var kv in _players) { kv.Value.RangoEnum = i++; kv.Value.GeneracionDeRango = gen; }
+                _versionDeLosRangos = ver;
+            }
+            foreach (var c in cand) if (c.GeneracionDeRango != _generacionDeRangos) return false;
+            cand.Sort(static (a, b) => a.RangoEnum.CompareTo(b.RangoEnum));
+            return Interlocked.Read(ref _versionDelOrden) == ver;
+        }
+    }
+
+    // Los jugadores con una criatura apropiada (NpcApropiado != 0), para que el vencimiento por tiempo no recorra a todos.
+    private readonly HashSet<Player> _conPertenencia = new();
+
+    /// <summary>Lo llama el setter de <c>Player.NpcApropiado</c>.</summary>
+    internal void AvisarPertenencia(Player p, bool tiene)
+    {
+        lock (_indice) { if (tiene) _conPertenencia.Add(p); else _conPertenencia.Remove(p); }
+    }
+
+    /// <summary>Los jugadores con una criatura apropiada a los que se les venció el reloj (<c>TimerNpcApropiadoMs</c> más
+    /// <paramref name="intervaloMs"/> pasado <paramref name="ahoraMs"/>), en el orden de <see cref="Players"/>. Casi siempre vacío
+    /// (devuelve el mismo arreglo sin asignar).</summary>
+    internal IReadOnlyList<Player> ConPertenenciaVencida(long ahoraMs, int intervaloMs)
+    {
+        List<Player>? lista = null;
+        lock (_indice)
+            foreach (var p in _conPertenencia)
+                if (p.NpcApropiado != 0 && PertenenciaDeNpc.SeAgoto(p, ahoraMs, intervaloMs)) (lista ??= new List<Player>()).Add(p);
+        if (lista is null) return Array.Empty<Player>();
+        if (lista.Count > 1 && !OrdenarComoElRecorrido(lista))
+        {
+            var orden = new List<Player>(lista.Count);
+            foreach (var kv in _players) if (lista.Contains(kv.Value)) orden.Add(kv.Value);
+            return orden;
+        }
+        return lista;
     }
 
     /// <summary>Lo llama el setter de <c>Player.Pos</c>: pasa al jugador de un bloque al otro si cambió de bloque.</summary>
@@ -274,15 +336,19 @@ public sealed class World
     {
         var aux = Auxiliar();
         JuntarBloques(pos, rx, ry, aux);
-        Player? uno = null; int n = 0;
-        foreach (var p in aux)
+        int n = 0;
+        for (int i = 0; i < aux.Count; i++)
         {
-            var q = p.Pos;
+            var q = aux[i].Pos;
             if (Math.Abs(q.X - pos.X) > rx || Math.Abs(q.Y - pos.Y) > ry) continue;
-            if (++n > 1) return Players;
-            uno = p;
+            aux[n++] = aux[i];
         }
-        return n == 0 ? Array.Empty<Player>() : new[] { uno! };
+        if (n == 0) return Array.Empty<Player>();
+        if (n == 1) return new[] { aux[0] };
+        // Dos o más: los de la caja en el orden del recorrido de siempre (el que llama filtra la caja igual).
+        aux.RemoveRange(n, aux.Count - n);
+        if (!OrdenarComoElRecorrido(aux)) return Players;
+        return aux.ToArray();
     }
 
     /// <summary>Los jugadores conectados, SIN copiar la colección.
@@ -346,7 +412,11 @@ public sealed class World
         foreach (var p in aux) if (p.Pos == pos) { uno = p; n++; }
         if (n == 0) return null;
         if (n == 1) return uno;
-        // Dos o más en la misma baldosa: gana el primero del recorrido de siempre.
+        // Dos o más en la misma baldosa: gana el primero del recorrido de siempre, o sea el de menor rango.
+        int k = 0;
+        for (int i = 0; i < aux.Count; i++) if (aux[i].Pos == pos) aux[k++] = aux[i];
+        aux.RemoveRange(k, aux.Count - k);
+        if (OrdenarComoElRecorrido(aux)) return aux[0];
         foreach (var (_, p) in _players)
             if (p.Pos == pos) return p;
         return null;

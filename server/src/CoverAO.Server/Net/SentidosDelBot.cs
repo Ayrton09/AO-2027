@@ -1125,6 +1125,26 @@ public sealed class SentidosDelBot
 
     // ── Los paquetes que sí se leen ───────────────────────────────────────────────────────────────────
 
+    /// <summary>Los ids que <see cref="Recibir"/> lee (uno por <c>case</c>); el resto lo ignora. Los usa
+    /// <see cref="TransporteDeBot.SoloLoQueLee"/> para no encolarle a un bot lo que descartaría. Una prueba compara esta lista
+    /// con los <c>case</c> del código, así que agregar uno acá sin la lista (o al revés) la pone en rojo.</summary>
+    internal static readonly ServerPacketId[] IdsQueLee =
+    {
+        ServerPacketId.UserIndexInServer, ServerPacketId.UserCharIndexInServer, ServerPacketId.CharacterCreate,
+        ServerPacketId.CharacterChange, ServerPacketId.CharacterChangeSlot, ServerPacketId.UpdateTagAndStatus,
+        ServerPacketId.CharStatus, ServerPacketId.CharMsgStatus, ServerPacketId.MiniStats, ServerPacketId.CharacterMove,
+        ServerPacketId.CharacterRemove, ServerPacketId.PosUpdate, ServerPacketId.ForceCharMove, ServerPacketId.ChangeMap,
+        ServerPacketId.UpdateUserStats, ServerPacketId.UpdateHP, ServerPacketId.UpdateMana, ServerPacketId.UpdateGold,
+        ServerPacketId.UpdateExp, ServerPacketId.LevelUp, ServerPacketId.ChangeSpellSlot, ServerPacketId.ObjectCreate,
+        ServerPacketId.ObjectDelete, ServerPacketId.CommerceInit, ServerPacketId.BankInit, ServerPacketId.ChangeBankSlot,
+        ServerPacketId.CommerceEnd, ServerPacketId.SubastasLista, ServerPacketId.ChangeNPCInventorySlot,
+        ServerPacketId.UpdateSta, ServerPacketId.UpdateHungerAndThirst, ServerPacketId.UpdateHambre, ServerPacketId.UpdateSed,
+        ServerPacketId.UpdateUserStatsForLevel, ServerPacketId.MeditateToggle, ServerPacketId.ParalizeOK,
+        ServerPacketId.LocaleMsg, ServerPacketId.SendSkills, ServerPacketId.ChangeInventorySlot,
+        ServerPacketId.ChangeInventorySlotUser, ServerPacketId.ChatOverHeadLocale, ServerPacketId.ConsoleMsg,
+        ServerPacketId.ChatOverHead,
+    };
+
     public void Recibir(byte[] p)
     {
         if (p.Length == 0) return;
