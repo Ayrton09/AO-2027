@@ -8138,6 +8138,17 @@ public sealed partial class Bot
                                        Func<T?> deSiempre) where T : struct =>
         deMuerto ? deSiempre() : sinPeligro() ?? porDondeCazaria() ?? (viajeLargo ? null : deSiempre());
 
+    /// <summary>El filtro de mapas que contesta una sola vez por mapa lo que <paramref name="filtro"/> contestaría siempre igual.</summary>
+    private static Func<int, bool> RecordarPorMapa(Func<int, bool> filtro)
+    {
+        var dichos = new Dictionary<int, bool>();
+        return m =>
+        {
+            if (!dichos.TryGetValue(m, out bool r)) dichos[m] = r = filtro(m);
+            return r;
+        };
+    }
+
     /// <summary>
     /// QUÉ PUERTA TOMA EL VIAJE en <paramref name="mapa"/> para acercarse a <paramref name="mapaDestino"/>: la del camino que elige
     /// <see cref="CaminoDelViaje"/> (por donde <paramref name="pasa"/>, por donde <paramref name="cruza"/> y el de siempre, los tres
@@ -8159,8 +8170,14 @@ public sealed partial class Bot
                                                                       Func<int, bool>? sinLoDelHueco = null, bool soloALaMeta = false,
                                                                       bool cruzaGuardias = false)
     {
-        Func<int, bool> pisable = porCualquierCamino && !cruzaGuardias ? PisableDelRescate(datos, ini, bando, nivel)
-                                                                       : m => PuedeEntrar(nivel, m, datos, ini);
+        // CADA FILTRO SE CONTESTA UNA VEZ POR MAPA en toda la búsqueda: los tres escalones, el desempate y el rescate le preguntan lo mismo
+        // al mismo mapa, y cada pregunta recorre lo que nace ahí. Son puros mientras dura la llamada.
+        pasa = RecordarPorMapa(pasa);
+        cruza = RecordarPorMapa(cruza);
+        sinHuidas = RecordarPorMapa(sinHuidas);
+        if (sinLoDelHueco is not null) sinLoDelHueco = RecordarPorMapa(sinLoDelHueco);
+        Func<int, bool> pisable = RecordarPorMapa(porCualquierCamino && !cruzaGuardias ? PisableDelRescate(datos, ini, bando, nivel)
+                                                                                       : m => PuedeEntrar(nivel, m, datos, ini));
         // EL DESEMPATE DEL HUECO, en los tres escalones; el rescate no lo usa.
         var desempate = porCualquierCamino ? null : sinLoDelHueco;
         ((byte X, byte Y) Puerta, int Saltos)? Por(Func<int, bool> filtro) =>
