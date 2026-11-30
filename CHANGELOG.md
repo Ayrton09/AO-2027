@@ -2,6 +2,23 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.10 (en preparación)
+
+Los bots gastan mucho menos: un servidor puede tener mil sin que el juego se trabe. Y los gráficos vuelven a las hojas del original.
+
+### Servidor
+
+- Los bots eligen el camino sin recorrer el mapa entero en cada paso, y el servidor busca a los jugadores cercanos sin revisar a todos los conectados. Con 1000 bots adentro, el servidor pasó de usar unos once núcleos del procesador y trabarse a cada rato a usar menos de uno, con cada vuelta del juego en menos de 3 milisegundos. Los bots juegan igual que antes.
+- A los bots ya no se les mandan los sonidos y efectos que no usan.
+
+### Cliente
+
+- El mundo, los personajes y los objetos se dibujan con las hojas del original, sin el agrandado de antes, que no se notaba en pantalla. El arte ocupa dieciséis veces menos memoria en el cliente, la descarga es más chica y cambiar de mapa traba menos. Los jinetes mirando al oeste ya no tienen la cabeza flotando sobre los hombros.
+
+### Proyecto
+
+- El repositorio tiene una política de seguridad: las vulnerabilidades se reportan en privado desde la pestaña Security de GitHub.
+
 ## 1.1.9 (2026-11-29)
 
 Los bots nuevos llegan más rápido, y Ullathorpe también vende los hechizos para todas las clases.
