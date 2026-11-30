@@ -6672,9 +6672,9 @@
       // Transform global: dibujamos TODO en tile-space (px de arte). scale(dpr*Z) lo lleva al display:
       // dpr = nitidez nativa, Z = zoom (FOV vertical fijo). El mundo es lo único que va al canvas.
       ctx.setTransform(SS, 0, 0, SS, 0, 0);      // escala ENTERA → dibujo en tile-space
-      // Arte HD (×4): el origen viene sobredimensionado, así que al bajar a backing (ratio HD/SS) conviene
-      // suavizar. A SS=4 el ratio es 1:1 (sin resample, nítido); a SS<4 el filtrado evita el aliasing del downscale.
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      // Suavizado sólo si el backing ACHICA la hoja (SS < HD). Con las hojas ×1 el arte siempre se agranda y va
+      // nearest, píxel duro como el original; suavizar al agrandar lo deja borroso.
+      ctx.imageSmoothingEnabled = SS < HD; ctx.imageSmoothingQuality = 'high';
       ctx.fillStyle = '#0a0d0a'; ctx.fillRect(0, 0, VW, VH);
       const me = chars.get(vista ? vista.objetivo : myCharIndex);
       const muerto = !vista && estoyMuerto();

@@ -13,7 +13,7 @@ Los bots gastan mucho menos: un servidor puede tener mil sin que el juego se tra
 
 ### Cliente
 
-- El mundo, los personajes y los objetos se dibujan con las hojas del original, sin el agrandado de antes, que no se notaba en pantalla. El arte ocupa dieciséis veces menos memoria en el cliente, la descarga es más chica y cambiar de mapa traba menos. Los jinetes mirando al oeste ya no tienen la cabeza flotando sobre los hombros.
+- El mundo, los personajes y los objetos se dibujan con las hojas del original, sin el agrandado de antes, que no se notaba en pantalla. El arte ocupa dieciséis veces menos memoria en el cliente, la descarga es más chica y cambiar de mapa traba menos. Los jinetes mirando al oeste ya no tienen la cabeza flotando sobre los hombros. El mundo se ve con el píxel nítido del original, sin el borroneado que le quedaba al agrandarlo en pantalla.
 
 ### Proyecto
 
