@@ -19,6 +19,8 @@ public sealed class EntornoDeBots
     /// <summary>Los bots que están en el mundo, por su nombre: el Minero le pide escolta a uno de ellos (<see cref="Bot.PedirEscolta"/>).
     /// El servidor no pasa los susurros de un bot a otro, y el que lo acompaña puede estar en otro mapa.</summary>
     internal System.Collections.Concurrent.ConcurrentDictionary<string, Bot> EnElMundo { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Los bots vivos por el mapa de su ficha pública (<see cref="Bot.FichaPublica"/>), al día con lo que se publica.</summary>
+    internal BotsPorMapa PorMapa { get; } = new();
     internal MetasDeBots? Metas { get; init; }
     internal Func<short, int> DemandaDeSubasta { get; init; }
     /// <summary>El hogar de un personaje conectado, por su nombre (<see cref="PacketDispatcher.HogarDe"/>): lo que su dueño sabe

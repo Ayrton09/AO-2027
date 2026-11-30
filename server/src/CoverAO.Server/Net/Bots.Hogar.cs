@@ -56,7 +56,7 @@ public sealed partial class Bot
     private int LoQueSumaDesde(SentidosDelBot s, int mapa, (byte X, byte Y) desde)
     {
         int nivel = s.Nivel, vida = s.VidaMaxima;
-        bool curaVeneno = s.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool curaVeneno = AntidotosDe(s) > 0;
         var datos = _entorno.Datos;
         Func<int, int> rinde = f => EsPresa((short)f, vida, nivel, true, curaVeneno) ? RecompensaDePresa(datos.Npc(f), nivel) : 0;
         Func<int, bool> seCazaAhi = m => !HayGuardiaQueLoAtaca(m)

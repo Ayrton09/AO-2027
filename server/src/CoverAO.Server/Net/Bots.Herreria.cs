@@ -45,10 +45,10 @@ public sealed partial class Bot
     // las minas requieren cruzarlo, y prohibirlo dejaría al minero sin ningún camino al pueblo.
     private List<(byte X, byte Y)> PeligrosDelViaje(SentidosDelBot s, bool evitaLoDelHueco = false)
     {
-        if (!EsFabricanteMetalurgico && !evitaLoDelHueco) return PeligrosALaVista(s);
+        if (!EsFabricanteMetalurgico && !evitaLoDelHueco) return new(PeligrosALaVista(s));
         int vida = s.VidaMaxima, nivel = s.Nivel;
-        bool pociones = s.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool antidoto = s.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool pociones = PocionesDeVida(s) >= PocionesParaPelear;
+        bool antidoto = AntidotosDe(s) > 0;
         return s.DondeEstan(f => EsPeligroso(f, vida, nivel, pociones, antidoto)
             || EsDelHueco(f, vida, nivel, pociones, antidoto));
     }
