@@ -1104,7 +1104,17 @@ public sealed class SentidosDelBot
             _x = (byte)Math.Clamp(_x + dx, 0, 255);
             _y = (byte)Math.Clamp(_y + dy, 0, 255);
         }
+        Interlocked.Increment(ref _version);
     }
+
+    private long _version;
+
+    /// <summary>
+    /// Sube cada vez que puede haber cambiado lo que el bot sabe del mundo y de sí mismo (los visibles, la posición, el mapa, el
+    /// inventario, la vida, el maná, el nivel): después de procesar cada paquete que recibe y de predecir un paso. Lo que se calculó
+    /// con la misma versión, y con lo mismo de afuera, da lo mismo; subir de más no cambia ningún resultado, sólo recalcula.
+    /// </summary>
+    internal long Version => Volatile.Read(ref _version);
 
     /// <summary>El desplazamiento de un rumbo: 1=Norte, 2=Este, 3=Sur, 4=Oeste.</summary>
     public static (int Dx, int Dy) Paso(byte rumbo) => rumbo switch
@@ -1697,11 +1707,13 @@ public sealed class SentidosDelBot
         // con los de layout variable que acá no se leen, si alguna vez cambiara un id.
         catch (IndexOutOfRangeException) { }
         catch (ArgumentOutOfRangeException) { }
+        finally { Interlocked.Increment(ref _version); }
     }
 
     /// <summary>Cursor sobre un paquete ya frameado. Los enteros son de 16 bits con signo y los largos de 32,
-    /// little-endian, como los escribe <see cref="ByteQueueWriter"/>.</summary>
-    private sealed class Lector(byte[] datos)
+    /// little-endian, como los escribe <see cref="ByteQueueWriter"/>. Vive sólo en la pila de <see cref="Recibir"/>, que lo usa
+    /// sin pasarlo.</summary>
+    private struct Lector(byte[] datos)
     {
         private int _i;
 

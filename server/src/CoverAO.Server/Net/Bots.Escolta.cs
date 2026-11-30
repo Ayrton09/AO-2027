@@ -98,8 +98,21 @@ public sealed partial class Bot
 
     private volatile FichaPublica? _fichaPublica;
 
-    private void PublicarFicha(SentidosDelBot s) =>
-        _fichaPublica = new(_clase, s.MiEstado, s.Nivel, s.Vivo, _acompana is null && _pedidoDeEscolta is null, s.Mapa, s.Posicion.X, s.Posicion.Y);
+    private void PublicarFicha(SentidosDelBot s)
+    {
+        var antes = _fichaPublica;
+        var ahora = new FichaPublica(_clase, s.MiEstado, s.Nivel, s.Vivo, _acompana is null && _pedidoDeEscolta is null, s.Mapa, s.Posicion.X, s.Posicion.Y);
+        _fichaPublica = ahora;
+        _entorno.PorMapa.Publicar(this, Nombre, antes, ahora);
+    }
+
+    /// <summary>Saca al bot de lo que ven los demás: sin ficha publicada.</summary>
+    private void RetirarFicha()
+    {
+        var antes = _fichaPublica;
+        _fichaPublica = null;
+        _entorno.PorMapa.Publicar(this, Nombre, antes, null);
+    }
 
     /// <summary>¿Ese bot le sirve de escolta? Vivo, libre, de una clase de pelea, de su nivel o hasta dos menos, y aliado de los dos
     /// lados.</summary>

@@ -330,7 +330,7 @@ public sealed partial class Bot
         if (_acompana is not null || sentidos.Nivel < NivelParaPelearConGente || !_entorno.Datos.IsPkMap(sentidos.Mapa)
             || sentidos.HaceCuantoLeBajoLaVida <= LePeganHaceMs) return null;
         if (sentidos.Salud < SaludParaPelearConGente || !TieneFuelleParaPelear(sentidos)) return null;
-        if (sentidos.CuantoTiene(EsPocionDeVida) < PocionesParaPelear) return null;
+        if (PocionesDeVida(sentidos) < PocionesParaPelear) return null;
         // NI EN LA PUERTA DE UN PUEBLO NI CARGADO: ver `CercaDeLaPuertaDeUnPueblo` y `VaCargado`.
         if (VaCargado(sentidos.RanurasOcupadas().Count) || CercaDeLaPuertaDeUnPueblo(sentidos.Mapa, sentidos.Posicion)) return null;
         var esBlanco = EsBlancoParaMi();

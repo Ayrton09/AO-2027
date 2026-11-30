@@ -672,7 +672,7 @@ public sealed partial class Bot
         finally
         {
             _entorno.EnElMundo.TryRemove(new KeyValuePair<string, Bot>(Nombre, this));
-            _fichaPublica = null;
+            RetirarFicha();
             transporte.Terminar();
             // Cualquier error del lector acá ya no importa (la vida terminó): relanzado, pisaba el resultado de la vida.
             try { await lector.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None); }
@@ -859,8 +859,8 @@ public sealed partial class Bot
             _sinMagia = !sentidos.UsaMana;
             _defensaMinima = nivelAhora >= NivelParaEntrenar ? DefensaMinimaEquipada(sentidos) : 0;
             // Con qué se cura, leído ANTES de buscar por lo mismo que la vida: la búsqueda tiene el modelo bajo su candado.
-            bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-            bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+            bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+            bool curaVeneno = AntidotosDe(sentidos) > 0;
             // CON LA VIDA EN ROJO Y SIN POCIONES, TODO LO QUE PEGA ASUSTA: la pelea que queda no se gana sin nada que tomar. Medido en
             // `sano2`: las cinco muertes fueron de bots sin pociones contra el Águila, que para ellos es presa, con la vida ya en rojo.
             double saludAhora = sentidos.Salud;
@@ -976,7 +976,7 @@ public sealed partial class Bot
                     // RODEADO Y CON LA VIDA BAJA, PRIMERO LA POCIÓN: ver `RodeadoSeCuraPrimero`.
                     if (RodeadoSeCuraPrimero(EstaRodeado(sentidos.Posicion, VecinasTapadas(sentidos.Posicion, sentidos.BaldosasOcupadas()),
                                                          (x, y) => !_entorno.Datos.IsBlockedTile(sentidos.Mapa, x, y)),
-                                             sentidos.Salud, sentidos.CuantoTiene(EsPocionDeVida))
+                                             sentidos.Salud, PocionesDeVida(sentidos))
                         && Usar(transporte, sentidos, o => o is { IsPotion: true, SubType: 3 }))
                     {
                         await Task.Delay(_rng.Next(PocionMinMs, PocionMaxMs), ct);
@@ -1085,7 +1085,7 @@ public sealed partial class Bot
                 continue;
             }
             bool abastecido = sentidos.Suma(ComidaPropia) >= ComidaMinima
-                && sentidos.Suma(BebidaPropia) >= BebidaMinima && sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
+                && sentidos.Suma(BebidaPropia) >= BebidaMinima && PocionesDeVida(sentidos) >= PocionesParaPelear;
             if (_acompana is null && abastecido)
             {
                 if (_metaDeNivel50 is { Rumbo: RumboDeBot.Faccion } && await IrAlEjercitoAsync(transporte, sentidos, cerrada, ct))
@@ -1438,8 +1438,8 @@ public sealed partial class Bot
     private bool LoDelHuecoLePega(SentidosDelBot sentidos)
     {
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         var delHueco = sentidos.MasCercano(f => EsDelHuecoQueAsusta(f, vida, nivel, conPociones, curaVeneno));
         return LoDelHuecoCortaElViaje(_entorno.Datos.IsPkMap(sentidos.Mapa),
                                       delHueco is { } h ? _entorno.Datos.Npc(h.Quien.FichaNpc) : null, delHueco?.Pasos, sentidos.Salud);
@@ -1946,7 +1946,7 @@ public sealed partial class Bot
         // el viaje daba "desde acá no se llega" en el acto: 89 de 89 dentro de los cinco minutos de una huida.
         pisableParaComprar = SinHuidas(pisableParaComprar, sentidos.Mapa);
         // Y POR LOS HECHIZOS, SI NO HAY POR DÓNDE SIN PELIGRO, COMO CUANDO CAZA: ver `CruzaPorLosHechizos`.
-        bool cruzaPorLosHechizos = CruzaPorLosHechizos(vaPorHechizo, LeFaltaLoEsencial(), sentidos.CuantoTiene(EsPocionDeVida));
+        bool cruzaPorLosHechizos = CruzaPorLosHechizos(vaPorHechizo, LeFaltaLoEsencial(), PocionesDeVida(sentidos));
         // NO HAY NINGUNO A LA VISTA: se viaja. Se intenta DOS veces porque el primer destino se elige sin
         // conocer el mapa de llegada —desde otro mapa no se puede saber por dónde se va a entrar— y muchos
         // mercaderes están adentro de un edificio al que no se llega caminando: medido, en el mapa donde nacen
@@ -2721,8 +2721,8 @@ public sealed partial class Bot
     {
         if (SkillDeSuOficio == GameLimits.SkillPesca) return MapaSeguro;
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         Func<int, bool> esPeligroso = f => EsPeligroso((short)f, vida, nivel, conPociones, curaVeneno);
         // Una mina despejada por jugadores se evalúa con lo que ve al llegar; los spawns no prueban que el guardián siga vivo.
         bool minaDespejada = _clase == ClaseMinero && !HostilCerca(sentidos)
@@ -2771,7 +2771,7 @@ public sealed partial class Bot
     /// </summary>
     private Func<int, bool> CruzaSinPeligro(SentidosDelBot sentidos) =>
         SeCruzaBuscando(_entorno.Datos, _entorno.Ini, _miBando, sentidos.Nivel, sentidos.VidaMaxima,
-                        sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear, sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0,
+                        PocionesDeVida(sentidos) >= PocionesParaPelear, AntidotosDe(sentidos) > 0,
                         _defensaMinima);
 
     /// <summary>
@@ -2817,8 +2817,8 @@ public sealed partial class Bot
     {
         var pisable = Pisable(sentidos);
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         return m => PasaPorAhi(m, mapaDestino, pisable(m),
             _entorno.Datos.MapSpawns.TryGetValue(m, out var nacen)
             && nacen.Any(sp => EsPeligroso((short)sp.NpcIndex, vida, nivel, conPociones, curaVeneno)));
@@ -3001,6 +3001,28 @@ public sealed partial class Bot
     private int _tiendasSinCamino;
 
     private bool EsPocionDeVida(short obj) => _entorno.Datos.Obj(obj) is { IsPotion: true, SubType: 3 };
+
+    // LO QUE SALE DEL INVENTARIO Y SE PREGUNTA EN CADA PASO: las pociones de vida y las que curan el veneno. Se recuenta sólo si
+    // cambió algo de lo que recibe (SentidosDelBot.Version); la regla de cada poción depende nada más que de la data.
+    private SentidosDelBot? _pocionesDe;
+    private long _pocionesVersion;
+    private int _pocionesDeVida, _antidotos;
+
+    private void PocionesAlDia(SentidosDelBot s)
+    {
+        long version = s.Version;
+        if (ReferenceEquals(_pocionesDe, s) && _pocionesVersion == version) return;
+        _pocionesDeVida = s.CuantoTiene(EsPocionDeVida);
+        _antidotos = s.CuantoTiene(EsPocionQueCuraElVeneno);
+        _pocionesDe = s;
+        _pocionesVersion = version;
+    }
+
+    /// <summary>Cuántas pociones de vida lleva.</summary>
+    internal int PocionesDeVida(SentidosDelBot s) { PocionesAlDia(s); return _pocionesDeVida; }
+
+    /// <summary>Cuántas pociones que curan el veneno lleva.</summary>
+    internal int AntidotosDe(SentidosDelBot s) { PocionesAlDia(s); return _antidotos; }
 
     /// <summary>La poción azul: maná (SubTipo 4).</summary>
     private bool EsPocionDeMana(short obj) => _entorno.Datos.Obj(obj) is { IsPotion: true, SubType: 4 };
@@ -4016,7 +4038,7 @@ public sealed partial class Bot
             : otrosAhi.Count() >= cupo;
 
     /// <summary>Los otros bots vivos, por el mapa donde están (de su ficha pública).</summary>
-    private Dictionary<int, List<(int Nivel, string Nombre)>> OtrosBotsPorMapa()
+    internal Dictionary<int, List<(int Nivel, string Nombre)>> OtrosBotsPorMapaRecorriendo()
     {
         var porMapa = new Dictionary<int, List<(int Nivel, string Nombre)>>();
         foreach (var (nombre, bot) in _entorno.EnElMundo)
@@ -4542,9 +4564,9 @@ public sealed partial class Bot
         // "hay al menos una presa", sin mirar si soltaba oro — y así la única serpiente del mapa 1 alcanzaba para
         // mandar ahí a cinco bots, que se la repartieron durante media hora sin ganar una moneda. Pero no a cualquier
         // precio: ver `ElegirCoto`.
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
         if (soloEntrenamiento && !conPociones) return false;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         Func<int, bool> esPresa = f => EsPresa((short)f, vidaMaxima, nivel, conPociones, curaVeneno);
         Func<int, bool> esPeligroso = f => EsPeligroso((short)f, vidaMaxima, nivel, conPociones, curaVeneno);
         Func<int, IEnumerable<int>> loQueNace = m => _entorno.Datos.MapSpawns.TryGetValue(m, out var nacen)
@@ -4560,12 +4582,17 @@ public sealed partial class Bot
                                      || !TieneComoVolverDesde(m, sentidos) || _huidasDelNivel.NoVuelve(m, nivel);
         Func<int, bool> seCazaAhi = m => SeCazaAhi(_entorno.Datos.IsPkMap(m), loQueNace(m), esPeligroso) && !nunca(m);
         // Y LLENO TAMBIÉN EL QUE YA TIENE TODOS LOS BOTS QUE LE CABEN: ver `CupoDeCazadores` y `SobranCazadores`.
-        var otrosBots = OtrosBotsPorMapa();
+        var otrosBots = new Dictionary<int, List<(int Nivel, string Nombre)>?>();
+        List<(int Nivel, string Nombre)>? otrosEn(int m)
+        {
+            if (!otrosBots.TryGetValue(m, out var otros)) otrosBots[m] = otros = _entorno.PorMapa.Otros(m, this);
+            return otros;
+        }
         int miMapa = sentidos.Mapa;
         bool lleno(int m) => SigueLleno(_llenoHasta, m, ahora)
-            || (otrosBots.TryGetValue(m, out var ahi)
+            || (otrosEn(m) is { } ahi
                 && SobranCazadores(m == miMapa, CupoDeCazadores(loQueNace(m).Count(f => esPresa(f))), ahi, nivel, Nombre));
-        if (otrosBots.TryGetValue(miMapa, out var conmigo) && _avisoDelCupo != miMapa
+        if (otrosEn(miMapa) is { } conmigo && _avisoDelCupo != miMapa
             && SobranCazadores(true, CupoDeCazadores(loQueNace(miMapa).Count(f => esPresa(f))), conmigo, nivel, Nombre))
         {
             _avisoDelCupo = miMapa;
@@ -4765,7 +4792,7 @@ public sealed partial class Bot
                                 porCualquierCamino: cruzandoPeligro, soloALaMeta: entrenar, evitaLoDelHueco: entrenar,
                                 evitarEnLaMeta: evitarEnLaMeta,
                                 cortaAntesDePaso: () => (cortoPorRival = RivalQueInterrumpeCaza(sentidos) is not null)
-                                    || (soloEntrenamiento && (_acompana is not null || sentidos.CuantoTiene(EsPocionDeVida) < PocionesParaPelear))))
+                                    || (soloEntrenamiento && (_acompana is not null || PocionesDeVida(sentidos) < PocionesParaPelear))))
         {
             // El que frenó porque vio algo no está encerrado: se ocupó de esto, y la vuelta siguiente elige presa.
             if (_cortoElViaje) { _cortoElViaje = false; _frenoParaCazar = true; return true; }
@@ -5703,7 +5730,7 @@ public sealed partial class Bot
 
     private async Task<bool> CuidarseAsync(TransporteDeBot transporte, SentidosDelBot sentidos, CancellationToken ct)
     {
-        int pociones = sentidos.CuantoTiene(EsPocionDeVida);
+        int pociones = PocionesDeVida(sentidos);
         bool probarPocion = _probarPocionDeVida && pociones > 0;
         _probarPocionDeVida = false;
         if (HoraDeTomarPocion(sentidos.Salud, pociones)
@@ -6683,7 +6710,7 @@ public sealed partial class Bot
 
         var templo = _entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, f => EsSacerdote((short)f), pisable: SinHuidas(Pisable(sentidos), sentidos.Mapa));
         // CON POCIONES PARA PELEAR, EL VENENO NO VALE UN VIAJE: ver `VaAlTemploPorElVeneno`.
-        if (templo is { } lejos && !VaAlTemploPorElVeneno(sentidos.CuantoTiene(EsPocionDeVida), lejos.Mapa == sentidos.Mapa))
+        if (templo is { } lejos && !VaAlTemploPorElVeneno(PocionesDeVida(sentidos), lejos.Mapa == sentidos.Mapa))
         {
             _proximaCura = Environment.TickCount64 + _rng.Next(EsperaCuraMinMs, EsperaCuraMaxMs);
             return false;
@@ -6723,7 +6750,7 @@ public sealed partial class Bot
     /// </summary>
     private async Task<bool> SanarseAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
-        if (!sentidos.Vivo || !TocaSanarse(sentidos.Salud, sentidos.CuantoTiene(EsPocionDeVida))) return false;
+        if (!sentidos.Vivo || !TocaSanarse(sentidos.Salud, PocionesDeVida(sentidos))) return false;
 
         // EL SACERDOTE A MANO, ANTES QUE LA ESPERA DEL VIAJE: pedirle es un doble clic, y `_proximaSanacion` es la espera de caminar
         // hasta uno o de usar la runa. El pedido tiene la suya, que sólo se pone si no curó.
@@ -7992,8 +8019,8 @@ public sealed partial class Bot
         var antes = sentidos.Posicion;
         var pisable = Pisable(sentidos);
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         long ahora = Environment.TickCount64;
         // RODEADO NO RECORRE LAS SALIDAS: ver `EstaRodeado`. Y si queda un hueco, el viaje arranca sabiendo cuáles están tapadas.
         var tapadas = VecinasTapadas(antes, sentidos.BaldosasOcupadas());
@@ -8242,7 +8269,7 @@ public sealed partial class Bot
             // A IGUAL CANTIDAD DE MAPAS, POR DONDE NO NACE LO DEL HUECO: ver `ElDeMenosSustoSiDaIgual`. Escapando o de muerto, no.
             var sinLoDelHueco = DesempateDelViaje(escapando, deMuerto,
                 () => SinLoDelHueco(_entorno.Datos, mapaDestino, sentidos.VidaMaxima, sentidos.Nivel,
-                                    sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear, sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0));
+                                    PocionesDeVida(sentidos) >= PocionesParaPelear, AntidotosDe(sentidos) > 0));
             // ESCAPANDO, POR LA PUERTA MÁS CERCANA al mapa vecino: ver `Navegante.CaminoALaPuertaMasCercana`.
             var porLaMasCercana = escapando && !esLaMeta
                 ? _entorno.Mapas.CaminoALaPuertaMasCercana(mapa, desde, mapaDestino, trabas) : null;
@@ -8346,7 +8373,7 @@ public sealed partial class Bot
                 // de 58 de vida, sin pociones, sin comida ni bebida y con una moneda cortaba cada minuto, en el primer paso, el
                 // viaje a vender la Runa que la sacaba del pozo.
                 if (como == Paso.Urgencia && SigueCaminandoConUrgencia(sentidos.Vivo, deMuerto,
-                        sentidos.CuantoTiene(EsPocionDeVida), HostilCerca(sentidos)))
+                        PocionesDeVida(sentidos), HostilCerca(sentidos)))
                     como = Paso.Dado;
                 if (como != Paso.Dado) return false;   // sin conexión, o algo más urgente que el viaje
                 // Y LO DEL HUECO QUE YA LE PEGA, EN UN MAPA INSEGURO, CORTA EL VIAJE: ver `LoDelHuecoCortaElViaje`. Con la vida en rojo
@@ -8361,7 +8388,7 @@ public sealed partial class Bot
                 {
                     // CON LA VIDA ENTRE LA POCIÓN Y LA PELEA, LA POCIÓN: ver `SeCuraParaPelearLoQueTapa`.
                     if (SeCuraParaPelearLoQueTapa(escapando, deMuerto, sentidos.QuienEstaEn(baldosa) is { EsNpc: true },
-                                                  sentidos.Salud, sentidos.CuantoTiene(EsPocionDeVida)))
+                                                  sentidos.Salud, PocionesDeVida(sentidos)))
                         await CuidarseAsync(transporte, sentidos, ct);
                     // Y SI LE PEGA Y SE MATA, SE MATA: ver `PeleasPorViaje`.
                     if (_acompana is null && PeleaConLoQueTapa(escapando, deMuerto, peleasDelViaje, sentidos.Nivel)
@@ -8537,8 +8564,8 @@ public sealed partial class Bot
     {
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
         double salud = sentidos.Salud;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         return sentidos.DondeEstan(f => EsPeligroso(f, vida, nivel, conPociones, curaVeneno)
                                         || AsustaConLaVidaEnRojo(_entorno.Datos.Npc(f), conPociones, salud) || NoLaLastima(f));
     }
@@ -8546,9 +8573,33 @@ public sealed partial class Bot
     /// <summary>Dónde está, de lo que tiene a la vista, lo peligroso para él.</summary>
     private List<(byte X, byte Y)> PeligrosALaVista(SentidosDelBot sentidos)
     {
+        long version = sentidos.Version;
+        if (_peligros is { } ya && ReferenceEquals(_peligrosDe, sentidos) && _peligrosVersion == version
+            && _peligrosBando == _miBando && _peligrosDefensa == _defensaMinima)
+            return ya;
+        var lista = PeligrosALaVistaRecorriendo(sentidos);
+        _peligros = lista;
+        _peligrosDe = sentidos;
+        _peligrosVersion = version;
+        _peligrosBando = _miBando;
+        _peligrosDefensa = _defensaMinima;
+        return lista;
+    }
+
+    // Lo último que se calculó en PeligrosALaVista y LoQueLoMataALaVista, con lo que cuenta de afuera de SentidosDelBot (que sólo
+    // dice si cambió algo de lo que recibe, ver Version): el bando y la defensa mínima. La lista que devuelven es compartida y
+    // sólo se lee.
+    private SentidosDelBot? _peligrosDe, _mataDe;
+    private long _peligrosVersion, _mataVersion;
+    private byte _peligrosBando, _mataBando;
+    private int _peligrosDefensa, _mataDefensa;
+    private List<(byte X, byte Y)>? _peligros, _loQueMata;
+
+    internal List<(byte X, byte Y)> PeligrosALaVistaRecorriendo(SentidosDelBot sentidos)
+    {
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         return sentidos.DondeEstan(f => EsPeligroso(f, vida, nivel, conPociones, curaVeneno));
     }
 
@@ -8563,8 +8614,8 @@ public sealed partial class Bot
         if (sentidos.QuienEstaEn(baldosa) is not { EsNpc: true } quien) return null;
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
         double salud = sentidos.Salud;
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         // Lo que asusta, con la misma cuenta que el ciclo.
         bool peligroALaVista = sentidos.MasCercano(f => EsPeligroso(f, vida, nivel, conPociones, curaVeneno)
                                    || AsustaConLaVidaEnRojo(_entorno.Datos.Npc(f), conPociones, salud) || NoLaLastima(f)) is { } temible
@@ -8636,10 +8687,25 @@ public sealed partial class Bot
     /// (<see cref="LoMataDeDosGolpesAhora"/>).</summary>
     private List<(byte X, byte Y)> LoQueLoMataALaVista(SentidosDelBot sentidos)
     {
+        long version = sentidos.Version;
+        if (_loQueMata is { } ya && ReferenceEquals(_mataDe, sentidos) && _mataVersion == version
+            && _mataBando == _miBando && _mataDefensa == _defensaMinima)
+            return ya;
+        var lista = LoQueLoMataALaVistaRecorriendo(sentidos);
+        _loQueMata = lista;
+        _mataDe = sentidos;
+        _mataVersion = version;
+        _mataBando = _miBando;
+        _mataDefensa = _defensaMinima;
+        return lista;
+    }
+
+    internal List<(byte X, byte Y)> LoQueLoMataALaVistaRecorriendo(SentidosDelBot sentidos)
+    {
         int vida = sentidos.VidaMaxima, nivel = sentidos.Nivel;
         int vidaAhora = (int)Math.Round(sentidos.Salud * vida);
-        bool conPociones = sentidos.CuantoTiene(EsPocionDeVida) >= PocionesParaPelear;
-        bool curaVeneno = sentidos.CuantoTiene(EsPocionQueCuraElVeneno) > 0;
+        bool conPociones = PocionesDeVida(sentidos) >= PocionesParaPelear;
+        bool curaVeneno = AntidotosDe(sentidos) > 0;
         return sentidos.DondeEstan(f => EsPeligroso(f, vida, nivel, conPociones, curaVeneno)
                                         && LoMataDeDosGolpesAhora(_entorno.Datos.Npc(f), vidaAhora));
     }
@@ -8671,7 +8737,22 @@ public sealed partial class Bot
         vivo && !deMuerto && pocionesDeVida == 0 && !hostilCerca;
 
     /// <summary>¿Hay una criatura hostil a <see cref="RadioDeSusto"/> pasos o menos?</summary>
-    private bool HostilCerca(SentidosDelBot sentidos) =>
+    private bool HostilCerca(SentidosDelBot sentidos)
+    {
+        long version = sentidos.Version;
+        if (ReferenceEquals(_hostilDe, sentidos) && _hostilVersion == version) return _hostilCerca;
+        bool hay = HostilCercaRecorriendo(sentidos);
+        _hostilCerca = hay;
+        _hostilDe = sentidos;
+        _hostilVersion = version;
+        return hay;
+    }
+
+    private SentidosDelBot? _hostilDe;
+    private long _hostilVersion;
+    private bool _hostilCerca;
+
+    internal bool HostilCercaRecorriendo(SentidosDelBot sentidos) =>
         sentidos.MasCercano(ficha => _entorno.Datos.Npc(ficha) is { Hostile: true }) is { Pasos: <= RadioDeSusto };
 
     /// <summary>Un paseo corto, que es lo que hace cuando no hay nada que cazar. Si se alejó de su zona, el
