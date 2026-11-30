@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
-## 1.1.10 (en preparación)
+## 1.1.10 (2026-11-30)
 
 Los bots gastan mucho menos: un servidor puede tener mil sin que el juego se trabe. Y los gráficos vuelven a las hojas del original.
 
