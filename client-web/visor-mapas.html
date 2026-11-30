@@ -140,7 +140,7 @@
   // juego usa hoy (assets/mapN.json). También arma el mundo entero con los colores del minimapa. No pide personaje ni pasa
   // por el servidor del juego: sólo baja archivos estáticos del cliente.
   const $ = (id) => document.getElementById(id);
-  const TILE = 32, HD = 4;   // grh.json va en píxeles lógicos y las hojas están a ×4 (ver index.html, dGrh)
+  const TILE = 32, HD = 1;   // grh.json va en píxeles lógicos y las hojas están a la escala HD (ver index.html, dGrh)
   const LADO = 100;          // baldosas por lado de un casillero del mundo
 
   let atlas = null, items = {}, npcs = {}, grilla = null, zonas = {}, miniColor = null;

@@ -10,10 +10,12 @@
 const fs = require('fs');
 const path = require('path');
 const { decodeBmp, applyColorKey } = require('./bmp.cjs');
-const { scale4x } = require('./scale2x.cjs');
+const { scale2x, scale4x } = require('./scale2x.cjs');
 const { encodePng } = require('./png.cjs');
 
-const HD = 4;
+// La escala de las hojas: 1 = el original (los gráficos clásicos, desde el 29/11), 2 = Scale2x, 4 = Scale2x dos veces.
+// Tiene que coincidir con `const HD` de index.html.
+const HD = Number(process.env.HD || 1);
 const ASSETS = path.resolve(__dirname, '../../assets');
 const GFX = path.join(ASSETS, 'graficos');
 const grh = require(path.join(ASSETS, 'grh.json')).grh;
@@ -107,7 +109,7 @@ for (const f of targetFiles) {
     const outRgba = new Uint8ClampedArray(OW * OH * 4);
     for (const r of fileRegions.get(f)) {
       const region = crop(img, r.x, r.y, r.w, r.h);
-      const hd = scale4x(region);       // ×4 = Scale2x dos veces
+      const hd = HD === 4 ? scale4x(region) : HD === 2 ? scale2x(region) : region;
       blit(outRgba, OW, OH, hd, r.x * HD, r.y * HD);
     }
     const png = encodePng(OW, OH, outRgba);

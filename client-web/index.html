@@ -166,7 +166,7 @@
       font-size:calc(var(--u)*0.55); font-family:ui-monospace,monospace; letter-spacing:.02em;
       color:#e8c876; background:linear-gradient(180deg,#0000,#000000cc 55%); text-shadow:0 1px 2px #000; }
     /* el icono no ocupa el slot entero: era lo que los hacia ver enormes. Se corre un poco hacia arriba para
-       dejarle su franja a la tecla, que ahora vive abajo. HD: manda el downscale suave de blitGrh. */
+       dejarle su franja a la tecla, que ahora vive abajo. El suavizado lo decide blitGrh. */
     .hbslot canvas { image-rendering:auto; width:78%; height:78%; margin:6% 11% 16%; }
     .hbslot .sp { color:#c9a6ff; font-size:calc(var(--u)*1.1); text-shadow:0 0 6px #a06cff88; }
     .hbslot .cmd { color:var(--gold-hi); font-size:calc(var(--u)*0.62); font-weight:700; text-align:center;
@@ -1910,11 +1910,14 @@
         lanzarHechizo(slot);
       }
     }
-    // Las hojas de arte están remasterizadas a ×HD (Scale2x): un sprite lógico de w×h vive en la hoja
-    // como (x·HD, y·HD, w·HD, h·HD). Mantenemos grh.json en unidades lógicas y multiplicamos SOLO el
-    // rectángulo ORIGEN al blitear; el destino sigue en píxeles de tile, así toda la matemática de
-    // posicionamiento (anclajes, centrados, offsets de cabeza) queda intacta. Ver client-web/tools/hd/.
-    const HD = 4;
+    // LA ESCALA DE LAS HOJAS: un sprite lógico de w×h vive en la hoja como (x·HD, y·HD, w·HD, h·HD). grh.json va
+    // en unidades lógicas y se multiplica SOLO el rectángulo ORIGEN al blitear; el destino sigue en píxeles de
+    // tile, así toda la matemática de posicionamiento (anclajes, centrados, offsets de cabeza) queda intacta.
+    // Los gráficos clásicos son las hojas del original, a ×1. Hasta el 29/11 eran un Scale2x a ×4 que no se veía:
+    // a 1080p el mundo se dibuja a ×2 y de cada cuatro píxeles se tiraban tres, a cambio de dieciséis veces la
+    // memoria y seis veces el tirón al entrar a un mapa (medido en Ullathorpe: 8 MB y 30 ms contra 121 MB y 185 ms).
+    // Un juego de gráficos nuevo puede venir a otra escala: alcanza con cambiar este número. Ver client-web/tools/hd/.
+    const HD = 1;
     // El destino se REDONDEA a art-píxel entero. Sin esto cada sprite caía en coordenadas fraccionarias
     // (12,37 px) y el navegador lo resampleaba: los bordes sangran, aparecen costuras de 1 px entre baldosas
     // vecinas y los objetos grandes —una puerta, una pared— parecen "salirse" de su lugar al caminar. El
@@ -1935,7 +1938,7 @@
       const g = grhIndex && staticGrh(grhIndex); if (!g) return false;
       const sheet = sheets[g.file]; if (!sheet) { loadSheet(g.file); return false; }
       const s = Math.min(cv.width / g.w, cv.height / g.h) * ICON_FILL, w = g.w * s, h = g.h * s;
-      cx.imageSmoothingEnabled = true; cx.globalAlpha = alpha;   // HD -> ícono chico: suavizado al downscale
+      cx.imageSmoothingEnabled = s < HD; cx.globalAlpha = alpha;   // suavizado sólo si el ícono ACHICA la hoja; si la agranda, nítido
       dGrh(cx, sheet, g, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
       cx.globalAlpha = 1; return true;
     }
@@ -8781,10 +8784,6 @@
       if (faltan.length) { faltan.forEach(loadSheet); return false; }
 
       const cx = cv.getContext('2d'); cx.clearRect(0, 0, cv.width, cv.height);
-      // Suavizar tiene sentido en el sello de 56 px de la lista, donde el sprite se ACHICA. En el retrato de
-      // la creación el mismo sprite se agranda cuatro veces, y ahí suavizar lo vuelve una mancha: va nearest,
-      // igual que el mundo. El corte va por ancho porque es lo único que distingue a los dos usos.
-      cx.imageSmoothingEnabled = cv.width < 120;
       // LA ESCALA SALE DE LO QUE HAY QUE DIBUJAR, no de un 26x48 fijo. Ese 48 es el alto del CUERPO, y la
       // cabeza se ancla por encima de él (`b.head[1]` es un desplazamiento hacia arriba): con la escala atada
       // al cuerpo, el pelo se salía del lienzo y la cabeza aparecía CORTADA arriba. Se mide el alto real
@@ -8797,6 +8796,7 @@
       // sprite— pero contra una caja de referencia CONSTANTE.
       const ALTO_REF = 54, ANCHO_REF = 34;   // la caja del cuerpo más alto del juego, con aire para el pelo
       const sc = Math.min(cv.width / ANCHO_REF, cv.height / ALTO_REF) * 0.94;
+      cx.imageSmoothingEnabled = sc < HD;   // achicando la hoja suaviza; agrandándola va nearest, como el mundo
       const cw = cv.width, ch = cv.height;
       const piso = ch - (ch - ALTO_REF * sc) / 2;
       const blit = (g, ox, oy) => {

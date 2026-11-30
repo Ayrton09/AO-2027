@@ -1,4 +1,8 @@
-# Pipeline de sprites HD (Scale2x ×4)
+# Pipeline de sprites (original ×1, o Scale2x ×2/×4)
+
+Desde el 29/11/2026 el juego usa las hojas **del original a ×1** (los gráficos clásicos): el ×4 no se veía (a 1080p el
+mundo se dibuja a ×2) y costaba cuatro veces la memoria. `build.cjs` arma la escala de la variable `HD` (1 por defecto),
+que tiene que coincidir con `const HD` de `index.html`. Lo de abajo describe el remasterizado ×4 de antes.
 
 Convierte las hojas de arte de AO (`.bmp`, pixel-art de baja resolución) a **PNG remasterizado ×4**
 con **Scale2x** (EPX aplicado dos veces): redondea el escalonado diagonal sin blur, así a 1080p el

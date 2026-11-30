@@ -308,7 +308,9 @@ if (rotas.length) {
 // atlas— y el margen de un art-píxel es a propósito. Lo que se mide es el TOTAL desperdiciado.
 {
   const caja = new Map();                       // hoja -> [ancho, alto] que el atlas usa, en píxeles de la hoja
-  const HD = 4;
+  // LA ESCALA SE LEE DEL CLIENTE, no se copia: si cambia allá, este chequeo mide lo que el cliente dibuja.
+  const HD = Number(/const HD = (\d+);/.exec(readFileSync(join(A, '..', 'index.html'), 'utf8'))?.[1] ?? NaN);
+  if (!(HD > 0)) throw new Error('check-graficos: no se encontró `const HD` en index.html');
   for (const k of Object.keys(grh)) {
     const g = grh[k];
     if (!g || g.file == null) continue;
