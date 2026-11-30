@@ -11854,8 +11854,17 @@ public sealed partial class PacketDispatcher
         // suelo se mandaba UNA vez, al entrar al juego, así que lo tirado desaparecía al cambiar de mapa y
         // volver, y lo que otro tiró fuera de tu área inicial no se veía nunca. El server lo tenía: era el
         // cliente el que no se enteraba. Lo reportó el tester ("tirás algo, cambiás de mapa, volvés, no está").
+        // Sin cruzar de bloque de área ni de mapa, lo que ve el jugador no cambia: nada entra ni sale de vista (la mayoría
+        // de los pasos). Sólo con el cruce se mira a los demás, y sólo a los que están cerca de uno de los dos puntos.
+        if (from.Map == to.Map && from.X / World.AreaBlock == to.X / World.AreaBlock && from.Y / World.AreaBlock == to.Y / World.AreaBlock) return;
         EnviarSueloQueEntraEnVista(world, data, p, from, to);
-        foreach (var other in world.Players)
+        // Los que cambian de estado (entran o salen de vista) salen en el ORDEN del recorrido completo: con a lo sumo uno
+        // da lo mismo recorrer sólo a los cercanos; con dos o más se recorre a todos, como siempre.
+        var cercanos = world.QuienesVenUnoDeDos(from, to);
+        int cambian = 0;
+        foreach (var c in cercanos)
+            if (c.CharIndex != p.CharIndex && World.InView(from, c.Pos) != World.InView(to, c.Pos)) cambian++;
+        foreach (var other in cambian <= 1 ? cercanos : world.Players)
         {
             if (other.CharIndex == p.CharIndex) continue;
             bool was = World.InView(from, other.Pos), now = World.InView(to, other.Pos);
