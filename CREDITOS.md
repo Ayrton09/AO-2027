@@ -21,6 +21,8 @@ comunidad que lo forkeó, lo tradujo y lo mantuvo vivo.
 
 **Francotirador**, que tuvo la idea de este proyecto y lo banca para que siga adelante.
 
+**pototoization**, el tester, que probó cada versión y con quien salieron las ideas de los bots y de su optimización.
+
 ## Qué aporta este repositorio
 
 Lo que sí es trabajo propio de este port:
