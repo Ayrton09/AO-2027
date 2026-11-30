@@ -873,16 +873,15 @@ public sealed partial class GameData
     /// <summary>Marca un tile como bloqueado en runtime (fixture: pared interior para el test de blocking).</summary>
     public void AddBlocked(int map, int x, int y)
     {
-        Interlocked.Increment(ref _versionDelMundo);
         if (!_fixtureBlocked.TryGetValue(map, out var fb)) _fixtureBlocked[map] = fb = new HashSet<int>();
         fb.Add((y << 8) | x);
+        SubirVersion(map);   // DESPUÉS del cambio: el que lea la versión nueva ya ve el mapa cambiado
     }
 
     /// <summary>Pone/quita el bloqueo de un tile en runtime (VB6 `Bloquear`): lo que hace una puerta al abrirse
     /// o cerrarse. Puede desbloquear un tile que el .csm trae bloqueado.</summary>
     public void SetTileBlocked(int map, int x, int y, bool blocked)
     {
-        Interlocked.Increment(ref _versionDelMundo);
         if (!_unblocked.TryGetValue(map, out var ub)) _unblocked[map] = ub = new HashSet<int>();
         // `_unblocked` es un override NEGATIVO: quitar una entrada sólo revoca un desbloqueo previo. Para BLOQUEAR
         // de verdad un tile que el .csm trae libre (lo que hace /BLOQ, que se tira parado sobre un tile caminable)
@@ -890,6 +889,7 @@ public sealed partial class GameData
         // era un no-op que encima MENTÍA al cliente (le mandaba BlockPosition(true) y el server lo dejaba pasar).
         if (blocked) { ub.Remove((y << 8) | x); AddBlocked(map, x, y); }
         else ub.Add((y << 8) | x);
+        SubirVersion(map);
     }
 
     /// <summary>El byte de trigger de un tile (VB6 <c>MapData(map,x,y).Trigger</c>), que es lo que informa el
@@ -954,22 +954,26 @@ public sealed partial class GameData
     /// teleport creado por un GM se pierde al reiniciar — igual que en la fuente.</summary>
     public void SetMapExit(int map, int x, int y, int destMap, int destX, int destY)
     {
-        Interlocked.Increment(ref _versionDelMundo);
         _mapExits[(map, x, y)] = (destMap, destX, destY);
+        SubirVersion(map);
     }
 
     /// <summary>Borra la salida de un tile (VB6 <c>.TileExit.Map = 0</c> de /DT). Devuelve si había una.</summary>
     public bool RemoveMapExit(int map, int x, int y)
     {
-        Interlocked.Increment(ref _versionDelMundo);
-        return _mapExits.Remove((map, x, y));
+        bool habia = _mapExits.Remove((map, x, y));
+        SubirVersion(map);
+        return habia;
     }
 
-    private int _versionDelMundo;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> _versionPorMapa = new();
 
-    /// <summary>Sube cada vez que cambia lo que decide por dónde se camina: bloqueos, desbloqueos y salidas. El navegante la usa para
-    /// invalidar lo que calculó por mapa.</summary>
-    public int VersionDelMundo => Volatile.Read(ref _versionDelMundo);
+    private void SubirVersion(int map) => _versionPorMapa.AddOrUpdate(map, 1, (_, v) => v + 1);
+
+    /// <summary>Sube cada vez que cambia en ESE mapa lo que decide por dónde se camina: bloqueos, desbloqueos y salidas. El navegante
+    /// la usa para invalidar lo que calculó del mapa; es por mapa porque los bots abren y cierran puertas todo el tiempo, y con una
+    /// versión global cada puerta descartaba lo calculado de todos los mapas.</summary>
+    public int VersionDelMapa(int map) => _versionPorMapa.TryGetValue(map, out int v) ? v : 0;
 
     /// <summary>
     /// ¿Los dos mapas son de la misma TIERRA, o sea que se llega de uno al otro caminando? Dos mapas se unen si una

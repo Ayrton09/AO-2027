@@ -1116,12 +1116,12 @@ public sealed class Navegante
         return vistos;
     }
 
-    /// <summary>Lo calculado por mapa, con la versión del mundo con que se calculó. Se descarta cuando cambia un bloqueo o una salida.</summary>
+    /// <summary>Lo calculado por mapa, con la versión del mapa con que se calculó. Se descarta cuando cambia un bloqueo o una salida.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, ZonasDelMapa> _zonas = new();
 
     private ZonasDelMapa ZonasDe(int mapa)
     {
-        int version = _datos.VersionDelMundo;
+        int version = _datos.VersionDelMapa(mapa);
         if (_zonas.TryGetValue(mapa, out var z) && z.Version == version) return z;
         z = new ZonasDelMapa(this, mapa, version);
         _zonas[mapa] = z;
