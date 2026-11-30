@@ -113,6 +113,9 @@ public sealed class Navegante
         if (!SePuedePisar(mapa, hasta.X, hasta.Y)) return null;
 
         // Mismo recorrido de siempre, con arreglos por hilo en vez de un diccionario y una cola nuevos en cada llamada.
+        var z = ZonasDe(mapa);   // una foto del mapa para todo el recorrido: pisable y salida salen de un arreglo
+        // Si la parte donde está no llega, tampoco llega con algo que evitar: sin recorrer nada.
+        if (z.Llega(desde, hasta) == false) return null;
         var b = Busqueda.Nueva();
         int inicio = Clave(desde.X, desde.Y), fin = Clave(hasta.X, hasta.Y);
         int cabeza = 0, cola = 0;
@@ -131,13 +134,13 @@ public sealed class Navegante
                 var (dx, dy) = SentidosDelBot.Paso(rumbo);
                 int nx = x + dx, ny = y + dy;
                 // Lo que el mapa no sabe —una criatura parada, otro personaje— lo trae el que llama en `evitar`.
-                if (!SePuedePisar(mapa, nx, ny) || evitar?.Contains(((byte)nx, (byte)ny)) == true) continue;
+                if (!z.PuedePisar(nx, ny) || evitar?.Contains(((byte)nx, (byte)ny)) == true) continue;
                 int vecino = Clave((byte)nx, (byte)ny);
                 // UNA SALIDA NO SE CRUZA: pisarla saca del mapa, así que sólo vale como la baldosa final. Contándola
                 // como piso, el camino más corto pasaba por encima de otras salidas y el viaje terminaba en cualquier
                 // lado. Medido: una Pescadora que iba de la cuna a la puerta del mapa 62 cayó en el 185, volvió a la
                 // cuna y cayó dos veces en el 208, siempre en el primer tramo.
-                if (vecino != fin && EsSalida(mapa, nx, ny)) continue;
+                if (vecino != fin && z.EsSalida(nx, ny)) continue;
                 if (b.Visto(vecino)) continue;
                 b.Marcar(vecino, actual);
                 b.Cola[cola++] = vecino;
@@ -231,7 +234,7 @@ public sealed class Navegante
                 var zona = Alcanzables(destino, entrada);
                 probadas.Add(zona);
                 if (zona.Contains(Clave(objetivo.X, objetivo.Y))) return ((x, y), 1);
-                if (deCerca is null && HayComoLlegar(destino, entrada, objetivo, alcance) is not null) deCerca = ((x, y), 1);
+                if (deCerca is null && SeLlegaCerca(destino, entrada, objetivo, alcance)) deCerca = ((x, y), 1);
                 if (ZonasGrandes(probadas) >= ZonasPorMapa) break;
             }
         }
@@ -255,8 +258,8 @@ public sealed class Navegante
             foreach (var (mapa, saltos, entrada, primera) in MapasPorSuEntrada(mapaActual, origen, pisable, topeDeSaltos))
             {
                 if (mapa != mapaDestino) continue;
-                if (meta is not { } adonde || entrada == adonde || Camino(mapa, entrada, adonde) is not null) return (primera, saltos);
-                if (deCerca is null && HayComoLlegar(mapa, entrada, adonde, alcance) is not null) deCerca = (primera, saltos);
+                if (meta is not { } adonde || entrada == adonde || HayCamino(mapa, entrada, adonde)) return (primera, saltos);
+                if (deCerca is null && SeLlegaCerca(mapa, entrada, adonde, alcance)) deCerca = (primera, saltos);
                 cualquiera ??= (primera, saltos);
             }
             return deCerca ?? (soloALaMeta && meta is not null ? null : cualquiera);
@@ -615,19 +618,20 @@ public sealed class Navegante
             if (!dejaEntrar.TryGetValue(mapaLlegada, out bool r)) dejaEntrar[mapaLlegada] = r = pisable!(mapaLlegada);
             return r;
         }
-        void Entrar(int mapa, byte x, byte y, int saltos, (byte X, byte Y)? primera)
+        // Las salidas que caen en la zona ya vienen con su llegada resuelta (ver `SalidasEnLaZona`).
+        void Entrar(byte x, byte y, int destMap, byte entradaX, byte entradaY, int saltos, (byte X, byte Y)? primera)
         {
-            if (!_datos.MapExits.TryGetValue((mapa, x, y), out var llegada) || llegada.DestMap == mapaActual) return;
-            if (pisable is not null && !DejaEntrar(llegada.DestMap)) return;
-            (byte X, byte Y) entrada = ((byte)llegada.DestX, (byte)llegada.DestY);
-            if (!zonas.TryGetValue(llegada.DestMap, out var deEse)) zonas[llegada.DestMap] = deEse = new();
+            if (destMap == mapaActual) return;
+            if (pisable is not null && !DejaEntrar(destMap)) return;
+            (byte X, byte Y) entrada = (entradaX, entradaY);
+            if (!zonas.TryGetValue(destMap, out var deEse)) zonas[destMap] = deEse = new();
             if (ZonasGrandes(deEse) >= ZonasPorMapa || TocaAlgunaZona(deEse, Clave(entrada.X, entrada.Y))) return;
-            var zona = Alcanzables(llegada.DestMap, entrada);
+            var zona = Alcanzables(destMap, entrada);
             deEse.Add(zona);
-            cola.Enqueue((llegada.DestMap, saltos, entrada, zona, primera ?? (x, y)));
+            cola.Enqueue((destMap, saltos, entrada, zona, primera ?? (x, y)));
         }
-        foreach (var (_, x, y) in Salidas(mapaActual))
-            if (alcanzables.Contains(Clave(x, y))) Entrar(mapaActual, x, y, 1, null);
+        foreach (var s in SalidasEnLaZona(mapaActual, alcanzables))
+            Entrar(s.X, s.Y, s.DestMap, s.EntradaX, s.EntradaY, 1, null);
 
         while (cola.Count > 0)
         {
@@ -638,8 +642,8 @@ public sealed class Navegante
             // búsqueda en anchura de hasta 7392 baldosas—. Medido sobre los 322 mapas con criaturas: a dos
             // saltos se llega a 12 mapas y a cinco, a 74, o sea 7,5 veces más de los que se usaban.
             if (saltos >= topeDeSaltos || soloDestino?.Invoke(mapa) == true) continue;
-            foreach (var (_, x, y) in Salidas(mapa))
-                if (zona.Contains(Clave(x, y))) Entrar(mapa, x, y, saltos + 1, primera);
+            foreach (var s in SalidasEnLaZona(mapa, zona))
+                Entrar(s.X, s.Y, s.DestMap, s.EntradaX, s.EntradaY, saltos + 1, primera);
         }
     }
 
@@ -678,13 +682,13 @@ public sealed class Navegante
             foreach (var o in objetos.Where(o => esRecurso(o.ObjIndex))
                 .Select(o => (Donde: ((byte X, byte Y))((byte)o.X, (byte)o.Y), Pasos: Math.Abs(o.X - desde.X) + Math.Abs(o.Y - desde.Y)))
                 .Where(o => o.Pasos <= radio).OrderBy(o => o.Pasos))
-                if (HayComoLlegar(mapa, desde, o.Donde, 2) is not null
+                if (SeLlegaCerca(mapa, desde, o.Donde, 2)
                     || (puertas > 0 && PuertasDelCamino(mapa, desde, [o.Donde], 2) is { } porAbrir && porAbrir.Count <= puertas)) return o;
             return null;
         }
         // Y que se pueda LLEGAR: sin esto el bot caminaba hacia un río del otro lado de una pared y gastaba
         // los doce clics contra el aire.
-        if (mejor is { } m && HayComoLlegar(mapa, desde, m.Item1) is null) return null;
+        if (mejor is { } m && !SeLlegaCerca(mapa, desde, m.Item1)) return null;
         return mejor;
     }
 
@@ -725,7 +729,7 @@ public sealed class Navegante
             var donde = ((byte)s.X, (byte)s.Y);
             int pasos = Math.Abs(s.X - d.X) + Math.Abs(s.Y - d.Y);
             if (pasos >= mejorPasos) continue;
-            if (HayComoLlegar(mapa, d, donde, RadioDeMostrador) is null) continue;
+            if (!SeLlegaCerca(mapa, d, donde, RadioDeMostrador)) continue;
             mejor = donde;
             mejorPasos = pasos;
         }
@@ -762,7 +766,7 @@ public sealed class Navegante
         var despues = Alcanzables(mapa, desde, libres);
         if (!Salidas(mapa).Any(s => despues.Contains(Clave(s.X, s.Y)) && !antes.Contains(Clave(s.X, s.Y)))) return false;
         foreach (var (m, _, entrada, _) in MapasPorSuEntrada(mapa, desde, pisable, topeDeSaltos, libres))
-            if (m == mapaDestino && (meta is not { } adonde || HayComoLlegar(m, entrada, adonde, RadioDeMostrador) is not null))
+            if (m == mapaDestino && (meta is not { } adonde || SeLlegaCerca(m, entrada, adonde, RadioDeMostrador)))
                 return true;
         return false;
     }
@@ -864,6 +868,46 @@ public sealed class Navegante
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// ¿HAY CAMINO a <paramref name="hasta"/>? Lo mismo que <c>Camino(mapa, desde, hasta, evitar) is not null</c>, sin armar el camino:
+    /// si se llega depende de la parte conexa de <paramref name="desde"/> (ver <see cref="ZonasDelMapa"/>). Con algo que evitar, o si la
+    /// parte llega al tope de exploración, se hace la búsqueda de siempre.
+    /// </summary>
+    public bool HayCamino(int mapa, (byte X, byte Y) desde, (byte X, byte Y) hasta, IReadOnlySet<(byte X, byte Y)>? evitar = null)
+    {
+        if (desde == hasta) return true;
+        if (evitar is { Count: > 0 }) return Camino(mapa, desde, hasta, evitar) is not null;
+        if (!SePuedePisar(mapa, hasta.X, hasta.Y)) return false;
+        var zonas = ZonasDe(mapa);
+        if (zonas.Llega(desde, hasta) is { } llega) return llega;
+        return zonas.Alcanzables(desde) is { } alcanzables
+            ? alcanzables.Contains(Clave(hasta.X, hasta.Y))
+            : Camino(mapa, desde, hasta) is not null;
+    }
+
+    /// <summary>
+    /// ¿SE LLEGA A <paramref name="radio"/> DEL OBJETIVO? Lo mismo que <c>HayComoLlegar(...) is not null</c> con la misma búsqueda de
+    /// cerca hacia afuera, pero contestando con <see cref="HayCamino"/> en vez de armar cada camino.
+    /// </summary>
+    public bool SeLlegaCerca(int mapa, (byte X, byte Y) desde, (byte X, byte Y) objetivo, int radio = 1,
+                             IReadOnlySet<(byte X, byte Y)>? evitar = null)
+    {
+        if (!EsSalida(mapa, objetivo.X, objetivo.Y) && HayCamino(mapa, desde, objetivo, evitar)) return true;
+        for (int d = 1; d <= radio; d++)
+            for (int dx = -d; dx <= d; dx++)
+            {
+                int resto = d - Math.Abs(dx);
+                for (int k = 0; k < (resto == 0 ? 1 : 2); k++)
+                {
+                    int dy = resto == 0 ? 0 : (k == 0 ? -resto : resto);
+                    int nx = objetivo.X + dx, ny = objetivo.Y + dy;
+                    if (!SePuedePisar(mapa, nx, ny) || EsSalida(mapa, nx, ny)) continue;
+                    if (HayCamino(mapa, desde, ((byte)nx, (byte)ny), evitar)) return true;
+                }
+            }
+        return false;
     }
 
     /// <summary>
@@ -1085,8 +1129,12 @@ public sealed class Navegante
     {
         // SIN PUERTAS HIPOTÉTICAS el resultado sólo depende del mapa y de la parte conexa donde se parte: se calcula una vez por parte
         // y se devuelve el mismo conjunto, que nadie modifica. Ver `ZonasDelMapa`.
-        if (comoSiEstuvieranLibres is null && ZonasDe(mapa).Alcanzables(desde) is { } compartido) return compartido;
-        return AlcanzablesPorBusqueda(mapa, desde, comoSiEstuvieranLibres);
+        if (comoSiEstuvieranLibres is not null) return AlcanzablesPorBusqueda(mapa, desde, comoSiEstuvieranLibres);
+        var zonas = ZonasDe(mapa);
+        if (zonas.Alcanzables(desde) is { } compartido) return compartido;
+        // UNA PARTE QUE LLEGA AL TOPE depende del orden de la búsqueda, o sea de la baldosa de partida: se recuerda por partida (las
+        // entradas de un mapa son pocas). El conjunto no se modifica después.
+        return zonas.DeLaBusqueda(desde, () => AlcanzablesPorBusqueda(mapa, desde, null));
     }
 
     private HashSet<int> AlcanzablesPorBusqueda(int mapa, (byte X, byte Y) desde,
@@ -1184,6 +1232,33 @@ public sealed class Navegante
 
         private static int ClaveDe(int i) => Clave((byte)(i % Ancho), (byte)(i / Ancho));
 
+        /// <summary>Lo mismo que <see cref="Navegante.SePuedePisar"/> sin baldosas hipotéticas, leído del arreglo de la versión.</summary>
+        public bool PuedePisar(int x, int y) => EnElBorde(x, y) && (_marca[y * Ancho + x] & Pisable) != 0;
+
+        /// <summary>
+        /// ¿SE LLEGA CAMINANDO de <paramref name="desde"/> a <paramref name="hasta"/> (sin nada que evitar)? Sólo se contesta parado en una
+        /// baldosa pisable que no es salida (si no, null y el que llama hace la búsqueda): se llega a las de la misma parte y a las salidas
+        /// pegadas a ella. Es exacto aunque la parte sea enorme, porque el recorrido de <c>Camino</c> saca a lo sumo tantas baldosas como la
+        /// parte y el tope de exploración es el recuadro entero.
+        /// </summary>
+        public bool? Llega((byte X, byte Y) desde, (byte X, byte Y) hasta)
+        {
+            if (!EnElBorde(desde.X, desde.Y)) return null;
+            int i = desde.Y * Ancho + desde.X;
+            if (_marca[i] != Pisable) return null;
+            if (!EnElBorde(hasta.X, hasta.Y)) return false;
+            int h = hasta.Y * Ancho + hasta.X;
+            ushort e = _etiqueta[i];
+            if (_marca[h] == Pisable) return _etiqueta[h] == e;
+            if (_marca[h] == 0) return false;
+            foreach (int d in Vecinos)
+                if (_marca[h + d] == Pisable && _etiqueta[h + d] == e) return true;
+            return false;
+        }
+
+        /// <summary>Lo mismo que <see cref="Navegante.EsSalida"/>, SÓLO para baldosas pisables (la marca de salida se arma ahí).</summary>
+        public bool EsSalida(int x, int y) => (_marca[y * Ancho + x] & Salida) != 0;
+
         /// <summary>El conjunto de una parte, o null si llega al tope de exploración (ahí el resultado depende del orden de la búsqueda
         /// y se responde con la búsqueda misma).</summary>
         private HashSet<int>? Conjunto(int etiqueta)
@@ -1207,6 +1282,7 @@ public sealed class Navegante
                 }
             }
             if (vistos.Count >= TopeDeExploracion) { _grande[etiqueta] = true; return null; }
+            _salidasPorZona.TryAdd(vistos, null);
             Volatile.Write(ref _conjuntos[etiqueta], vistos);
             return vistos;
         }
@@ -1220,11 +1296,36 @@ public sealed class Navegante
             // Parado en una pared o en una salida: se expande igual, y se une lo que alcanza cada vecino pisable. Se recuerda por baldosa.
             if (_uniones.TryGetValue(i, out var guardada)) return guardada;
             var calculada = Unir(desde, i);
+            if (calculada is not null) _salidasPorZona.TryAdd(calculada, null);
             _uniones[i] = calculada;
             return calculada;
         }
 
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, HashSet<int>?> _uniones = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, HashSet<int>> _busquedas = new();
+
+        /// <summary>Lo que dio la búsqueda de siempre desde esa baldosa, recordado por partida (hasta 512 por versión del mapa).</summary>
+        public HashSet<int> DeLaBusqueda((byte X, byte Y) desde, Func<HashSet<int>> buscar)
+        {
+            int clave = Clave(desde.X, desde.Y);
+            if (_busquedas.TryGetValue(clave, out var ya)) return ya;
+            var r = buscar();
+            if (_busquedas.Count < 512 && _salidasPorZona.TryAdd(r, null)) _busquedas[clave] = r;
+            return r;
+        }
+
+        /// <summary>Las zonas que este objeto comparte (partes y uniones), por identidad, con las salidas que caen en cada una cuando ya se
+        /// pidieron. Una zona que no está acá es de una búsqueda suelta y no se recuerda.</summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<HashSet<int>, Navegante.SalidaDeZona[]?> _salidasPorZona =
+            new();
+
+        /// <returns>true si la zona es compartida; <paramref name="salidas"/> es lo ya armado, o null.</returns>
+        public bool SalidasDeLaZona(HashSet<int> zona, out Navegante.SalidaDeZona[]? salidas) => _salidasPorZona.TryGetValue(zona, out salidas);
+
+        public void GuardarSalidasDeLaZona(HashSet<int> zona, Navegante.SalidaDeZona[] salidas)
+        {
+            if (_salidasPorZona.ContainsKey(zona)) _salidasPorZona[zona] = salidas;
+        }
 
         private HashSet<int>? Unir((byte X, byte Y) desde, int i)
         {
@@ -1242,6 +1343,26 @@ public sealed class Navegante
             }
             return union.Count >= TopeDeExploracion ? null : union;
         }
+    }
+
+    internal readonly record struct SalidaDeZona(byte X, byte Y, int DestMap, byte EntradaX, byte EntradaY);
+
+    /// <summary>
+    /// LAS SALIDAS DE ESTE MAPA QUE CAEN EN UNA ZONA, en el orden de la data y con la llegada ya resuelta (a qué mapa y por qué
+    /// baldosa se entra); las que ya no tienen llegada no están. Es lo que recorre <see cref="MapasPorSuEntrada"/> en cada mapa, y
+    /// para una zona compartida se arma una sola vez por versión del mapa.
+    /// </summary>
+    private SalidaDeZona[] SalidasEnLaZona(int mapa, HashSet<int> zona)
+    {
+        var z = ZonasDe(mapa);
+        if (z.SalidasDeLaZona(zona, out var ya)) { if (ya is not null) return ya; }
+        var lista = new List<SalidaDeZona>();
+        foreach (var (_, x, y) in Salidas(mapa))
+            if (zona.Contains(Clave(x, y)) && _datos.MapExits.TryGetValue((mapa, x, y), out var l))
+                lista.Add(new SalidaDeZona(x, y, l.DestMap, (byte)l.DestX, (byte)l.DestY));
+        var r = lista.ToArray();
+        z.GuardarSalidasDeLaZona(zona, r);
+        return r;
     }
 
     private List<(int Destino, byte X, byte Y)> Salidas(int mapa) =>
