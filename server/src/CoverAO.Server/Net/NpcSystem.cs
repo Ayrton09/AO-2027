@@ -342,9 +342,9 @@ public sealed class NpcSystem
         // en modo /SEGUIR alcanzaba a dar un paso antes de que le revirtieran el estado. Las dos cadencias son
         // iguales, así que las dos fases caen siempre en el mismo tick y el orden entre ellas es lo único que
         // decide.
-        // En CADA vuelta y no sólo en las del barrido de ataque: cuesta 4 tiles por jugador conectado y así el
-        // conjunto nunca puede quedar de un tick viejo, pase lo que pase con las cadencias.
-        RecalcularTilesJuntoAJugador();
+        // Sólo en las vueltas en que los barridos lo leen (el de ataque y el de movimiento): cuesta 4 tiles por
+        // jugador conectado y fuera de esas vueltas nadie mira el conjunto, así que nunca se lee de un tick viejo.
+        if (tick % AttackEveryTicks == 0 || tick % MoveEveryTicks == 0) RecalcularTilesJuntoAJugador();
 
         if (tick % AttackEveryTicks == 0)
         {
@@ -624,7 +624,7 @@ public sealed class NpcSystem
             }
             return;
         }
-        foreach (var p in _world.Players)
+        foreach (var p in _world.JugadoresEnLaCaja(npc.Pos, RangoVisionX, RangoVisionY))
         {
             if (p.Pos.Map != npc.Pos.Map) continue;
             int dx = p.Pos.X - npc.Pos.X, dy = p.Pos.Y - npc.Pos.Y;
@@ -670,7 +670,17 @@ public sealed class NpcSystem
     /// quedan quietos como allá.</summary>
     private bool EsGuardiaQuePelea(Npc npc) =>
         npc.OwnerCharIndex == 0 && npc.FactionEnlist == 0 && npc.FactionConvert == 0
-        && FichaDeGuardiaQuePelea(npc.Template, _data, _ini);
+        && FichaPelea(npc.Template);
+
+    /// <summary>La respuesta de <see cref="FichaDeGuardiaQuePelea"/> por ficha, calculada una vez. Sale de la ficha, de
+    /// los hechizos y del ini, que no cambian con el sistema armado; recalcularla por criatura y por vuelta
+    /// recorría los hechizos con LINQ y una clausura nueva, sobre las miles de criaturas del mundo.</summary>
+    private bool FichaPelea(NpcInfo ficha)
+    {
+        if (_fichaPelea.TryGetValue(ficha, out var ya)) return ya;
+        return _fichaPelea[ficha] = FichaDeGuardiaQuePelea(ficha, _data, _ini);
+    }
+    private readonly Dictionary<NpcInfo, bool> _fichaPelea = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>La parte de <see cref="EsGuardiaQuePelea"/> que sale de la FICHA sola: guardia de ciudad (tipo 2) de un
     /// bando, con golpe o con un hechizo que lastime, y la regla prendida.</summary>
@@ -730,7 +740,7 @@ public sealed class NpcSystem
     /// como allá el primero de la lista, no el más cercano), o null.</summary>
     private Player? EnemigoALaVista(Npc guardia)
     {
-        foreach (var p in _world.Players)
+        foreach (var p in _world.JugadoresEnLaCaja(guardia.Pos, RangoVisionX, RangoVisionY))
             if (LoVe(guardia, p) && EsEnemigoDelGuardia(guardia, p)) return p;
         return null;
     }
@@ -829,7 +839,7 @@ public sealed class NpcSystem
     {
         if (string.IsNullOrEmpty(npc.AttackedBy)) return;
         if (npc.EstaInmovilizada(_tick)) { NpcSeguirAgresorQuieta(npc); return; }
-        foreach (var p in _world.Players)
+        foreach (var p in _world.JugadoresEnLaCaja(npc.Pos, RangoVisionX, RangoVisionY))
         {
             if (p.Pos.Map != npc.Pos.Map) continue;
             int dx = p.Pos.X - npc.Pos.X, dy = p.Pos.Y - npc.Pos.Y;
@@ -1073,7 +1083,7 @@ public sealed class NpcSystem
     private void BroadcastNpcMove(Npc npc, WorldPos from, WorldPos dest)
     {
         byte[]? movimiento = null, aparece = null, sale = null;
-        foreach (var pl in _world.Players)
+        foreach (var pl in _world.QuienesVenUnoDeDos(from, dest))
         {
             if (pl.Connection is not { } conexion) continue;
             var pos = pl.Pos;
@@ -1243,7 +1253,7 @@ public sealed class NpcSystem
     /// <c>MinYBorder - 1</c> o menos en Y.</summary>
     private bool HayPCarea(WorldPos pos)
     {
-        foreach (var p in _world.Players)
+        foreach (var p in _world.JugadoresEnLaCaja(pos, GameLimits.MinXBorder - 1, GameLimits.MinYBorder - 1))
             if (p.Pos.Map == pos.Map && Math.Abs(p.Pos.X - pos.X) <= GameLimits.MinXBorder - 1
                 && Math.Abs(p.Pos.Y - pos.Y) <= GameLimits.MinYBorder - 1) return true;
         return false;

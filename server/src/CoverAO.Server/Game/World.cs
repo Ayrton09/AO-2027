@@ -165,7 +165,13 @@ public sealed class World
 
     public void Add(Player p)
     {
+        if (_players.TryGetValue(p.CharIndex, out var pisado) && !ReferenceEquals(pisado, p)) SacarDelIndice(pisado);
         _players[p.CharIndex] = p;
+        if (!ReferenceEquals(p.Mundo, this))
+        {
+            p.Mundo?.SacarDelIndice(p);
+            p.Mundo = this; PonerEnElIndice(p, p.Pos);
+        }
         if (_players.Count > RecordUsuarios) RecordUsuarios = _players.Count;
     }
 
@@ -179,7 +185,104 @@ public sealed class World
     public Player? Remove(short charIndex)
     {
         _players.TryRemove(charIndex, out var p);
+        if (p is not null) SacarDelIndice(p);
         return p;
+    }
+
+    // --- ÍNDICE ESPACIAL DE JUGADORES -------------------------------------------------------------------------------
+    // Los jugadores agrupados por (mapa, bloque de 9x9 baldosas), el mismo bloque del área de visión (AreaBlock). Con eso
+    // lo que se pregunta "cerca de acá" cuesta lo que hay cerca y no el total conectado. Lo mantiene el setter de
+    // Player.Pos (único punto de escritura de la posición), Add y Remove. Las lecturas que dependen del ORDEN en que
+    // recorría _players (el primero que cumple, la baldosa con dos jugadores) usan el índice sólo cuando el resultado es
+    // único y vuelven al recorrido completo cuando hay más de uno, así que devuelven lo mismo que antes.
+    private readonly Dictionary<int, List<Player>> _bloques = new();
+    private readonly object _indice = new();
+
+    private static int ClaveDeBloque(short map, int bx, int by) => (map << 16) | (bx << 8) | by;
+    private static int ClaveDe(WorldPos p) => ClaveDeBloque(p.Map, p.X / AreaBlock, p.Y / AreaBlock);
+
+    private void PonerEnElIndice(Player p, WorldPos pos)
+    {
+        lock (_indice)
+        {
+            var k = ClaveDe(pos);
+            if (!_bloques.TryGetValue(k, out var lista)) _bloques[k] = lista = new List<Player>(4);
+            lista.Add(p);
+        }
+    }
+
+    private void SacarDelIndice(Player p)
+    {
+        lock (_indice)
+        {
+            if (ReferenceEquals(p.Mundo, this)) p.Mundo = null;
+            var k = ClaveDe(p.Pos);
+            if (_bloques.TryGetValue(k, out var lista) && lista.Remove(p) && lista.Count == 0) _bloques.Remove(k);
+        }
+    }
+
+    /// <summary>Lo llama el setter de <c>Player.Pos</c>: pasa al jugador de un bloque al otro si cambió de bloque.</summary>
+    internal void Reubicar(Player p, WorldPos antes, WorldPos despues)
+    {
+        var ka = ClaveDe(antes); var kd = ClaveDe(despues);
+        if (ka == kd) return;
+        lock (_indice)
+        {
+            if (_bloques.TryGetValue(ka, out var lista) && lista.Remove(p) && lista.Count == 0) _bloques.Remove(ka);
+            if (!_bloques.TryGetValue(kd, out var nueva)) _bloques[kd] = nueva = new List<Player>(4);
+            nueva.Add(p);
+        }
+    }
+
+    /// <summary>Copia a <paramref name="dest"/> los jugadores de los bloques que cubren la caja de
+    /// ±<paramref name="rx"/> por ±<paramref name="ry"/> baldosas alrededor de <paramref name="pos"/> (un superconjunto de lo
+    /// que cae adentro: el que llama filtra la baldosa exacta).</summary>
+    private void JuntarBloques(WorldPos pos, int rx, int ry, List<Player> dest)
+    {
+        int bx0 = Math.Max(0, pos.X - rx) / AreaBlock, bx1 = Math.Min(255, pos.X + rx) / AreaBlock;
+        int by0 = Math.Max(0, pos.Y - ry) / AreaBlock, by1 = Math.Min(255, pos.Y + ry) / AreaBlock;
+        lock (_indice)
+            for (int bx = bx0; bx <= bx1; bx++)
+                for (int by = by0; by <= by1; by++)
+                    if (_bloques.TryGetValue(ClaveDeBloque(pos.Map, bx, by), out var lista)) dest.AddRange(lista);
+    }
+
+    /// <summary>Los jugadores que ven <paramref name="a"/> o ven <paramref name="b"/> (cada uno una sola vez). Para los avisos
+    /// de un paso, donde a cada destinatario le toca un único paquete y el orden entre destinatarios no cuenta.</summary>
+    public Player[] QuienesVenUnoDeDos(WorldPos a, WorldPos b)
+    {
+        var aux = Auxiliar();
+        JuntarBloques(a, AreaBlock, AreaBlock, aux);   // exactamente los que ven `a`
+        if (b != a)
+        {
+            int n = aux.Count;
+            JuntarBloques(b, AreaBlock, AreaBlock, aux);
+            for (int i = aux.Count - 1; i >= n; i--)
+                if (InView(aux[i].Pos, a)) aux.RemoveAt(i);   // ya estaban entre los de `a`
+        }
+        return aux.ToArray();
+    }
+
+    [ThreadStatic] private static List<Player>? _auxiliar;
+    private static List<Player> Auxiliar() { var l = _auxiliar ??= new List<Player>(64); l.Clear(); return l; }
+
+    /// <summary>Los jugadores que pueden estar en la caja de ±rx, ±ry alrededor de <paramref name="pos"/>, EN EL ORDEN DE
+    /// <see cref="Players"/>: vacío o uno solo cuando el índice alcanza para saberlo, y el recorrido completo de
+    /// siempre cuando hay dos o más (el primero que cumple lo decide el orden de ese recorrido). El que llama sigue
+    /// aplicando sus filtros, también el de la caja.</summary>
+    public IEnumerable<Player> JugadoresEnLaCaja(WorldPos pos, int rx, int ry)
+    {
+        var aux = Auxiliar();
+        JuntarBloques(pos, rx, ry, aux);
+        Player? uno = null; int n = 0;
+        foreach (var p in aux)
+        {
+            var q = p.Pos;
+            if (Math.Abs(q.X - pos.X) > rx || Math.Abs(q.Y - pos.Y) > ry) continue;
+            if (++n > 1) return Players;
+            uno = p;
+        }
+        return n == 0 ? Array.Empty<Player>() : new[] { uno! };
     }
 
     /// <summary>Los jugadores conectados, SIN copiar la colección.
@@ -236,6 +339,14 @@ public sealed class World
     /// <summary>The player standing on a tile, if any (linear scan — fine at slice scale).</summary>
     public Player? PlayerAt(WorldPos pos)
     {
+        var aux = Auxiliar();
+        lock (_indice)
+            if (_bloques.TryGetValue(ClaveDe(pos), out var lista)) aux.AddRange(lista);
+        Player? uno = null; int n = 0;
+        foreach (var p in aux) if (p.Pos == pos) { uno = p; n++; }
+        if (n == 0) return null;
+        if (n == 1) return uno;
+        // Dos o más en la misma baldosa: gana el primero del recorrido de siempre.
         foreach (var (_, p) in _players)
             if (p.Pos == pos) return p;
         return null;
@@ -554,7 +665,9 @@ public sealed class World
     /// <summary>Send a packet only to players who can see <paramref name="pos"/> (optionally excluding one).</summary>
     public void BroadcastToObservers(WorldPos pos, byte[] packet, short exceptCharIndex = 0)
     {
-        foreach (var (_, p) in _players)
+        var aux = Auxiliar();
+        JuntarBloques(pos, AreaBlock, AreaBlock, aux);
+        foreach (var p in aux.ToArray())
             if (p.CharIndex != exceptCharIndex && InView(p.Pos, pos))
                 p.Connection?.Send(packet);
         AlArea?.Invoke(pos, packet);

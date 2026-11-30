@@ -17,7 +17,16 @@ public sealed class Player
     /// <summary>The client this character is bound to. Set at login.</summary>
     public IConnection? Connection { get; set; }
 
-    public WorldPos Pos { get; set; }
+    /// <summary>Dónde está. El único punto de escritura de la posición: si el jugador está en un <see cref="World"/>, el
+    /// índice espacial de éste se entera acá (ver <see cref="World.Reubicar"/>).</summary>
+    public WorldPos Pos
+    {
+        get => _pos;
+        set { var antes = _pos; _pos = value; Mundo?.Reubicar(this, antes, value); }
+    }
+    private WorldPos _pos;
+    /// <summary>El mundo donde está conectado, o null. Lo pone <see cref="World.Add"/> y lo saca <see cref="World.Remove"/>.</summary>
+    internal World? Mundo { get; set; }
     public byte Heading { get; set; } = 3; // South
 
     // [INIT]
