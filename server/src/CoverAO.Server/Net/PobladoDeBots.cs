@@ -291,6 +291,10 @@ public sealed class PobladoDeBots
         esNuevo ? orden / porTanda * EntreTandasMs + orden % porTanda * EntreUnoYOtroMs
                 : orden * EntreUnoYOtroMs;
 
+    /// <summary>SÓLO PARA MEDIR EL COSTO (corridas de 1000 bots): con la variable de entorno <c>COVERAO_BOTS_DE_UNA=1</c> entran
+    /// todos casi juntos, uno cada 50 ms, sin tandas. No está en el Server.ini: un host no la usa.</summary>
+    private static readonly bool DeUnaParaMedir = Environment.GetEnvironmentVariable("COVERAO_BOTS_DE_UNA") == "1";
+
     private readonly List<Bot> _bots = new();
     public IReadOnlyList<Bot> Bots { get { lock (_bots) return _bots.ToList(); } }
 
@@ -420,6 +424,8 @@ public sealed class PobladoDeBots
             lock (poblado._bots) poblado._bots.Add(bot);   // el primero ya puede estar llamando a un relevo
             bool tienePersonaje = clave is not null && db.CharacterExists(nombre);
             int retardo = tienePersonaje ? RetardoDeEntrada(false, conPersonaje++) : RetardoDeEntrada(true, nuevos++, porTanda);
+            if (DeUnaParaMedir) retardo = i * 50;
+
             _ = Task.Run(async () =>
             {
                 try { await Task.Delay(retardo, ct); } catch (OperationCanceledException) { return; }
