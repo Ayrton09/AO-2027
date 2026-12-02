@@ -16,7 +16,9 @@ const ARCHIVO = 'firma.json';
 const SINTETICAS = new Set(['coverao-config.json', 'api/publico.json', ARCHIVO]);
 // Y los datos del editor de mapas (DatosDelEditor.cs): el índice y un JSON por mapa, también armados por el server.
 const EDITOR = /^api\/editor\/(mapas|mapa-\d{1,5})\.json$/;
-const esSintetica = (rel) => SINTETICAS.has(rel) || EDITOR.test(rel);
+// Y el dibujo de los mapas propios del server (MapasPropios.cs, su carpeta mapas/): dato del server, no código del cliente.
+const MAPAS_PROPIOS = /^api\/mapas\/map\d{1,5}\.json$/;
+const esSintetica = (rel) => SINTETICAS.has(rel) || EDITOR.test(rel) || MAPAS_PROPIOS.test(rel);
 
 const hashDe = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 

@@ -58,7 +58,7 @@ const ctx = vm.createContext({
   recentPackets: [], statusEl: $('status'), descansando: false, paralizado: false, montando: false,
   navegando: false, estupido: false, laborando: false, enCombate: false, correoPendiente: false, volverAlHogar: false,
   espectador: null, currentMap: 1, map: { name: 'Ullathorpe' },
-  fetch: async () => ({ ok: false }), myStats: null, myAttrs: null, myFood: { cur: 100, max: 100 }, myThirst: { cur: 100, max: 100 },
+  fetch: async () => ({ ok: false }), urlDelMapa: (n) => `./assets/map${n}.json`, myStats: null, myAttrs: null, myFood: { cur: 100, max: 100 }, myThirst: { cur: 100, max: 100 },
   coordsEl: $('coords'), perfEl: $('perf'), latenciaMs: null, fpsAvg: 0, style: {},
   fillEl: Object.fromEntries(['hp', 'mana', 'ener', 'food', 'thirst'].map(k => [k, $('f-' + k)])),
   valEl: Object.fromEntries(['hp', 'mana', 'ener', 'food', 'thirst'].map(k => [k, $('v-' + k)])),

@@ -1097,6 +1097,9 @@ public sealed partial class GameData
     public int SpellCount => Spells.Count;
     public int NpcCount => Npcs.Count;
     public string? SourceDir { get; private set; }
+    /// <summary>De dónde releen los /RELOAD*: la carpeta <c>gamedata</c> de siempre, aunque el server haya cargado la copia con
+    /// sus mapas propios (<see cref="MapasPropios"/>). El que edita gamedata/obj.json y recarga quiere ver su cambio.</summary>
+    private string? DirDeRecarga { get; set; }
 
     // --- Recarga en caliente (VB6 CargaNpcsDat / CargarHechizos / LoadOBJData, los tres /RELOAD*) ---
     // Releen su archivo y reemplazan el diccionario entero, igual que el original. Devuelven cuántas
@@ -1107,8 +1110,8 @@ public sealed partial class GameData
     /// <summary>Recarga NPCs.json (VB6 CargaNpcsDat).</summary>
     public int ReloadNpcs()
     {
-        if (SourceDir is null) return -1;
-        Npcs = LoadNpcs(Path.Combine(SourceDir, "NPCs.json"));
+        if (DirDeRecarga is null) return -1;
+        Npcs = LoadNpcs(Path.Combine(DirDeRecarga, "NPCs.json"));
         if (_pasajesPorFaccion) ArmarMostradoresDePasajes();
         return Npcs.Count;
     }
@@ -1116,16 +1119,16 @@ public sealed partial class GameData
     /// <summary>Recarga Hechizos.json (VB6 CargarHechizos).</summary>
     public int ReloadSpells()
     {
-        if (SourceDir is null) return -1;
-        Spells = LoadSpells(Path.Combine(SourceDir, "Hechizos.json"));
+        if (DirDeRecarga is null) return -1;
+        Spells = LoadSpells(Path.Combine(DirDeRecarga, "Hechizos.json"));
         return Spells.Count;
     }
 
     /// <summary>Recarga obj.json (VB6 LoadOBJData).</summary>
     public int ReloadObjects()
     {
-        if (SourceDir is null) return -1;
-        Objects = LoadObjects(Path.Combine(SourceDir, "obj.json"));
+        if (DirDeRecarga is null) return -1;
+        Objects = LoadObjects(Path.Combine(DirDeRecarga, "obj.json"));
         if (_pasesDeRinkel) ArreglarPasesDeRinkel();
         if (_pasajesPorFaccion) CorregirPaseABanderbill();
         return Objects.Count;
@@ -1185,16 +1188,19 @@ public sealed partial class GameData
 
     public static GameData Load() => Load(null);
 
-    internal static GameData Load(ServerIni? ini)
+    /// <param name="dirForzado">De dónde cargar en vez de buscar <c>gamedata</c>: la copia con los mapas propios del server
+    /// (<see cref="MapasPropios"/>).</param>
+    internal static GameData Load(ServerIni? ini, string? dirForzado = null)
     {
         var data = new GameData();
-        var dir = FindDataDir();
+        var dir = dirForzado ?? FindDataDir();
         if (dir is null)
         {
             Console.WriteLine("AVISO: no encontre fase0/transcode/out — el servidor arranca sin datos de juego.");
             return data;
         }
         data.SourceDir = dir;
+        data.DirDeRecarga = dirForzado is null ? dir : FindDataDir() ?? dir;
         var faltantes = ArchivosDeDatos.Where(a => !File.Exists(Path.Combine(dir, a.Archivo))).ToArray();
         if (faltantes.Length > 0)
         {
@@ -1897,7 +1903,7 @@ public sealed partial class GameData
         return i > digits && int.TryParse(s.AsSpan(start, i - start), out var val) ? val : null;
     }
 
-    private static string? FindDataDir()
+    internal static string? FindDataDir()
     {
         // La data del juego se llama SIEMPRE "gamedata": al lado del ejecutable en la distribución, y en la
         // raíz del repo cuando se corre desde el árbol de desarrollo. Un solo nombre y una sola búsqueda.

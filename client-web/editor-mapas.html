@@ -360,6 +360,10 @@
   let porHoja = null;               // hoja -> [grh estáticos de 32x32 o más chicos]
   let celdas = null;                // hoja -> Map("cx,cy" -> grh) de las baldosas de 32x32: de ahí salen las texturas
   let m = null;                     // el mapa abierto, en formato ao2027-mapa
+  // Lo raro que el mapa YA TRAÍA al abrirlo (salidas sobre bloqueos, criaturas encerradas…): la revisión de antes de exportar
+  // avisa sólo de lo que se agregó después. Los mapas del juego tienen algunas de estas cosas y el juego anda igual; avisarlas
+  // en un mapa sin tocar confunde (el tester, 02/12: "exporto sin cambiar nada y me dice que hay 4 salidas bloqueadas").
+  let base = null;
   let herramienta = 'mover', modo = 'pincel';
   let grhElegido = 0, objetoElegido = 0, criaturaElegida = 0;
   let textura = null;               // { bloque: [[grh]] B x B, B, ox, oy } si el gráfico elegido es parte de una textura
@@ -570,7 +574,9 @@
     if (!n || !puedoDejar()) return;
     estado(`Abriendo el mapa ${n}…`);
     try {
-      const [c, s] = await Promise.all([json(`./assets/map${n}.json`), json(`./api/editor/mapa-${n}.json`)]);
+      // Un mapa propio del server (su carpeta mapas/) se dibuja con lo que sirve el server, no con el archivo del cliente.
+      const propio = indice && Array.isArray(indice.propios) && indice.propios.includes(n);
+      const [c, s] = await Promise.all([json(propio ? `./api/mapas/map${n}.json` : `./assets/map${n}.json`), json(`./api/editor/mapa-${n}.json`)]);
       await usarMapa({
         formato: 'ao2027-mapa', version: 1, numero: n, nuevo: false,
         xmin: c.xmin, ymin: c.ymin, w: c.w, h: c.h, ground: c.ground,
@@ -583,10 +589,14 @@
     } catch (e) { estado(`No se pudo abrir el mapa ${n}: ${e.message}.`, 'error'); }
   }
 
-  async function usarMapa(mapa, { conCambios = false } = {}) {
+  async function usarMapa(mapa, { conCambios = false, desde = null, revisarTodo = false } = {}) {
     if (mapa.w !== LADO || mapa.h !== LADO || mapa.xmin !== 1 || mapa.ymin !== 1) throw new Error('el editor trabaja con mapas de 100x100');
     for (const k of ['objects', 'decorations', 'roofs', 'blocked', 'exits', 'npcs', 'luces', 'particulas', 'objetos', 'triggers']) mapa[k] = mapa[k] || [];
     m = mapa;
+    // Un mapa nuevo arranca sin nada que perdonar; un borrador de antes de que se guardara esto y un archivo abierto (que puede
+    // traer cambios de otro), tampoco: mejor un aviso de más que esconder algo que la persona sí hizo.
+    base = desde ? Object.fromEntries(Object.entries(desde).map(([k, v]) => [k, new Set(v)]))
+      : mapa.nuevo || conCambios || revisarTodo ? null : problemas(mapa);
     deshacer.length = rehacer.length = 0;
     marcarCambios(conCambios);
     await asegurarHojas(grhsDe(m));
@@ -629,7 +639,7 @@
     try {
       const mapa = JSON.parse(await f.text());
       if (mapa.formato !== 'ao2027-mapa') throw new Error('no es un archivo del editor de mapas');
-      await usarMapa(mapa);
+      await usarMapa(mapa, { revisarTodo: true });
       estado(`Abierto ${f.name}.`);
     } catch (e) { estado('No se pudo abrir el archivo: ' + e.message, 'error'); }
   }
@@ -641,7 +651,8 @@
     const ahora = Date.now();
     if (!ya && ahora - ultimoBorrador < 4000) { setTimeout(() => guardarBorrador(), 4100); return; }
     ultimoBorrador = ahora;
-    try { localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ cuando: ahora, mapa: m })); } catch { /* sin lugar o bloqueado: sigue igual */ }
+    const problemasDePartida = base && Object.fromEntries(Object.entries(base).map(([k, v]) => [k, [...v]]));
+    try { localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ cuando: ahora, mapa: m, base: problemasDePartida })); } catch { /* sin lugar o bloqueado: sigue igual */ }
   }
   function leerBorrador() { try { const b = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) || 'null'); return b && b.mapa && b.mapa.formato === 'ao2027-mapa' ? b : null; } catch { return null; } }
   function olvidarBorrador() { try { localStorage.removeItem(CLAVE_BORRADOR); } catch { /* nada */ } }
@@ -654,25 +665,40 @@
   }
 
   // ── REVISAR Y EXPORTAR ─────────────────────────────────────────────────────────────────────────────
+  // Cada clase de problema, como claves de baldosa (y destino, para las salidas a mapas que no existen). Lo que puede repetirse
+  // en una baldosa lleva además su número de vez: una segunda criatura encerrada donde ya había una también se avisa.
+  const conVez = (claves) => { const n = new Map(); return claves.map((k) => { const i = (n.get(k) || 0) + 1; n.set(k, i); return k + '#' + i; }); };
+  function problemas(mp) {
+    const bloq = new Set(mp.blocked.map(([x, y]) => clave(x, y)));
+    const existentes = new Set((indice ? indice.mapas : []).map((x) => x.n));
+    const tapadas = new Set([...mp.objects, ...mp.decorations, ...mp.roofs].map(([x, y]) => clave(x, y)));
+    const vacias = [];
+    for (let y = 0; y < mp.h; y++) for (let x = 0; x < mp.w; x++) if (!mp.ground[y][x] && !tapadas.has(clave(x + mp.xmin, y + mp.ymin))) vacias.push(clave(x + mp.xmin, y + mp.ymin));
+    return {
+      destinos: new Set(mp.exits.filter(([, , dm]) => existentes.size && !existentes.has(dm) && dm !== mp.numero).map(([x, y, dm]) => clave(x, y) + '>' + dm)),
+      criaturas: new Set(conVez(mp.npcs.filter(([x, y]) => bloq.has(clave(x, y))).map(([x, y]) => clave(x, y)))),
+      puertas: new Set(conVez(mp.objetos.filter(([x, y, o]) => items[o] && items[o][2] === 6 && /cerrada/i.test(items[o][1]) && !bloq.has(clave(x, y))).map(([x, y]) => clave(x, y)))),
+      salidas: new Set(conVez(mp.exits.filter(([x, y]) => bloq.has(clave(x, y))).map(([x, y]) => clave(x, y)))),
+      vacias: new Set(vacias),
+    };
+  }
   function revisar() {
     const avisos = [];
-    const bloq = new Set(m.blocked.map(([x, y]) => clave(x, y)));
     if (!m.info.name) avisos.push('El mapa no tiene nombre (Datos).');
-    const existentes = new Set((indice ? indice.mapas : []).map((x) => x.n));
+    const ahora = problemas(m);
+    const nuevos = (k) => [...ahora[k]].filter((c) => !(base && base[k] && base[k].has(c)));
     const destinos = new Map();
-    for (const [x, y, dm] of m.exits) if (existentes.size && !existentes.has(dm) && dm !== m.numero) destinos.set(dm, (destinos.get(dm) || 0) + 1);
+    for (const c of nuevos('destinos')) { const dm = c.split('>')[1]; destinos.set(dm, (destinos.get(dm) || 0) + 1); }
     for (const [dm, n] of destinos) avisos.push(`${n} salida(s) llevan al mapa ${dm}, que no existe en el juego.`);
-    const sobreBloqueo = m.npcs.filter(([x, y]) => bloq.has(clave(x, y))).length;
+    const sobreBloqueo = nuevos('criaturas').length;
     if (sobreBloqueo) avisos.push(`${sobreBloqueo} criatura(s) nacen sobre una baldosa bloqueada: no se van a poder mover.`);
-    const puertas = m.objetos.filter(([x, y, o]) => items[o] && items[o][2] === 6 && /cerrada/i.test(items[o][1]) && !bloq.has(clave(x, y))).length;
+    const puertas = nuevos('puertas').length;
     if (puertas) avisos.push(`${puertas} puerta(s) cerradas sin bloquear: se van a poder atravesar.`);
-    const salidaBloq = m.exits.filter(([x, y]) => bloq.has(clave(x, y))).length;
+    const salidaBloq = nuevos('salidas').length;
     if (salidaBloq) avisos.push(`${salidaBloq} salida(s) sobre baldosas bloqueadas: nadie las va a poder pisar.`);
     if (m.nuevo && !m.exits.length) avisos.push('Es un mapa nuevo sin salidas: para llegar hace falta una salida desde otro mapa, y una de vuelta.');
     // Una baldosa sin piso es normal adentro de una casa, donde la capa 2 hace de piso: sólo se avisa si no la tapa nada.
-    const tapadas = new Set([...m.objects, ...m.decorations, ...m.roofs].map(([x, y]) => clave(x, y)));
-    let vacias = 0;
-    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (!m.ground[y][x] && !tapadas.has(clave(x + m.xmin, y + m.ymin))) vacias++;
+    const vacias = nuevos('vacias').length;
     if (vacias) avisos.push(`${vacias} baldosa(s) sin suelo ni nada encima: se ven negras.`);
     return avisos;
   }
@@ -1213,7 +1239,7 @@
   }
 
   // Sonda para las pruebas automáticas (como los `__` del cliente): el mapa abierto y la herramienta, sin tocar nada.
-  window.__editor = { mapa: () => m, herramienta: () => herramienta, modo: () => modo, textura: () => textura };
+  window.__editor = { mapa: () => m, herramienta: () => herramienta, modo: () => modo, textura: () => textura, revisar: () => revisar() };
 
   (async () => {
     estado('Cargando los datos del juego…');
@@ -1238,7 +1264,7 @@
         const cuando = new Date(b.cuando).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
         const btn = document.createElement('button'); btn.type = 'button';
         btn.textContent = `Seguir el borrador: mapa ${b.mapa.numero} ${b.mapa.info && b.mapa.info.name ? '(' + b.mapa.info.name + ')' : ''}, del ${cuando}`;
-        btn.addEventListener('click', async () => { try { await usarMapa(b.mapa, { conCambios: true }); estado('Borrador recuperado.'); } catch (e) { estado(e.message, 'error'); } });
+        btn.addEventListener('click', async () => { try { await usarMapa(b.mapa, { conCambios: true, desde: b.base }); estado('Borrador recuperado.'); } catch (e) { estado(e.message, 'error'); } });
         $('v-borrador').appendChild(btn);
       }
       const n = Number(new URLSearchParams(location.search).get('mapa'));

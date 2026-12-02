@@ -2100,7 +2100,7 @@
                         objetivo: espectador?.objetivo, panel: espectador?.panel };
         espectador = vista;
         if (f.mapa === currentMap && map) vista.terreno = map;
-        else fetch(`./assets/map${f.mapa}.json`).then((r) => r.ok ? r.json() : null)
+        else fetch(urlDelMapa(f.mapa)).then((r) => r.ok ? r.json() : null)
           .then((m) => { if (espectador === vista) vista.terreno = m; }).catch(() => {});
       }
 
@@ -2145,6 +2145,21 @@
       if (!anterior || JSON.stringify(anterior.spells) !== JSON.stringify(f.spells)) buildSpellList();
     }
 
+    // LOS MAPAS PROPIOS DEL SERVER (su carpeta mapas/, hechos con el editor): el server los anuncia en coverao-config.json y
+    // los sirve por api/mapas/. No van por assets/ porque el cliente está firmado y la app corta el juego si un archivo de ahí
+    // no es el firmado (el tester, 02/12, reemplazó a mano el de Nix).
+    let mapasPropios = new Set();
+    const urlDelMapa = (n) => (mapasPropios.has(n) ? `./api/mapas/map${n}.json` : `./assets/map${n}.json`);
+    const mismosMapasPropios = (lista) => { const otros = new Set(lista.filter(Number.isInteger)); return otros.size === mapasPropios.size && [...otros].every((n) => mapasPropios.has(n)); };
+    // El primer mapa se pide al cargar la página (`loadMap(1)`), antes de que llegue la config: si resulta que es uno propio,
+    // se vuelve a pedir su dibujo. Sólo el dibujo y los bloqueos: el mapa es el mismo, no hay que soltar a nadie.
+    function recargarSiEsPropio() {
+      const n = currentMap;
+      if (!mapasPropios.has(n)) return;
+      const url = urlDelMapa(n);
+      fetch(url).then((r) => (r.ok ? r.json() : null))
+        .then((m) => { if (m && currentMap === n && url === urlDelMapa(n)) { map = m; armarBloqueos(m); mostrarCartelDeMapa(m); ponerMusica(m); draw(); } }).catch(() => {});
+    }
     // Load a map by number (assets/map<N>.json). Called on login/teleport via the ChangeMap packet;
     // clears the old map's entities and dropped items (they live on the map we just left) and keeps
     // only our own character. Están los 863, y se piden de a uno (~65 KB) recién al pisarlos: son 59 MB
@@ -2159,8 +2174,10 @@
       // encuentra con las partículas a medio vivir de lo que hubiera en esa misma baldosa del mapa anterior. Y
       // como nunca se vaciaba, el Map se iba llenando de emisores de mapas que ya no se ven.
       dying.clear(); limpiarSuelo(); emisores.clear(); emisoresApagados.clear(); cambiosDeBloqueo.clear(); map = null;
-      fetch(`./assets/map${n}.json`).then((r) => (r.ok ? r.json() : null))
-        .then((m) => { if (currentMap === n) { map = m; armarBloqueos(m); mostrarCartelDeMapa(m); ponerMusica(m); draw(); } }).catch(() => {});
+      // Si mientras tanto llega la config y el mapa resulta propio, este pedido ya no vale: lo reemplaza `recargarSiEsPropio`.
+      const url = urlDelMapa(n);
+      fetch(url).then((r) => (r.ok ? r.json() : null))
+        .then((m) => { if (currentMap === n && url === urlDelMapa(n)) { map = m; armarBloqueos(m); mostrarCartelDeMapa(m); ponerMusica(m); draw(); } }).catch(() => {});
       draw();
     }
     /**
@@ -3742,6 +3759,13 @@
             location.reload();
             return;
           }
+          // Los MAPAS PROPIOS también pueden cambiar con el server reiniciado (el dueño sumó o sacó uno de su carpeta mapas/) sin
+          // que cambie la compilación: con la lista vieja se dibujaría un mapa con los bloqueos de otro. Se recarga igual.
+          if (cfg && Array.isArray(cfg.mapasPropios) && !mismosMapasPropios(cfg.mapasPropios)) {
+            statusEl.textContent = 'el server cambió sus mapas — cargándolos…';
+            location.reload();
+            return;
+          }
           versionVerificada = true;
           try { connect(); } finally { versionVerificada = false; }
         });
@@ -3861,6 +3885,7 @@
                        if (cfg && cfg.alcanceHechizo === false) alcanceHechizo = false;
                        if (cfg && cfg.destinoPortales === false) destinoPortales = false;
                        if (cfg && cfg.volverAlHogar === true) volverAlHogar = true;
+                       if (cfg && Array.isArray(cfg.mapasPropios)) { mapasPropios = new Set(cfg.mapasPropios.filter(Number.isInteger)); recargarSiEsPropio(); }
                        if (cfg && cfg.lluviaBajoTecho === true) ocultarLluviaBajoTecho = false;
                        if (cfg && typeof cfg.compilacion === 'string') compilacionDelServer = cfg.compilacion;
                        if (cfg && Array.isArray(cfg.novedades)) pintarNovedadesLogin(cfg.novedades, cfg.version); })

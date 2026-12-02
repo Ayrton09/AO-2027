@@ -49,6 +49,11 @@ public sealed class StaticFileServer
     /// <c>api/editor/mapa-N.json</c>.</summary>
     private const string RutaEditor = "api/editor/";
     private readonly DatosDelEditor? _editor;
+    /// <summary>El dibujo de los MAPAS PROPIOS del server (<see cref="Data.MapasPropios"/>): <c>api/mapas/mapN.json</c>. Va
+    /// aparte de <c>assets/</c> porque el cliente está firmado y la app no deja correr un archivo cambiado; esto es dato del
+    /// server, como los otros sintéticos, y el cliente sabe cuáles pedir acá por <c>mapasPropios</c> de la config.</summary>
+    private const string RutaMapas = "api/mapas/";
+    private readonly IReadOnlyDictionary<int, byte[]> _mapasPropios;
 
     /// <summary>Por dónde entra el juego EN ESTE MISMO PUERTO.
     ///
@@ -139,10 +144,12 @@ public sealed class StaticFileServer
                             bool alcanceDelHechizo = true, bool destinoDeLosPortales = true,
                             IReadOnlyList<string>? novedades = null, string version = "", bool lluviaBajoTecho = false,
                             bool soloEscritorio = false, string descargaEscritorio = "", string compilacion = "",
-                            bool volverAlHogar = false, string nombre = "", DatosDelEditor? editor = null)
+                            bool volverAlHogar = false, string nombre = "", DatosDelEditor? editor = null,
+                            IReadOnlyDictionary<int, byte[]>? mapasPropios = null)
     {
         _soloEscritorio = soloEscritorio;
         _editor = editor;
+        _mapasPropios = mapasPropios ?? new Dictionary<int, byte[]>();
         _port = port;
         _wsPort = wsPort;
         _estadoPublico = estadoPublico;
@@ -166,6 +173,7 @@ public sealed class StaticFileServer
             $"\"descarga\":{System.Text.Json.JsonSerializer.Serialize(descargaEscritorio)}," +
             // La fecha de la compilación del server (Data/Actualizador.cs): el cliente que reconecta y la ve cambiada se recarga.
             $"\"compilacion\":{System.Text.Json.JsonSerializer.Serialize(compilacion)}," +
+            $"\"mapasPropios\":{System.Text.Json.JsonSerializer.Serialize(_mapasPropios.Keys.Order())}," +
             $"\"novedades\":{System.Text.Json.JsonSerializer.Serialize(novedades ?? Array.Empty<string>())}}}");
     }
 
@@ -253,6 +261,20 @@ public sealed class StaticFileServer
                 res.Headers["Cache-Control"] = "no-store";
                 res.ContentLength64 = cuerpo.Length;
                 if (req.HttpMethod == "GET") await res.OutputStream.WriteAsync(cuerpo, token);
+                res.OutputStream.Close();
+                return;
+            }
+            // El dibujo de un MAPA PROPIO del server: sintético, armado al arrancar desde la carpeta mapas/.
+            if (rel.StartsWith(RutaMapas, StringComparison.OrdinalIgnoreCase))
+            {
+                string que = rel[RutaMapas.Length..];
+                byte[]? mapa = que.StartsWith("map", StringComparison.OrdinalIgnoreCase) && que.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(que[3..^5], System.Globalization.NumberStyles.None, null, out var nm) && _mapasPropios.TryGetValue(nm, out var b) ? b : null;
+                if (mapa is null) { res.StatusCode = 404; res.Close(); return; }
+                res.ContentType = "application/json; charset=utf-8";
+                res.Headers["Cache-Control"] = "no-cache";
+                res.ContentLength64 = mapa.Length;
+                if (req.HttpMethod == "GET") await res.OutputStream.WriteAsync(mapa, token);
                 res.OutputStream.Close();
                 return;
             }

@@ -2,6 +2,13 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.13 (en preparación)
+
+### Editor de mapas
+
+- Cada servidor puede usar sus propios mapas: el dueño pone en la carpeta `mapas/` los archivos que exporta el editor y reinicia. El servidor los revisa al arrancar, avisa por qué no usa el que tenga un problema, y los jugadores los ven al entrar sin actualizar nada.
+- Al exportar, el editor avisa sólo de los problemas que se agregaron, no de los que el mapa ya traía.
+
 ## 1.1.12 (2026-12-02)
 
 ### Servidor

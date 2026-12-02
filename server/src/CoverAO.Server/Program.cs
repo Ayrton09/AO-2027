@@ -176,7 +176,22 @@ static string NombreDeRango(byte priv) => priv switch
 };
 
 GameData gameData;
-try { gameData = GameData.Load(serverIni); }
+// LOS MAPAS PROPIOS del server (carpeta mapas/, ver MapasPropios): si hay, se carga una copia de la data con ellos puestos.
+// En modo fixture no: los flows cuentan con el mundo de siempre.
+MapasPropios? mapasPropios = null;
+if (!fixtureMode)
+{
+    try
+    {
+        mapasPropios = MapasPropios.Preparar(GameData.FindDataDir(), MapasPropios.Carpetas(AppContext.BaseDirectory),
+            Path.Combine(AppContext.BaseDirectory, "data", "mundo-con-mapas"), Console.Out);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"AVISO: no se pudieron usar los mapas propios ({ex.Message}). El server arranca con los mapas de siempre.");
+    }
+}
+try { gameData = GameData.Load(serverIni, mapasPropios?.DirDeLaData); }
 catch (InvalidDataException ex)
 {
     // Un .json de la data dañado: se dice cuál y se sale, en vez de una traza que no lo nombra.
@@ -921,7 +936,8 @@ if (habraWeb)
         soloEscritorio: soloEscritorio, descargaEscritorio: serverIni.DescargaEscritorio,
         compilacion: Actualizador.IdInstalado(AppContext.BaseDirectory) ?? "",
         volverAlHogar: serverIni.VolverAlHogarAlMorir, nombre: serverIni.NombreDelServidor,
-        editor: new CoverAO.Server.Net.DatosDelEditor(gameData.SourceDir)).RunAsync(cts.Token);
+        editor: new CoverAO.Server.Net.DatosDelEditor(gameData.SourceDir, mapasPropios?.Numeros),
+        mapasPropios: mapasPropios?.Cliente).RunAsync(cts.Token);
 }
 
 // UNA COPIA AL ARRANCAR. El backup periodico sale recien a los MinutosBackup exactos y su contador se

@@ -19,8 +19,15 @@ public sealed class DatosDelEditor
     private readonly object _candado = new();
     private Dictionary<string, string>? _objetos, _triggers, _criaturas, _info;
     private string? _indice;
+    private readonly IReadOnlyList<int> _propios;
 
-    public DatosDelEditor(string? carpetaDeLaData) => _dir = carpetaDeLaData;
+    /// <param name="propios">Los mapas propios del server (<see cref="Data.MapasPropios"/>): el editor pide el dibujo de esos
+    /// por <c>api/mapas/</c> y no por los archivos del cliente, que traen el mapa de siempre.</param>
+    public DatosDelEditor(string? carpetaDeLaData, IReadOnlyList<int>? propios = null)
+    {
+        _dir = carpetaDeLaData;
+        _propios = propios ?? Array.Empty<int>();
+    }
 
     /// <summary>Los objetos, los triggers y la ficha del mapa <paramref name="numero"/>, o null si el mapa no existe.</summary>
     public string? Mapa(int numero)
@@ -70,7 +77,8 @@ public sealed class DatosDelEditor
                     sb.Append("{\"n\":").Append(n).Append(",\"nombre\":").Append(JsonSerializer.Serialize(nombre))
                       .Append(",\"zona\":").Append(JsonSerializer.Serialize(zona)).Append('}');
                 }
-                sb.Append("],\"siguiente\":").Append(maximo + 1).Append('}');
+                sb.Append("],\"siguiente\":").Append(maximo + 1)
+                  .Append(",\"propios\":").Append(JsonSerializer.Serialize(_propios)).Append('}');
                 _indice = sb.ToString();
                 _info = info;
                 return true;

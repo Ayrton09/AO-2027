@@ -59,6 +59,9 @@ try {
   // Los datos del editor de mapas también los arma el server, y nada más que esas dos formas: una ruta parecida no pasa sin firma.
   assert.ok(esSintetica('api/editor/mapas.json') && esSintetica('api/editor/mapa-1.json') && esSintetica('api/editor/mapa-864.json'));
   assert.ok(!esSintetica('api/editor/mapa-1.js') && !esSintetica('api/editor/../index.html') && !esSintetica('editor-mapas.html'));
+  // Los mapas propios del server (carpeta mapas/): sólo api/mapas/mapN.json; nada más de esa carpeta ni de assets/.
+  assert.ok(esSintetica('api/mapas/map34.json') && esSintetica('api/mapas/map9000.json'));
+  assert.ok(!esSintetica('api/mapas/map34.js') && !esSintetica('api/mapas/../index.html') && !esSintetica('api/mapas/map34.json/x') && !esSintetica('assets/map34.json') && !esSintetica('api/mapas/index.html'));
 
   // LA VENTANA SÓLO NAVEGA A UNA PÁGINA FIRMADA: ni a una ruta sintética, que el server escribe sin firma, ni a un archivo que no es
   // .html, ni a lo que no está en el manifiesto.

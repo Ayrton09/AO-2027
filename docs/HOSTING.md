@@ -274,6 +274,27 @@ sobre el general. El servidor avisa al arrancar si una clave es inválida o no c
 Reiniciá el servidor para aplicar cambios. El evento de drop del panel multiplica los porcentajes base
 hasta un máximo de 100 %. La frecuencia de la tabla de botín global se configura con `DropGlobal`.
 
+## Mapas propios
+
+El editor de mapas de la app exporta un archivo `.json` por mapa. Para usarlo en tu servidor:
+
+1. Creá la carpeta `mapas` al lado del ejecutable (en Docker, `data/mapas`).
+2. Copiá ahí los archivos tal como los exportó el editor, sin cambiarles nada. El nombre no importa.
+3. Reiniciá el servidor.
+
+Al arrancar, el servidor revisa cada archivo y dice cuáles usa:
+
+```
+Mapa propio: 34 (Nix) desde mapas/mapa-34-Nix.json.
+AVISO: mapas/isla.json no se usa: la criatura 999 (en 50,50) no existe en el juego.
+```
+
+- Un archivo con un problema se ignora y el servidor arranca igual, con ese mapa como venía.
+- Un mapa del juego que se editó reemplaza al original. Un mapa nuevo necesita una salida desde otro mapa para poder llegar.
+- No toques los archivos de `webclient` ni de `gamedata`: el cliente va firmado y la app no deja jugar en un servidor con un archivo cambiado. Los mapas propios van por otro lado y no cuentan como cambio.
+- Al actualizar, la carpeta `mapas` no se toca. Para volver al mapa original, sacá el archivo y reiniciá.
+- El mapa del mundo sigue mostrando los mapas originales.
+
 ## Actualizar a una version nueva
 
 El código y las descargas oficiales se publican en [`Ayrton09/AO-2027`](https://github.com/Ayrton09/AO-2027).
