@@ -23,8 +23,6 @@ public sealed partial class PacketDispatcher
     /// <summary>Los dos estados del cofre del <c>obj.dat</c> (<c>ObjType</c> 7, contenedor, que el original no usa).</summary>
     internal const short CofreCerrado = 11, CofreAbierto = 10;
 
-    /// <summary>Cuánto queda el cofre abierto a la vista antes de desaparecer.</summary>
-    private const int SegundosDelCofreAbierto = 60;
 
     private WorldPos? _tesoro;
     private long _tesoroVenceTick;
@@ -95,7 +93,11 @@ public sealed partial class PacketDispatcher
         var lugares = new List<(short, int, int)>();
         foreach (var (map, spawns) in _data.MapSpawns)
         {
-            if (!_data.MapZone(map).Equals("CAMPO", StringComparison.OrdinalIgnoreCase)) continue;
+            // Los mapas: los del Server.ini (MapasDeTesoros) si los hay, si no los de campo; y nunca los de MapasSinTesoros.
+            bool elegible = _ini.MapasDeTesoros.Count > 0
+                ? _ini.MapasDeTesoros.Contains(map)
+                : _data.MapZone(map).Equals("CAMPO", StringComparison.OrdinalIgnoreCase);
+            if (!elegible || _ini.MapasSinTesoros.Contains(map)) continue;
             foreach (var s in spawns)
                 if (_data.Npc(s.NpcIndex) is { Hostile: true, GiveExp: > 0 } && s.X > 0 && s.Y > 0 && (AlcanceAPie?.Llega(map, s.X, s.Y) ?? true))
                     lugares.Add(((short)map, s.X, s.Y));
@@ -144,13 +146,12 @@ public sealed partial class PacketDispatcher
                 : $"Abriste el tesoro: tenía {oro} monedas de oro, pero sólo te entraron {entra} (no podés llevar más).", FuenteInfo));
         }
         string premio = "";
-        if (_ini.ProbabilidadObjetoDelTesoro > 0 && _data.PesoTotalDropGlobal > 0
-            && _rng.Next(100) < _ini.ProbabilidadObjetoDelTesoro
-            && _data.DropGlobalPara(_rng.Next(_data.PesoTotalDropGlobal)) is { } g
-            && FindFreeGround(pos, (short)g.ObjIndex, 1) is { } donde)
+        if (_ini.ProbabilidadObjetoDelTesoro > 0 && _rng.Next(100) < _ini.ProbabilidadObjetoDelTesoro
+            && ObjetoDelTesoro() is int objeto && objeto > 0
+            && FindFreeGround(pos, (short)objeto, 1) is { } donde)
         {
-            DejarEnElPiso(donde, (short)g.ObjIndex, 1);
-            premio = _data.Obj(g.ObjIndex)?.Name ?? "";
+            DejarEnElPiso(donde, (short)objeto, 1);
+            premio = _data.Obj(objeto)?.Name ?? "";
             session.Send(ServerMessages.ConsoleMsg($"¡Y adentro había {premio}! Quedó en el piso, al lado del cofre.", FuenteInfo));
         }
 
@@ -158,7 +159,7 @@ public sealed partial class PacketDispatcher
         _world.SetGround(pos, CofreAbierto, 1);
         _world.BroadcastToObservers(pos, ServerMessages.ObjectCreate(pos.X, pos.Y, CofreAbierto, 1));
         _cofreAbierto = pos;
-        _cofreAbiertoSeVaTick = _loop.Tick + SegundosDelCofreAbierto * 1000L / GameLoop.TickMs;
+        _cofreAbiertoSeVaTick = _loop.Tick + _ini.SegundosDelCofreAbierto * 1000L / GameLoop.TickMs;
         _world.Broadcast(ServerMessages.ConsoleMsg(premio.Length > 0
             ? $"¡{p.Name} encontró el tesoro de {NombreDelMapa(pos.Map)}, y tenía {premio}!"
             : $"¡{p.Name} encontró el tesoro de {NombreDelMapa(pos.Map)}!", FuenteServidor));
@@ -170,6 +171,33 @@ public sealed partial class PacketDispatcher
         _world.RemoveGround(pos);
         _world.BroadcastToObservers(pos, ServerMessages.ObjectDelete(pos.X, pos.Y));
     }
+
+    /// <summary>Qué objeto trae el tesoro: uno de los del Server.ini (<c>ObjetosDelTesoro</c>, por peso) si los hay —sólo los que
+    /// existen en la data—, si no uno de la tabla del drop global. 0 = ninguno.</summary>
+    private int ObjetoDelTesoro()
+    {
+        var propios = ObjetosPropiosValidos();
+        if (propios.Count > 0)
+        {
+            long tirada = _rng.NextInt64(propios.Sum((o) => (long)o.Peso));
+            foreach (var (obj, peso) in propios) { if (tirada < peso) return obj; tirada -= peso; }
+            return propios[^1].Objeto;
+        }
+        if (_data.PesoTotalDropGlobal <= 0) return 0;
+        return _data.DropGlobalPara(_rng.Next(_data.PesoTotalDropGlobal))?.ObjIndex ?? 0;
+    }
+
+    /// <summary>Los objetos de <c>ObjetosDelTesoro</c> que sirven de premio: existen en la data, se pueden levantar y no son oro
+    /// suelto (el oro ya lo da el tesoro). Los demás se ignoran y el arranque los nombra.</summary>
+    internal IReadOnlyList<(int Objeto, int Peso)> ObjetosPropiosValidos() =>
+        _ini.ObjetosDelTesoro.Where((o) => _data.Obj(o.Objeto) is { IsPickable: true, IsGold: false }).ToList();
+
+    /// <summary>Los de <c>ObjetosDelTesoro</c> que se ignoran (para el aviso del arranque).</summary>
+    internal IReadOnlyList<int> ObjetosDelTesoroIgnorados =>
+        _ini.ObjetosDelTesoro.Select((o) => o.Objeto).Except(ObjetosPropiosValidos().Select((o) => o.Objeto)).ToList();
+
+    /// <summary>Cuántos lugares tiene hoy el tesoro (para el log del arranque).</summary>
+    internal int LugaresDeTesoroDisponibles => (_lugaresDeTesoro ??= LugaresDeTesoro()).Count;
 
     /// <summary>¿Es el cofre del tesoro (cerrado o recién abierto)? El guardado del suelo lo saltea.</summary>
     internal bool EsCofreDelTesoro(WorldPos pos) => (_tesoro is { } t && t == pos) || (_cofreAbierto is { } a && a == pos);

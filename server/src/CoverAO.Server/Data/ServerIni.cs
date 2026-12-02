@@ -207,6 +207,37 @@ public sealed class ServerIni
     /// <summary>REGLA DE LA CASA — <c>MinutosDelJefe</c> (default <b>30</b>): cuánto se queda un jefe errante antes de irse.</summary>
     public int MinutosDelJefe { get; private set; } = 30;
 
+    /// <summary>REGLA DE LA CASA — <c>JefesErrantes</c> (default <b>vacío</b>): los números de criatura (NPCs.dat) que pueden salir
+    /// de jefe errante, separados por coma. Vacío = todos los jefes que el mundo tiene en algún mapa. Con la lista, salen
+    /// exactamente esos, aunque no estén en ningún mapa (por ejemplo una criatura de evento).</summary>
+    public IReadOnlyList<int> JefesErrantes { get; private set; } = Array.Empty<int>();
+
+    /// <summary>REGLA DE LA CASA — <c>MapasDeJefes</c> (default <b>vacío</b>): los mapas donde puede caer un jefe errante. Vacío =
+    /// los de campo más peligrosos. Con la lista, cualquiera de esos mapas (de la zona que sea), en un punto donde nacen
+    /// criaturas hostiles y al que se llega caminando.</summary>
+    public IReadOnlySet<int> MapasDeJefes { get; private set; } = new HashSet<int>();
+
+    /// <summary>REGLA DE LA CASA — <c>MapasSinJefes</c> (default <b>vacío</b>): mapas donde un jefe errante nunca cae. Se aplica
+    /// después de <see cref="MapasDeJefes"/>.</summary>
+    public IReadOnlySet<int> MapasSinJefes { get; private set; } = new HashSet<int>();
+
+    /// <summary>REGLA DE LA CASA — <c>MapasDeTesoros</c> (default <b>vacío</b>): los mapas donde puede caer un tesoro. Vacío = todos
+    /// los de campo. Con la lista, cualquiera de esos (de la zona que sea), al lado de un punto donde nacen criaturas hostiles y
+    /// al que se llega caminando.</summary>
+    public IReadOnlySet<int> MapasDeTesoros { get; private set; } = new HashSet<int>();
+
+    /// <summary>REGLA DE LA CASA — <c>MapasSinTesoros</c> (default <b>vacío</b>): mapas donde un tesoro nunca cae.</summary>
+    public IReadOnlySet<int> MapasSinTesoros { get; private set; } = new HashSet<int>();
+
+    /// <summary>REGLA DE LA CASA — <c>ObjetosDelTesoro</c> (default <b>vacío</b>): los objetos que puede traer el tesoro (con la
+    /// probabilidad de <see cref="ProbabilidadObjetoDelTesoro"/>), como <c>número</c> o <c>número:peso</c> separados por coma,
+    /// por ejemplo <c>1081:1,993:5</c>. El peso dice cuál sale más (sin peso vale 1). Vacío = la tabla del drop global.</summary>
+    public IReadOnlyList<(int Objeto, int Peso)> ObjetosDelTesoro { get; private set; } = Array.Empty<(int, int)>();
+
+    /// <summary>REGLA DE LA CASA — <c>SegundosDelCofreAbierto</c> (default <b>60</b>): cuánto se ve el cofre abierto antes de
+    /// desaparecer.</summary>
+    public int SegundosDelCofreAbierto { get; private set; } = 60;
+
     /// <summary>El techo de <see cref="Exp"/> y <see cref="Oro"/>: el <c>Integer</c> de VB6 donde el original
     /// guarda la tasa (<c>Expc</c>, Declares.bas:36). Más grande, allá el server no arrancaba.</summary>
     public const int TasaMaxima = short.MaxValue;
@@ -261,7 +292,8 @@ public sealed class ServerIni
         "ModoEspectador", "PrestamoDelBanco", "PuedeCrearPersonajes", "PuertoWebSocketPublico", "QuitarEquipoNovato", "RafagaDeConsultas",
         "RafagaDeMensajes", "RafagaDePaquetes", "ServerSoloGMs", "StartPort", "VidaMinimaDeJefe",
         "MinutosEntreTesoros", "MinutosDelTesoro", "OroDelTesoroMinimo", "OroDelTesoroMaximo", "ProbabilidadObjetoDelTesoro",
-        "MinutosEntreJefes", "MinutosDelJefe",
+        "MinutosEntreJefes", "MinutosDelJefe", "JefesErrantes", "MapasDeJefes", "MapasSinJefes",
+        "MapasDeTesoros", "MapasSinTesoros", "ObjetosDelTesoro", "SegundosDelCofreAbierto",
     };
 
     /// <summary>¿El server lee esta clave de <c>[INIT]</c>? Las de <see cref="ClavesConocidas"/> y los contadores del staff
@@ -1495,6 +1527,13 @@ public sealed class ServerIni
         cfg.ProbabilidadObjetoDelTesoro = Math.Clamp(ini.GetInt("INIT", "ProbabilidadObjetoDelTesoro", 5), 0, 100);
         cfg.MinutosEntreJefes = Math.Clamp(ini.GetInt("INIT", "MinutosEntreJefes", 180), 0, 10_080);
         cfg.MinutosDelJefe = Math.Clamp(ini.GetInt("INIT", "MinutosDelJefe", 30), 1, 10_080);
+        cfg.JefesErrantes = Numeros(ini.GetString("INIT", "JefesErrantes")).Distinct().ToList();
+        cfg.MapasDeJefes = Numeros(ini.GetString("INIT", "MapasDeJefes")).ToHashSet();
+        cfg.MapasSinJefes = Numeros(ini.GetString("INIT", "MapasSinJefes")).ToHashSet();
+        cfg.MapasDeTesoros = Numeros(ini.GetString("INIT", "MapasDeTesoros")).ToHashSet();
+        cfg.MapasSinTesoros = Numeros(ini.GetString("INIT", "MapasSinTesoros")).ToHashSet();
+        cfg.ObjetosDelTesoro = ObjetosConPeso(ini.GetString("INIT", "ObjetosDelTesoro"));
+        cfg.SegundosDelCofreAbierto = Math.Clamp(ini.GetInt("INIT", "SegundosDelCofreAbierto", 60), 5, 3600);
         cfg.GuardiasPersiguen = ini.GetInt("INIT", "GuardiasPersiguen", 1) != 0;
         cfg.GuardiasAtacanNewbies = ini.GetInt("INIT", "GuardiasAtacanNewbies", 0) != 0;
         var desconocidas = new List<string>();
@@ -1515,6 +1554,26 @@ public sealed class ServerIni
         cfg.Bots = Math.Clamp(ini.GetInt("INIT", "Bots", 0), 0, MaxBots);
         cfg._staff = LeerStaff(ini);
         return cfg;
+    }
+
+    /// <summary>Una lista de números positivos separados por coma ("1, 34,59"). Lo que no es un número se ignora.</summary>
+    internal static IEnumerable<int> Numeros(string lista) =>
+        lista.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select((s) => int.TryParse(s, out var n) ? n : 0).Where((n) => n > 0);
+
+    /// <summary>"obj" u "obj:peso" separados por coma. Sin peso, o con uno que no es un número, vale 1; un peso de 0 o negativo
+    /// saca al objeto.</summary>
+    internal static IReadOnlyList<(int Objeto, int Peso)> ObjetosConPeso(string lista)
+    {
+        var r = new List<(int, int)>();
+        foreach (var parte in lista.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var dos = parte.Split(':', 2, StringSplitOptions.TrimEntries);
+            if (!int.TryParse(dos[0], out var obj) || obj <= 0) continue;
+            int peso = dos.Length > 1 && int.TryParse(dos[1], out var p) ? p : 1;
+            if (peso > 0) r.Add((obj, Math.Min(peso, 1_000_000)));
+        }
+        return r;
     }
 
     private static Dictionary<(int Npc, int Objeto, int Ocurrencia), double> LeerDropsNpc(IniFile ini)

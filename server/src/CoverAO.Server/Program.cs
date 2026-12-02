@@ -821,6 +821,28 @@ if (args.Any(a => string.Equals(a, "--relojes-de-test", StringComparison.Ordinal
 }
 dispatcher = new PacketDispatcher(world, loop, db, gameData, leveling, walkIntervalMs, attackIntervalMs, loginThrottle, admin, serverContent, npcSystem, _ => PedirApagadoOrdenado(), fixtureMode, serverIni, creacionDeCuentas, economia, trampas);
 dispatcher.AlcanceAPie = alcanceAPie;
+// Para el host: con qué quedaron los tesoros y los jefes según su Server.ini, y un aviso si una lista los dejó sin nada.
+if (alcanceAPie is not null)
+{
+    if (serverIni.MinutosEntreTesoros > 0)
+    {
+        int lugares = dispatcher.LugaresDeTesoroDisponibles;
+        Console.WriteLine(lugares > 0 ? $"Tesoros: cada {serverIni.MinutosEntreTesoros} min, {lugares} lugares posibles."
+            : "AVISO: tesoros prendidos pero sin ningún lugar posible (revisá MapasDeTesoros / MapasSinTesoros).");
+        if (dispatcher.ObjetosDelTesoroIgnorados is { Count: > 0 } malos)
+            Console.WriteLine($"AVISO: ObjetosDelTesoro ignora {string.Join(", ", malos)}: no existen, no se pueden levantar o son oro.");
+    }
+    if (serverIni.MinutosEntreJefes > 0 && serverIni.VidaMinimaDeJefe <= 0 && serverIni.JefesErrantes.Count == 0)
+        Console.WriteLine("Jefes errantes apagados: VidaMinimaDeJefe=0 y no hay JefesErrantes.");
+    else if (serverIni.MinutosEntreJefes > 0)
+    {
+        if (jefesErrantes.Ignorados is { Count: > 0 } malos)
+            Console.WriteLine($"AVISO: JefesErrantes ignora {string.Join(", ", malos)}: no existen, no son hostiles o no se pueden atacar.");
+        int fichas = jefesErrantes.Candidatos.Count, lugares = jefesErrantes.Lugares.Count;
+        Console.WriteLine(fichas > 0 && lugares > 0 ? $"Jefes errantes: cada {serverIni.MinutosEntreJefes} min, {fichas} jefes posibles en {lugares} lugares."
+            : "AVISO: jefes errantes prendidos pero sin jefes o sin lugares posibles (revisá JefesErrantes / MapasDeJefes / MapasSinJefes).");
+    }
+}
 // Las fogatas que quedaron prendidas del arranque anterior arrancan su plazo acá: el suelo se restaura mucho
 // más arriba y la lista de vencimientos es del dispatcher, que recién existe ahora.
 dispatcher.AnotarFogatasDelSueloRestaurado();

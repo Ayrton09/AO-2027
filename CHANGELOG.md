@@ -2,6 +2,16 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.12 (en preparación)
+
+### Servidor
+
+- Cada servidor puede elegir en su Server.ini qué jefes salen de errantes y en qué mapas pueden caer, en qué mapas aparecen los tesoros, qué objetos traen y cuánto se ve el cofre abierto. Al arrancar, el servidor dice cuántos lugares y jefes quedaron posibles.
+
+### Proyecto
+
+- Las herramientas que arman la app de escritorio usan versiones con los arreglos de seguridad publicados. La app que se descarga no cambia.
+
 ## 1.1.11 (2026-12-02)
 
 ### Servidor

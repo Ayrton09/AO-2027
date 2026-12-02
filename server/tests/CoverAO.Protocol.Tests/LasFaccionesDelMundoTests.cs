@@ -81,10 +81,22 @@ public class LasFaccionesDelMundoTests : IDisposable
             .WriteByte(npc.Pos.X).WriteByte(npc.Pos.Y).ToArray()));
         _dispatcher.HandleOne(s, new ByteQueueReader(new ByteQueueWriter().WriteByte((byte)ClientPacketId.DoubleClick)
             .WriteByte(npc.Pos.X).WriteByte(npc.Pos.Y).ToArray()));
-        await Task.Delay(300);
+        await Procesado();
     }
 
+    /// <summary>Espera a que el loop haya hecho todo lo que el paquete encoló, con una barrera detrás (FIFO), en vez de un tiempo
+    /// fijo: con la máquina cargada 300 ms no alcanzaban y el rango se leía antes de que el loop lo subiera.</summary>
+    private async Task Procesado() => await _loop.SincronizarContinuacionesAsync().WaitAsync(TimeSpan.FromSeconds(15));
+
     private bool Dijo(Transporte t, Npc npc, string texto) => t.Recibio(ServerMessages.ChatOverHead(texto, npc.CharIndex));
+
+    /// <summary>Lo que se le manda a la sesión llega al transporte por su cola de envío: se espera a que aparezca (con tope).</summary>
+    private static async Task<bool> DijoEsperando(Transporte t, Npc npc, string texto)
+    {
+        var paquete = ServerMessages.ChatOverHead(texto, npc.CharIndex);
+        for (int i = 0; i < 150 && !t.Recibio(paquete); i++) await Task.Delay(20);
+        return t.Recibio(paquete);
+    }
 
     public static IEnumerable<object[]> Progresiones => new[]
     {
@@ -114,7 +126,7 @@ public class LasFaccionesDelMundoTests : IDisposable
             short armadura = PacketDispatcher.ArmaduraDeSegundaJerarquia(p);
             Assert.Equal(i + 1 >= jerarquia, p.Inventory.Any(x => x.ObjIndex == armadura));
             if (faccion == Player.StatusArmada && i >= 8)
-                Assert.True(Dijo(t,npc,$"¡Felicidades! Has ascendido a {(i == 8 ? "Guardia Imperial" : "Justiciero")}."));
+                Assert.True(await DijoEsperando(t, npc, $"¡Felicidades! Has ascendido a {(i == 8 ? "Guardia Imperial" : "Justiciero")}."));
         }
         await DobleClic(s, npc);
         Assert.Equal(bajas.Length, p.FactionRank);
@@ -200,7 +212,7 @@ public class LasFaccionesDelMundoTests : IDisposable
             .WriteByte(barinke.Pos.X).WriteByte(barinke.Pos.Y).ToArray()));
 
         _dispatcher.HandleOne(s, new ByteQueueReader(new ByteQueueWriter().WriteByte((byte)ClientPacketId.Enlist).ToArray()));
-        await Task.Delay(300);
+        await Procesado();
 
         Assert.Equal(Player.StatusMilicia, p.FactionStatus);
     }

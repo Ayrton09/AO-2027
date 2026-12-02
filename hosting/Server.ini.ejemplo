@@ -103,10 +103,24 @@ MinutosDelTesoro=60
 OroDelTesoroMinimo=500
 OroDelTesoroMaximo=3000
 ProbabilidadObjetoDelTesoro=5
+; Opcionales (vacio = lo de siempre). Mapas donde puede caer el tesoro (numeros separados por
+; coma; vacio = todos los de campo) y mapas donde nunca cae. Objetos que puede traer, como
+; numero o numero:peso (ej. 38:5,1081:1; vacio = la tabla del drop global). Y cuantos segundos
+; se ve el cofre abierto.
+MapasDeTesoros=
+MapasSinTesoros=
+ObjetosDelTesoro=
+SegundosDelCofreAbierto=60
 ; Jefes errantes: cada cuantos minutos aparece uno de los jefes en un mapa de campo peligroso,
 ; con aviso a todos (0 = sin jefes errantes), y cuantos minutos se queda si nadie lo mata.
 MinutosEntreJefes=180
 MinutosDelJefe=30
+; Opcionales (vacio = lo de siempre). Que criaturas pueden salir de jefe errante (numeros del
+; NPCs.dat separados por coma; vacio = todos los jefes que hay en algun mapa), en que mapas
+; puede caer (vacio = los de campo mas peligrosos) y en cuales nunca.
+JefesErrantes=
+MapasDeJefes=
+MapasSinJefes=
 ; A quien le vende el mercader, segun la zona. Facciones: Renegado, Ciudadano, Republicano,
 ; Caos, Armada, Milicia (separadas por coma; vacio = a nadie). Los valores de abajo son los
 ; del original: Rinkel es Rinkel, Nueva Esperanza y el Dungeon de Newbies; las ciudades viejas,

@@ -43,6 +43,9 @@ public sealed class JefesErrantes
     /// <summary>Las fichas que pueden salir de errantes. Para los tests.</summary>
     internal IReadOnlyList<NpcInfo> Candidatos { get { Aparecer(-1, soloArmar: true); return _jefes!; } }
 
+    /// <summary>Los números de <c>JefesErrantes</c> que se ignoran: no existen, no son hostiles o no se pueden atacar.</summary>
+    internal IReadOnlyList<int> Ignorados => _ini.JefesErrantes.Except(Candidatos.Select((c) => (int)c.Index)).ToList();
+
     /// <summary>Los lugares donde puede caer un jefe. Para los tests.</summary>
     internal IReadOnlyList<(short Map, int X, int Y)> Lugares => _lugares ??= LugaresPeligrosos();
 
@@ -63,7 +66,7 @@ public sealed class JefesErrantes
             _actual = null;
         }
         int cada = _ini.MinutosEntreJefes;
-        if (cada <= 0 || _ini.VidaMinimaDeJefe <= 0) return;
+        if (cada <= 0 || (_ini.VidaMinimaDeJefe <= 0 && _ini.JefesErrantes.Count == 0)) return;
         if (_proximoTick < 0) _proximoTick = tick + cada * VueltasPorMinuto;
         if (_actual is not null || tick < _proximoTick) return;
         _proximoTick = tick + cada * VueltasPorMinuto;
@@ -77,6 +80,11 @@ public sealed class JefesErrantes
         if (_actual is not null && !soloArmar) return _actual;
         // Sólo los jefes que el mundo YA tiene en algún mapa: la data trae fichas de evento que no están en ninguno —el Grinch,
         // el "Yeti trucho"— con botín que ningún mapa da, y un errante no tiene que inventar botín nuevo.
+        // Con `JefesErrantes` en el Server.ini, esas fichas aunque no estén en ningún mapa: el host lo eligió. Sólo las que existen
+        // y se pueden pelear —hostiles y atacables—: un mercader o un guardia "errante" se quedaría parado sin que nadie pueda
+        // hacerle nada. Las demás se ignoran y el arranque las nombra (Ignorados).
+        if (_jefes is null && _ini.JefesErrantes.Count > 0)
+            _jefes = _ini.JefesErrantes.Select((n) => _data.Npc(n)).OfType<NpcInfo>().Where((t) => t.Hostile && t.Attackable).ToList();
         if (_jefes is null)
         {
             var enElMundo = _data.MapSpawns.Values.SelectMany((l) => l).Select((s) => s.NpcIndex).ToHashSet();
@@ -108,9 +116,12 @@ public sealed class JefesErrantes
     private List<(short Map, int X, int Y)> LugaresPeligrosos()
     {
         var peligro = new List<(short Map, long Exp, List<(int X, int Y)> Puntos)>();
+        bool elegidos = _ini.MapasDeJefes.Count > 0;
         foreach (var (map, spawns) in _data.MapSpawns)
         {
-            if (!_data.MapZone(map).Equals("CAMPO", StringComparison.OrdinalIgnoreCase)) continue;
+            // Los mapas del Server.ini (MapasDeJefes) si los hay —de la zona que sean—, si no los de campo; nunca los de MapasSinJefes.
+            if (elegidos ? !_ini.MapasDeJefes.Contains(map) : !_data.MapZone(map).Equals("CAMPO", StringComparison.OrdinalIgnoreCase)) continue;
+            if (_ini.MapasSinJefes.Contains(map)) continue;
             long max = 0;
             var puntos = new List<(int, int)>();
             foreach (var s in spawns)
@@ -123,7 +134,8 @@ public sealed class JefesErrantes
             }
             if (puntos.Count > 0) peligro.Add(((short)map, max, puntos));
         }
-        int cuantos = Math.Max(Math.Min(10, peligro.Count), peligro.Count / 4);
+        // Con mapas elegidos a mano van todos; si no, el cuarto más peligroso.
+        int cuantos = elegidos ? peligro.Count : Math.Max(Math.Min(10, peligro.Count), peligro.Count / 4);
         return peligro.OrderByDescending((m) => m.Exp).ThenBy((m) => m.Map).Take(cuantos)
             .SelectMany((m) => m.Puntos.Select((pt) => (m.Map, pt.X, pt.Y))).ToList();
     }

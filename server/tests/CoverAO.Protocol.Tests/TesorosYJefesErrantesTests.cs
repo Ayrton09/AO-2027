@@ -15,6 +15,10 @@ namespace CoverAO.Protocol.Tests;
 /// </summary>
 public class TesorosYJefesErrantesTests : IDisposable
 {
+    /// <summary>El alcance a pie, calculado UNA vez para toda la clase: es un recorrido de todo el mundo y repetirlo en cada test
+    /// cargaba la máquina en medio de la suite (otros tests dependen de tiempos).</summary>
+    private static readonly Lazy<AlcanceAPie> Alcance = new(() => AlcanceAPie.Calcular(GameData.Load(), Cities.PuntosDeAparicion));
+
     private readonly string _ruta = Path.Combine(Path.GetTempPath(), "coverao_tesoro_" + Guid.NewGuid().ToString("N") + ".ini");
     private readonly GameData _datos = GameData.Load();
     private readonly World _world = new();
@@ -174,7 +178,7 @@ public class TesorosYJefesErrantesTests : IDisposable
     [Fact]
     public void El_alcance_a_pie_llega_a_las_ciudades_y_no_a_las_islas()
     {
-        var alcance = AlcanceAPie.Calcular(_datos, Cities.PuntosDeAparicion);
+        var alcance = Alcance.Value;
         Assert.True(alcance.Llega(1, 47, 44));       // Ullathorpe, su punto de aparición
         Assert.Contains(Enumerable.Range(1, 100), (y) => Enumerable.Range(1, 100).Any((x) => alcance.Llega(2, x, y)));   // el Sendero del Sur
         // Las Islas Perdidas (126) sólo se alcanzan en barco: ni una baldosa a pie.
@@ -186,7 +190,7 @@ public class TesorosYJefesErrantesTests : IDisposable
     {
         var ini = Ini();
         var (d, npcs) = Armar(ini);
-        var alcance = AlcanceAPie.Calcular(_datos, Cities.PuntosDeAparicion);
+        var alcance = Alcance.Value;
         d.AlcanceAPie = alcance;
         for (int i = 0; i < 40; i++)
         {
@@ -214,6 +218,75 @@ public class TesorosYJefesErrantesTests : IDisposable
         await DobleClic(d, s, segundo);
         Assert.False(_world.TryGetGround(primero, out _));
         Assert.True(_world.TryGetGround(segundo, out hay) && hay.ObjIndex == PacketDispatcher.CofreAbierto);
+    }
+
+    [Fact]
+    public void Las_listas_del_ini_se_leen_bien()
+    {
+        var def = Ini();
+        Assert.Empty(def.JefesErrantes); Assert.Empty(def.MapasDeJefes); Assert.Empty(def.MapasSinJefes);
+        Assert.Empty(def.MapasDeTesoros); Assert.Empty(def.MapasSinTesoros); Assert.Empty(def.ObjetosDelTesoro);
+        Assert.Equal(60, def.SegundosDelCofreAbierto);
+        var ini = Ini("JefesErrantes=590, 607,x,607" + Environment.NewLine + "MapasDeTesoros=2,3" + Environment.NewLine + "ObjetosDelTesoro=38:5, 1081 ,99:0,abc,12:x" + Environment.NewLine + "SegundosDelCofreAbierto=1" + Environment.NewLine);
+        Assert.Equal(new[] { 590, 607 }, ini.JefesErrantes);
+        Assert.Equal(new HashSet<int> { 2, 3 }, ini.MapasDeTesoros);
+        Assert.Equal(new[] { (38, 5), (1081, 1), (12, 1) }, ini.ObjetosDelTesoro);   // el peso 0 saca al 99; uno inválido vale 1
+        Assert.Equal(5, ini.SegundosDelCofreAbierto);                              // tope de abajo
+    }
+
+    [Fact]
+    public void Los_mapas_de_los_tesoros_se_eligen_en_el_ini()
+    {
+        var (d, _) = Armar(Ini("MapasDeTesoros=2,3" + Environment.NewLine + "MapasSinTesoros=3" + Environment.NewLine));
+        for (int i = 0; i < 15; i++)
+        {
+            var pos = d.EsconderTesoro(_loop.Tick)!.Value;
+            Assert.Equal(2, pos.Map);
+            _world.RemoveGround(pos); d.OlvidarTesoro();
+        }
+        var (d2, _) = Armar(Ini("MapasDeTesoros=3" + Environment.NewLine + "MapasSinTesoros=3" + Environment.NewLine));
+        Assert.Null(d2.EsconderTesoro(_loop.Tick));   // sin ningún mapa posible, no hay tesoro
+    }
+
+    [Fact]
+    public async Task Los_objetos_y_el_tiempo_del_cofre_se_eligen_en_el_ini()
+    {
+        var (d, _) = Armar(Ini("ProbabilidadObjetoDelTesoro=100" + Environment.NewLine + "ObjetosDelTesoro=38" + Environment.NewLine + "SegundosDelCofreAbierto=5" + Environment.NewLine));
+        var (p, s, _) = Jugador(d, new WorldPos(1, 50, 50));
+        var pos = d.EsconderTesoro(_loop.Tick)!.Value;
+        p.Pos = new WorldPos(pos.Map, pos.X, (byte)(pos.Y + 1));
+        long antes = _loop.Tick;
+        await DobleClic(d, s, pos);
+        Assert.Contains(_world.GroundOnMap(pos.Map), (o) => o.ObjIndex == 38 && o.Pos != pos);
+        d.TickDeTesoros(antes + 5 * 1000 / GameLoop.TickMs + 50);
+        Assert.False(_world.TryGetGround(pos, out _));   // a los 5 s el cofre abierto ya no está
+    }
+
+    [Fact]
+    public void Los_jefes_y_sus_mapas_se_eligen_en_el_ini()
+    {
+        var ini = Ini("JefesErrantes=607" + Environment.NewLine + "MapasDeJefes=2,3" + Environment.NewLine + "MapasSinJefes=3" + Environment.NewLine);
+        var (_, npcs) = Armar(ini);
+        var errantes = new JefesErrantes(_world, _datos, ini, npcs) { AlcanceAPie = Alcance.Value };
+        Assert.Equal(new[] { 607 }, errantes.Candidatos.Select((c) => (int)c.Index).ToArray());   // el Grinch, porque el host lo eligió
+        Assert.NotEmpty(errantes.Lugares);
+        Assert.All(errantes.Lugares, (l) => Assert.Equal(2, l.Map));
+        var jefe = errantes.Aparecer(_loop.Tick);
+        Assert.NotNull(jefe);
+        Assert.Equal(607, jefe!.Template.Index);
+        Assert.Equal(2, jefe.Pos.Map);
+    }
+
+    [Fact]
+    public void El_ini_no_deja_poner_un_jefe_que_no_se_pelea_ni_un_premio_que_no_se_levanta()
+    {
+        var ini = Ini("JefesErrantes=1,607,99999" + Environment.NewLine + "ObjetosDelTesoro=12,4,38" + Environment.NewLine);
+        var (d, npcs) = Armar(ini);
+        var errantes = new JefesErrantes(_world, _datos, ini, npcs);
+        Assert.Equal(new[] { 607 }, errantes.Candidatos.Select((c) => (int)c.Index).ToArray());   // el Aldeano no es hostil
+        Assert.Equal(new[] { 1, 99999 }, errantes.Ignorados);
+        Assert.Equal(new[] { 38 }, d.ObjetosPropiosValidos().Select((o) => o.Objeto).ToArray());  // ni el oro ni un árbol
+        Assert.Equal(new[] { 12, 4 }, d.ObjetosDelTesoroIgnorados);
     }
 
     [Fact]
