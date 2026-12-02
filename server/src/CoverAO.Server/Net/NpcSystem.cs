@@ -193,6 +193,7 @@ public sealed class NpcSystem
             Movement = template.Movement, Orden = _ordenDeSpawn++, PosOrig = false,
         };
         short charIndex = SpawnNow(spawn, venceEnTick: venceEnTick, reaparece: false);
+        if (charIndex == 0) return 0;
         _world.BroadcastToObservers(donde, ServerMessages.PlayWave(SndWarp, donde.X, donde.Y));
         _world.BroadcastToObservers(donde, ServerMessages.CreateFX(charIndex, FxWarp, 0));
         return charIndex;

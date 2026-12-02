@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { RAIZ, aplicar, leerTablaOrdenada, escribirTablaOrdenada, validar } from './aplicar-mapa.mjs';
+import { RAIZ, aplicar, catalogosDe, leerTablaOrdenada, escribirTablaOrdenada, validar } from './aplicar-mapa.mjs';
 
 const TABLAS = ['MapTerrain.json', 'MapExits.json', 'MapTriggers.json', 'MapObjects.json', 'MapSpawns.json', 'MapInfo.json'];
 const MAPAS = [1, 2, 15, 152, 200, 300];   // ciudad (con criaturas que el cliente no tiene), el sendero, el desierto del fixture, otros
@@ -102,7 +102,31 @@ try {
     assert.equal(leerTablaOrdenada(path.join(dir, 'gamedata', 'MapInfo.json')).mapa.get('9001').name, 'Isla de Prueba');
     assert.ok(fs.existsSync(path.join(dir, 'client-web', 'assets', 'map9001.json')));
     assert.equal(leerTablaOrdenada(path.join(dir, 'gamedata', 'MapSpawns.json')).mapa.has('9001'), false);
+    // Y aunque no tenga agua ni bloqueos tiene fila de terreno: sin ella el servidor no lo da por existente.
+    aplicar({ ...nuevo, numero: 9002, blocked: [] }, { raiz: dir });
+    assert.ok(leerTablaOrdenada(path.join(dir, 'gamedata', 'MapTerrain.json')).mapa.has('9002'));
     assert.throws(() => aplicar({ ...nuevo, numero: 1 }, { raiz: dir }), /ya existe/);
+  });
+
+  prueba('ningún mapa del juego se rechaza al abrirlo y aplicarlo como está', () => {
+    // Abiertos como el editor, desde los archivos de verdad (no la copia), y validados como los valida aplicar(): con lo que
+    // cada mapa ya traía aceptado. La data tiene salidas y objetos raros que el juego tolera, y ninguno puede trabar un mapa.
+    const cat = catalogosDe(RAIZ);
+    const tabla = (f) => leerTablaOrdenada(path.join(RAIZ, 'gamedata', f)).mapa;
+    const [salidas, objetos, criaturas, info] = ['MapExits.json', 'MapObjects.json', 'MapSpawns.json', 'MapInfo.json'].map(tabla);
+    const claves = (l) => new Set((l || []).map((e) => JSON.stringify(e)));
+    const rechazados = [];
+    for (const n of info.keys()) {
+      const ruta = path.join(RAIZ, 'client-web', 'assets', `map${n}.json`);
+      if (!fs.existsSync(ruta)) continue;
+      const c = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+      const m = { formato: 'ao2027-mapa', version: 1, numero: Number(n), xmin: c.xmin, ymin: c.ymin, w: c.w, h: c.h, ground: c.ground,
+        objects: c.objects, decorations: c.decorations, roofs: c.roofs, blocked: c.blocked, exits: salidas.get(n) || [],
+        npcs: criaturas.get(n) || [], objetos: objetos.get(n) || [], triggers: [], info: info.get(n) };
+      const e = validar(m, { ...cat, salidasPrevias: claves(salidas.get(n)), objetosPrevios: claves(objetos.get(n)), criaturasPrevias: claves(criaturas.get(n)) });
+      if (e.length) rechazados.push(`${n}: ${e[0]}`);
+    }
+    assert.deepEqual(rechazados, []);
   });
 
   prueba('un archivo roto se rechaza con el motivo', () => {
@@ -110,6 +134,10 @@ try {
     const m = abrirComoElEditor(dir, 1);
     assert.match(validar({ ...m, exits: [[5, 5, 0, 1, 1]] }).join(), /salida/);
     assert.match(validar({ ...m, npcs: [[0, 300, 1]] }).join(), /fuera del mapa/);
+    assert.match(validar({ ...m, ground: m.ground.map((f, i) => (i === 3 ? f.map(String) : f)) }).join(), /no es un número/);
+    assert.match(validar({ ...m, info: { ...m.info, zone: 5 } }).join(), /no son texto/);
+    assert.throws(() => aplicar({ ...m, npcs: [[50, 50, 31999]] }, { raiz: dir }), /criatura 31999/);
+    assert.throws(() => aplicar({ ...m, objetos: [[50, 50, 31999, 1]] }, { raiz: dir }), /objeto 31999/);
   });
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

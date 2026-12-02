@@ -110,7 +110,7 @@ export function grhDeLosObjetos(objJson) {
   return r;
 }
 
-export function validar(m) {
+export function validar(m, catalogos = null) {
   const errores = [];
   if (!m || m.formato !== 'ao2027-mapa') errores.push('no es un archivo del editor de mapas de AO 2027');
   else {
@@ -118,28 +118,62 @@ export function validar(m) {
     if (m.w !== LADO || m.h !== LADO || m.xmin !== 1 || m.ymin !== 1) errores.push('el mapa tiene que ser de 100x100 empezando en 1,1');
     if (!Array.isArray(m.ground) || m.ground.length !== m.h || m.ground.some((f) => !Array.isArray(f) || f.length !== m.w))
       errores.push('la capa del suelo no tiene 100x100 baldosas');
-    if (!m.info || typeof m.info.name !== 'string') errores.push('falta la ficha del mapa (nombre, zona…)');
+    else if (m.ground.some((f) => f.some((g) => !Number.isInteger(g) || g < 0))) errores.push('hay baldosas del suelo con un gráfico que no es un número');
+    if (!m.info || typeof m.info.name !== 'string' || (m.info.zone != null && typeof m.info.zone !== 'string'))
+      errores.push('falta la ficha del mapa (nombre, zona…) o tiene valores que no son texto');
+    // Lo que el mapa YA TRAÍA se acepta tal cual: la data del juego tiene salidas y objetos raros que el juego tolera (ignora un
+    // objeto que no existe, por ejemplo), y rechazarlos dejaría ese mapa sin poder editarse. Se revisa lo nuevo o cambiado.
+    const previo = (lista, e) => !!(catalogos && catalogos[lista] && catalogos[lista].has(JSON.stringify(e)));
+    const enteros = (lista, n) => (lista || []).every((e) => Array.isArray(e) && e.length >= n && e.slice(0, n).every(Number.isInteger));
+    for (const [que, lista, n] of [['capa 2', m.objects, 3], ['capa 3', m.decorations, 3], ['techos', m.roofs, 3], ['bloqueos', m.blocked, 2],
+      ['triggers', m.triggers, 3], ['salidas', m.exits, 5], ['objetos', m.objetos, 4], ['criaturas', m.npcs, 3]])
+      if (!enteros(lista, n)) errores.push(`hay ${que} con datos que no son números`);
+    if (catalogos) {
+      const objeto = (m.objetos || []).find((o) => !catalogos.objetos.has(o[2]) && !previo('objetosPrevios', o));
+      if (objeto) errores.push(`el objeto ${objeto[2]} (en ${objeto[0]},${objeto[1]}) no existe en el juego`);
+      const criatura = (m.npcs || []).find((c) => !catalogos.criaturas.has(c[2]) && !previo('criaturasPrevias', c));
+      if (criatura) errores.push(`la criatura ${criatura[2]} (en ${criatura[0]},${criatura[1]}) no existe en el juego`);
+    }
     const enRango = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 1 && y >= 1 && x <= 100 && y <= 100;
     for (const [que, lista] of [['objetos', m.objetos], ['criaturas', m.npcs], ['salidas', m.exits], ['bloqueos', m.blocked], ['triggers', m.triggers]])
       for (const e of lista || []) if (!enRango(e[0], e[1])) { errores.push(`hay ${que} fuera del mapa (${e[0]},${e[1]})`); break; }
     for (const e of m.exits || [])
-      if (!(e[2] >= 1) || !enRango(e[3], e[4])) { errores.push(`una salida en ${e[0]},${e[1]} no lleva a un lugar válido`); break; }
+      if (!previo('salidasPrevias', e) && (!(e[2] >= 1) || !enRango(e[3], e[4]))) { errores.push(`una salida en ${e[0]},${e[1]} no lleva a un lugar válido`); break; }
   }
   return errores;
 }
 
+/** Los catálogos del juego para validar: qué objetos y qué criaturas existen. */
+export function catalogosDe(raiz = RAIZ) {
+  const data = path.join(raiz, 'gamedata');
+  const objJson = JSON.parse(fs.readFileSync(path.join(data, 'obj.json'), 'utf8'));
+  const npcJson = JSON.parse(fs.readFileSync(path.join(data, 'NPCs.json'), 'utf8'));
+  return {
+    objJson,
+    objetos: new Set((objJson.OBJ || []).map((e) => Number(e._index))),
+    criaturas: new Set((Object.values(npcJson).find(Array.isArray) || []).map((e) => Number(e._index))),
+  };
+}
+
 /** Aplica el mapa. Devuelve la lista de archivos que cambió. `raiz` permite probarlo sobre una copia. */
 export function aplicar(m, { raiz = RAIZ, forzar = false } = {}) {
-  const errores = validar(m);
-  if (errores.length) throw new Error(errores.join('; '));
-  const n = String(m.numero);
   const data = path.join(raiz, 'gamedata');
+  const catalogos = catalogosDe(raiz);
+  const objJson = catalogos.objJson;
+  const n = String(m.numero);
+  const fila = (archivo) => leerTablaOrdenada(path.join(data, archivo)).mapa.get(n) || [];
+  const comoClaves = (lista) => new Set(lista.map((e) => JSON.stringify(e)));
+  catalogos.salidasPrevias = comoClaves(fila('MapExits.json'));
+  catalogos.objetosPrevios = comoClaves(fila('MapObjects.json'));
+  catalogos.criaturasPrevias = comoClaves(fila('MapSpawns.json'));
+  const errores = validar(m, catalogos);
+  if (errores.length) throw new Error(errores.join('; '));
   const rutaCliente = path.join(raiz, 'client-web', 'assets', `map${n}.json`);
   const info = leerTablaOrdenada(path.join(data, 'MapInfo.json'));
   if (m.nuevo && info.mapa.has(n) && !forzar)
     throw new Error(`el mapa ${n} ya existe y el archivo dice que es nuevo; para pisarlo, --forzar`);
 
-  const grhDe = grhDeLosObjetos(JSON.parse(fs.readFileSync(path.join(data, 'obj.json'), 'utf8')));
+  const grhDe = grhDeLosObjetos(objJson);
   const triggers = (m.triggers || []).filter((t) => t[2]);
   const cambiados = [];
   const guardar = (ruta, texto) => {
@@ -164,7 +198,8 @@ export function aplicar(m, { raiz = RAIZ, forzar = false } = {}) {
   if (m.letterGrh) cliente.letterGrh = m.letterGrh; else delete cliente.letterGrh;
   guardar(rutaCliente, compacto(cliente, true));
 
-  // Las tablas del servidor. Un mapa sin nada en una tabla no tiene fila en ella (así vienen las del juego).
+  // Las tablas del servidor. Un mapa sin nada en una tabla no tiene fila en ella (así vienen las del juego), salvo MapTerrain:
+  // ahí tienen fila los 863, y para el servidor un mapa sin fila de terreno NO EXISTE (GameData.MapExists).
   const poner = (archivo, valor, vacio) => {
     const ruta = path.join(data, archivo);
     const t = leerTablaOrdenada(ruta);
@@ -172,8 +207,7 @@ export function aplicar(m, { raiz = RAIZ, forzar = false } = {}) {
     guardar(ruta, escribirTablaOrdenada(t));
   };
   const aguas = agua(m), bloqueos = m.blocked || [];
-  poner('MapTerrain.json', { w: bitsABase64(aguas, m.xmin, m.ymin), b: bitsABase64(bloqueos, m.xmin, m.ymin) },
-    aguas.length === 0 && bloqueos.length === 0);
+  poner('MapTerrain.json', { w: bitsABase64(aguas, m.xmin, m.ymin), b: bitsABase64(bloqueos, m.xmin, m.ymin) }, false);
   poner('MapExits.json', m.exits || [], !(m.exits || []).length);
   poner('MapTriggers.json', triggers, !triggers.length);
   poner('MapObjects.json', m.objetos || [], !(m.objetos || []).length);

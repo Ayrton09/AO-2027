@@ -9436,7 +9436,7 @@ public sealed partial class PacketDispatcher
             // original no lo hace.
             try
             {
-                _db.SaveSuelo(_world.SueloNoFijo().Where(t => _data.Obj(t.ObjIndex)?.IsDoor != true));
+                _db.SaveSuelo(_world.SueloNoFijo().Where(t => _data.Obj(t.ObjIndex)?.IsDoor != true && !EsCofreDelTesoro(t.Pos)));
                 _sueloGuardado = enEsteVolcado;
             }
             catch (Exception ex) { Console.Error.WriteLine($"[persistencia] suelo: {ex.Message}"); }

@@ -116,7 +116,11 @@ public class TesorosYJefesErrantesTests : IDisposable
         Assert.False(_datos.IsBlockedTile(pos.Map, pos.X, pos.Y));
         Assert.False(_datos.IsWater(pos.Map, pos.X, pos.Y));
         Assert.True(_world.TryGetGround(pos, out var hay) && hay.ObjIndex == PacketDispatcher.CofreCerrado);
-        Assert.True(_world.EsSueloFijo(pos));   // no se guarda con el suelo de los jugadores
+        // Lo ve el que llega DESPUÉS del aviso: el suelo que se le manda al entrar al área (login, cambio de área o de mapa) es
+        // GroundInView, que no incluye el decorado fijo. Y no se guarda con el suelo de los jugadores.
+        Assert.False(_world.EsSueloFijo(pos));
+        Assert.Contains(_world.GroundInView(new WorldPos(pos.Map, pos.X, (byte)(pos.Y + 2))), (o) => o.Pos == pos && o.ObjIndex == PacketDispatcher.CofreCerrado);
+        Assert.True(d.EsCofreDelTesoro(pos));
         Assert.Contains(_datos.MapName(pos.Map), await EsperarTexto(t, _datos.MapName(pos.Map)));
 
         // De lejos no se abre.
@@ -130,6 +134,7 @@ public class TesorosYJefesErrantesTests : IDisposable
         await DobleClic(d, s, pos);
         Assert.Null(d.TesoroActual);
         Assert.InRange(p.Gold, 500, 3000);
+        Assert.True(d.EsCofreDelTesoro(pos));   // el abierto tampoco se guarda
         Assert.True(_world.TryGetGround(pos, out hay) && hay.ObjIndex == PacketDispatcher.CofreAbierto);
         var raros = _datos.DropsGlobales.Select((g) => (short)g.ObjIndex).ToHashSet();
         Assert.Contains(_world.GroundOnMap(pos.Map), (o) => raros.Contains(o.ObjIndex));
@@ -139,6 +144,76 @@ public class TesorosYJefesErrantesTests : IDisposable
         int oro = p.Gold;
         await DobleClic(d, s, pos);
         Assert.Equal(oro, p.Gold);
+    }
+
+    [Fact]
+    public async Task El_oro_del_tesoro_respeta_el_tope_de_oro()
+    {
+        var (d, _) = Armar(Ini("OroDelTesoroMinimo=3000" + Environment.NewLine + "OroDelTesoroMaximo=3000" + Environment.NewLine));
+        var (p, s, _) = Jugador(d, new WorldPos(1, 50, 50));
+        var pos = d.EsconderTesoro(_loop.Tick)!.Value;
+        p.Gold = 89_999_000;
+        p.Pos = new WorldPos(pos.Map, pos.X, (byte)(pos.Y + 1));
+        await DobleClic(d, s, pos);
+        Assert.Null(d.TesoroActual);
+        Assert.Equal(90_000_000, p.Gold);
+    }
+
+    [Fact]
+    public void Los_jefes_errantes_son_solo_los_que_el_mundo_tiene_en_algun_mapa()
+    {
+        var ini = Ini();
+        var (_, npcs) = Armar(ini);
+        var candidatos = new JefesErrantes(_world, _datos, ini, npcs).Candidatos;
+        var enElMundo = _datos.MapSpawns.Values.SelectMany((l) => l).Select((s) => s.NpcIndex).ToHashSet();
+        Assert.NotEmpty(candidatos);
+        Assert.All(candidatos, (c) => Assert.Contains(c.Index, enElMundo));
+        Assert.DoesNotContain(candidatos, (c) => c.Name.Contains("Grinch") || c.Name.Contains("trucho"));
+    }
+
+    [Fact]
+    public void El_alcance_a_pie_llega_a_las_ciudades_y_no_a_las_islas()
+    {
+        var alcance = AlcanceAPie.Calcular(_datos, Cities.PuntosDeAparicion);
+        Assert.True(alcance.Llega(1, 47, 44));       // Ullathorpe, su punto de aparición
+        Assert.Contains(Enumerable.Range(1, 100), (y) => Enumerable.Range(1, 100).Any((x) => alcance.Llega(2, x, y)));   // el Sendero del Sur
+        // Las Islas Perdidas (126) sólo se alcanzan en barco: ni una baldosa a pie.
+        for (int y = 1; y <= 100; y++) for (int x = 1; x <= 100; x++) Assert.False(alcance.Llega(126, x, y));
+    }
+
+    [Fact]
+    public void Los_lugares_del_tesoro_y_del_jefe_se_alcanzan_caminando()
+    {
+        var ini = Ini();
+        var (d, npcs) = Armar(ini);
+        var alcance = AlcanceAPie.Calcular(_datos, Cities.PuntosDeAparicion);
+        d.AlcanceAPie = alcance;
+        for (int i = 0; i < 40; i++)
+        {
+            var pos = d.EsconderTesoro(_loop.Tick)!.Value;
+            Assert.True(alcance.Llega(pos.Map, pos.X, pos.Y), $"el cofre cayó en {pos.Map}:{pos.X},{pos.Y}, adonde no se llega a pie");
+            Assert.False(_datos.MapExits.ContainsKey((pos.Map, pos.X, pos.Y)));
+            _world.RemoveGround(pos);
+            d.OlvidarTesoro();
+        }
+        var errantes = new JefesErrantes(_world, _datos, ini, npcs, new Random(3)) { AlcanceAPie = alcance };
+        foreach (var (map, x, y) in errantes.Lugares) Assert.True(alcance.Llega(map, x, y));
+    }
+
+    [Fact]
+    public async Task Con_dos_tesoros_seguidos_el_primer_cofre_abierto_se_va()
+    {
+        var (d, _) = Armar(Ini());
+        var (p, s, _) = Jugador(d, new WorldPos(1, 50, 50));
+        var primero = d.EsconderTesoro(_loop.Tick)!.Value;
+        p.Pos = new WorldPos(primero.Map, primero.X, (byte)(primero.Y + 1));
+        await DobleClic(d, s, primero);
+        Assert.True(_world.TryGetGround(primero, out var hay) && hay.ObjIndex == PacketDispatcher.CofreAbierto);
+        var segundo = d.EsconderTesoro(_loop.Tick)!.Value;
+        p.Pos = new WorldPos(segundo.Map, segundo.X, (byte)(segundo.Y + 1));
+        await DobleClic(d, s, segundo);
+        Assert.False(_world.TryGetGround(primero, out _));
+        Assert.True(_world.TryGetGround(segundo, out hay) && hay.ObjIndex == PacketDispatcher.CofreAbierto);
     }
 
     [Fact]

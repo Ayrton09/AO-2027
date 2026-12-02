@@ -483,8 +483,9 @@
       return true;
     }
 
-    async function entrar(direccion) {
-      const motivo = await (modoEditor ? window.escritorio.editarMapas(direccion) : window.escritorio.entrar(direccion));
+    // `alEditor`: lo eligió el botón Editor de mapas. El "entrar" del Top de un server es siempre para jugar.
+    async function entrar(direccion, alEditor = modoEditor) {
+      const motivo = await (alEditor ? window.escritorio.editarMapas(direccion) : window.escritorio.entrar(direccion));
       error.textContent = motivo || '';
       if (motivo && await consultarUno(direccion)) await dibujar();
     }
@@ -602,7 +603,7 @@
     $('top').addEventListener('click', (e) => { if (e.target === $('top')) cerrarTop(); });
     // El "entrar al juego" de la página del top entra a ese server (ver estado.html).
     window.addEventListener('message', (e) => {
-      if (e.data === 'coverao:cerrar-top' && topDe && e.origin === new URL(topDe).origin) entrar(topDe);
+      if (e.data === 'coverao:cerrar-top' && topDe && e.origin === new URL(topDe).origin) entrar(topDe, false);
     });
 
     // ---- Novedades: las del último server (o el primero de la lista); si no contesta, las que trae la app. Recién actualizada,

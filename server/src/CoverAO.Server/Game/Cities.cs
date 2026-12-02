@@ -62,6 +62,9 @@ public static class Cities
     /// (General.bas:1879).</summary>
     public static readonly WorldPos Intermundia = new(49, 50, 50);
 
+    /// <summary>Los puntos de aparición de todas las ciudades.</summary>
+    public static IEnumerable<WorldPos> PuntosDeAparicion => Spawn.Values;
+
     /// <summary>Tile donde nace un personaje de esa tierra natal (fallback: Ullathorpe).</summary>
     public static WorldPos SpawnTile(byte city) => Spawn.TryGetValue(city, out var p) ? p : Spawn[Ullathorpe];
 

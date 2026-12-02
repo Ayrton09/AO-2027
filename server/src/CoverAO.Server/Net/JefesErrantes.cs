@@ -26,6 +26,9 @@ public sealed class JefesErrantes
     private List<(short Map, int X, int Y)>? _lugares;
     private long _proximoTick = -1;
     private Npc? _actual;
+
+    /// <summary>A dónde se llega caminando (ver <see cref="Net.AlcanceAPie"/>). Lo pone Program al arrancar; sin él no se filtra.</summary>
+    public AlcanceAPie? AlcanceAPie { get; set; }
     private long _venceTick;
 
     public JefesErrantes(World world, GameData data, ServerIni ini, NpcSystem npcs, Random? rng = null)
@@ -36,6 +39,12 @@ public sealed class JefesErrantes
         _npcs = npcs;
         _rng = rng ?? new Random();
     }
+
+    /// <summary>Las fichas que pueden salir de errantes. Para los tests.</summary>
+    internal IReadOnlyList<NpcInfo> Candidatos { get { Aparecer(-1, soloArmar: true); return _jefes!; } }
+
+    /// <summary>Los lugares donde puede caer un jefe. Para los tests.</summary>
+    internal IReadOnlyList<(short Map, int X, int Y)> Lugares => _lugares ??= LugaresPeligrosos();
 
     /// <summary>El jefe errante que anda suelto, o null.</summary>
     public Npc? Actual => _actual;
@@ -63,12 +72,18 @@ public sealed class JefesErrantes
     }
 
     /// <summary>Hace aparecer un jefe ya, sin esperar el reloj. Lo usan los tests.</summary>
-    internal Npc? Aparecer(long tick)
+    internal Npc? Aparecer(long tick, bool soloArmar = false)
     {
-        if (_actual is not null) return _actual;
-        _jefes ??= _data.Npcs.Values.Where((t) => EsFichaDeJefe(t)).OrderBy((t) => t.Index).ToList();
+        if (_actual is not null && !soloArmar) return _actual;
+        // Sólo los jefes que el mundo YA tiene en algún mapa: la data trae fichas de evento que no están en ninguno —el Grinch,
+        // el "Yeti trucho"— con botín que ningún mapa da, y un errante no tiene que inventar botín nuevo.
+        if (_jefes is null)
+        {
+            var enElMundo = _data.MapSpawns.Values.SelectMany((l) => l).Select((s) => s.NpcIndex).ToHashSet();
+            _jefes = _data.Npcs.Values.Where((t) => EsFichaDeJefe(t) && enElMundo.Contains(t.Index)).OrderBy((t) => t.Index).ToList();
+        }
         _lugares ??= LugaresPeligrosos();
-        if (_jefes.Count == 0 || _lugares.Count == 0) return null;
+        if (soloArmar || _jefes.Count == 0 || _lugares.Count == 0) return null;
         var ficha = _jefes[_rng.Next(_jefes.Count)];
         for (int intento = 0; intento < 10; intento++)
         {
@@ -102,6 +117,7 @@ public sealed class JefesErrantes
             {
                 if (_data.Npc(s.NpcIndex) is not { Hostile: true, GiveExp: > 0 } t || EsFichaDeJefe(t)) continue;
                 if (s.X <= 0 || s.Y <= 0) continue;
+                if (AlcanceAPie is { } alcance && !alcance.Llega(map, s.X, s.Y)) continue;   // una isla, un pedazo sin entrada
                 max = Math.Max(max, t.GiveExp);
                 puntos.Add((s.X, s.Y));
             }

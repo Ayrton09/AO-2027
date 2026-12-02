@@ -9,11 +9,14 @@ namespace CoverAO.Server.Net;
 /// avisa a todos en qué mapa está y el primero que le hace doble clic se lleva oro al azar y, con poca probabilidad, un
 /// objeto de la tabla del drop global. Si nadie lo abre a tiempo se pierde.
 ///
-/// <para>El cofre se pone como decorado FIJO: así no se guarda con el suelo de los jugadores y un reinicio no deja cofres
-/// huérfanos que nadie sabe abrir. Al reiniciar, el tesoro que estaba se pierde y el reloj arranca de nuevo.</para>
+/// <para>El cofre va al suelo COMÚN, no al decorado fijo: el fijo no se le manda al cliente (lo dibuja de su mapN.json), así que
+/// el que llegaba después del aviso no lo veía. Para que un reinicio no deje cofres huérfanos que nadie sabe abrir, el guardado
+/// del suelo los saltea (ver <see cref="EsCofreDelTesoro"/>). Al reiniciar, el tesoro que estaba se pierde y el reloj arranca de
+/// nuevo. No se puede levantar: los dos cofres son <c>Agarrable=1</c>.</para>
 ///
-/// <para>El lugar sale de los puntos de aparición de criaturas hostiles que dan experiencia: ahí caminan las criaturas, así
-/// que se llega a pie, y no es una ciudad ni la baldosa de un cartel. Los mapas son los de zona CAMPO.</para>
+/// <para>El lugar sale de los puntos de aparición de criaturas hostiles que dan experiencia de los mapas de zona CAMPO, y
+/// sólo de los que se alcanzan CAMINANDO desde una ciudad (<see cref="Net.AlcanceAPie"/>): la data tiene criaturas en islas a
+/// las que se llega sólo en barco y en pedazos de mapa sin entrada, y un tesoro ahí no lo encuentra nadie.</para>
 /// </summary>
 public sealed partial class PacketDispatcher
 {
@@ -29,6 +32,12 @@ public sealed partial class PacketDispatcher
     private WorldPos? _cofreAbierto;
     private long _cofreAbiertoSeVaTick;
     private List<(short Map, int X, int Y)>? _lugaresDeTesoro;
+
+    /// <summary>A dónde se llega caminando (ver <see cref="Net.AlcanceAPie"/>). Lo pone Program al arrancar; sin él no se filtra.</summary>
+    internal AlcanceAPie? AlcanceAPie { get; set; }
+
+    /// <summary>Para los tests: soltar el tesoro actual sin abrirlo, para esconder otro.</summary>
+    internal void OlvidarTesoro() => _tesoro = null;
 
     /// <summary>Dónde está el tesoro ahora, o null. Para los tests y el panel.</summary>
     internal WorldPos? TesoroActual => _tesoro;
@@ -69,7 +78,7 @@ public sealed partial class PacketDispatcher
         {
             var (map, x, y) = _lugaresDeTesoro[_rng.Next(_lugaresDeTesoro.Count)];
             if (BaldosaParaElCofre(new WorldPos(map, (byte)x, (byte)y)) is not { } pos) continue;
-            _world.SetGround(pos, CofreCerrado, 1, esFijo: true);
+            _world.SetGround(pos, CofreCerrado, 1);
             _world.BroadcastToObservers(pos, ServerMessages.ObjectCreate(pos.X, pos.Y, CofreCerrado, 1));
             _tesoro = pos;
             _tesoroVenceTick = tick + _ini.MinutosDelTesoro * VueltasPorMinuto;
@@ -88,7 +97,7 @@ public sealed partial class PacketDispatcher
         {
             if (!_data.MapZone(map).Equals("CAMPO", StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var s in spawns)
-                if (_data.Npc(s.NpcIndex) is { Hostile: true, GiveExp: > 0 } && s.X > 0 && s.Y > 0)
+                if (_data.Npc(s.NpcIndex) is { Hostile: true, GiveExp: > 0 } && s.X > 0 && s.Y > 0 && (AlcanceAPie?.Llega(map, s.X, s.Y) ?? true))
                     lugares.Add(((short)map, s.X, s.Y));
         }
         return lugares;
@@ -105,6 +114,8 @@ public sealed partial class PacketDispatcher
                 var pos = new WorldPos(cerca.Map, (byte)x, (byte)y);
                 if (_data.IsBlockedTile(pos.Map, x, y) || _data.IsWater(pos.Map, x, y) || _data.IsSafeZone(pos.Map, x, y)) continue;
                 if (_world.HayAlgoEnElSuelo(pos) || _world.PlayerAt(pos) is not null || _world.NpcAt(pos) is not null) continue;
+                if (_data.MapExits.ContainsKey((pos.Map, x, y))) continue;   // pisarla te sacaría del mapa antes de abrirlo
+                if (AlcanceAPie is { } alcance && !alcance.Llega(pos.Map, x, y)) continue;
                 return pos;
             }
         return null;
@@ -121,16 +132,16 @@ public sealed partial class PacketDispatcher
         if (!p.IsAlive) { session.Send(ServerMessages.LocaleMsg(77)); return; }
         _tesoro = null;
 
+        // El oro entra como todo el que entra: hasta el tope de MaxOro (el resto se pierde, como en el original).
         long oro = (long)_rng.Next(_ini.OroDelTesoroMinimo, _ini.OroDelTesoroMaximo + 1) * Math.Max(1, _ini.Oro);
         if (oro > 0)
         {
-            if (p.Gold + oro > int.MaxValue) session.Send(ServerMessages.LocaleMsg(378));
-            else
-            {
-                p.Gold += (int)oro;
-                session.Send(ServerMessages.UpdateGold(p.Gold));
-                session.Send(ServerMessages.ConsoleMsg($"Abriste el tesoro: tenía {oro} monedas de oro.", FuenteInfo));
-            }
+            long entra = Math.Min(oro, Math.Max(0, MaxOro - p.Gold));
+            p.Gold = (int)Math.Min((long)p.Gold + oro, MaxOro);
+            session.Send(ServerMessages.UpdateGold(p.Gold));
+            session.Send(ServerMessages.ConsoleMsg(entra == oro
+                ? $"Abriste el tesoro: tenía {oro} monedas de oro."
+                : $"Abriste el tesoro: tenía {oro} monedas de oro, pero sólo te entraron {entra} (no podés llevar más).", FuenteInfo));
         }
         string premio = "";
         if (_ini.ProbabilidadObjetoDelTesoro > 0 && _data.PesoTotalDropGlobal > 0
@@ -143,7 +154,8 @@ public sealed partial class PacketDispatcher
             session.Send(ServerMessages.ConsoleMsg($"¡Y adentro había {premio}! Quedó en el piso, al lado del cofre.", FuenteInfo));
         }
 
-        _world.SetGround(pos, CofreAbierto, 1, esFijo: true);
+        if (_cofreAbierto is { } otro && otro != pos) QuitarCofre(otro);   // con tesoros muy seguidos, el abierto de antes se va ya
+        _world.SetGround(pos, CofreAbierto, 1);
         _world.BroadcastToObservers(pos, ServerMessages.ObjectCreate(pos.X, pos.Y, CofreAbierto, 1));
         _cofreAbierto = pos;
         _cofreAbiertoSeVaTick = _loop.Tick + SegundosDelCofreAbierto * 1000L / GameLoop.TickMs;
@@ -158,6 +170,9 @@ public sealed partial class PacketDispatcher
         _world.RemoveGround(pos);
         _world.BroadcastToObservers(pos, ServerMessages.ObjectDelete(pos.X, pos.Y));
     }
+
+    /// <summary>¿Es el cofre del tesoro (cerrado o recién abierto)? El guardado del suelo lo saltea.</summary>
+    internal bool EsCofreDelTesoro(WorldPos pos) => (_tesoro is { } t && t == pos) || (_cofreAbierto is { } a && a == pos);
 
     private string NombreDelMapa(int map) => _data.MapName(map) is { Length: > 0 } n ? n : $"el mapa {map}";
 }

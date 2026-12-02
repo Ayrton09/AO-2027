@@ -272,6 +272,15 @@ var serverContent = CoverAO.Server.Game.ServerContent.Load(dataRoot, gameData.So
 var npcSystem = new NpcSystem(world, gameData, gmsPerseguibles: fixtureMode, ini: fixtureMode ? null : serverIni);
 var vidaDeLosJefes = new VidaDeLosJefes(world, serverIni);
 var jefesErrantes = new JefesErrantes(world, gameData, serverIni, npcSystem);
+// Los tesoros y los jefes errantes sólo caen donde se llega caminando: se calcula una vez, antes de abrir el juego.
+AlcanceAPie? alcanceAPie = null;
+if (!fixtureMode && (serverIni.MinutosEntreTesoros > 0 || serverIni.MinutosEntreJefes > 0))
+{
+    var reloj = System.Diagnostics.Stopwatch.StartNew();
+    alcanceAPie = AlcanceAPie.Calcular(gameData, Cities.PuntosDeAparicion);
+    jefesErrantes.AlcanceAPie = alcanceAPie;
+    Console.WriteLine($"Tesoros y jefes errantes: {alcanceAPie.Baldosas} baldosas a las que se llega caminando ({reloj.ElapsedMilliseconds} ms).");
+}
 // Regla de la casa: ¿el familiar sale a buscar pelea solo? Apagada = como el original (te sigue y nada más).
 npcSystem.FamiliarBuscaEnemigo = serverIni.FamiliarBusca;
 npcSystem.ParalisisDeNpcTicks = serverIni.IntervaloParalizado;   // [INTERVALOS] IntervaloParalizado
@@ -811,6 +820,7 @@ if (args.Any(a => string.Equals(a, "--relojes-de-test", StringComparison.Ordinal
     Console.WriteLine("[test] relojes de día/noche, clima y centinela acelerados a segundos (--relojes-de-test)");
 }
 dispatcher = new PacketDispatcher(world, loop, db, gameData, leveling, walkIntervalMs, attackIntervalMs, loginThrottle, admin, serverContent, npcSystem, _ => PedirApagadoOrdenado(), fixtureMode, serverIni, creacionDeCuentas, economia, trampas);
+dispatcher.AlcanceAPie = alcanceAPie;
 // Las fogatas que quedaron prendidas del arranque anterior arrancan su plazo acá: el suelo se restaura mucho
 // más arriba y la lista de vencimientos es del dispatcher, que recién existe ahora.
 dispatcher.AnotarFogatasDelSueloRestaurado();
