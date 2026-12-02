@@ -45,6 +45,10 @@ public sealed class StaticFileServer
     /// <c>estado.html</c>. Va por acá y no por un archivo porque se arma del mundo vivo. Queda apagada —404,
     /// como cualquier ruta que no existe— cuando el host pone <c>PaginaPublica=0</c>.</summary>
     private const string RutaEstado = "api/publico.json";
+    /// <summary>Lo que lee el editor de mapas (ver <see cref="DatosDelEditor"/>): <c>api/editor/mapas.json</c> y
+    /// <c>api/editor/mapa-N.json</c>.</summary>
+    private const string RutaEditor = "api/editor/";
+    private readonly DatosDelEditor? _editor;
 
     /// <summary>Por dónde entra el juego EN ESTE MISMO PUERTO.
     ///
@@ -135,9 +139,10 @@ public sealed class StaticFileServer
                             bool alcanceDelHechizo = true, bool destinoDeLosPortales = true,
                             IReadOnlyList<string>? novedades = null, string version = "", bool lluviaBajoTecho = false,
                             bool soloEscritorio = false, string descargaEscritorio = "", string compilacion = "",
-                            bool volverAlHogar = false, string nombre = "")
+                            bool volverAlHogar = false, string nombre = "", DatosDelEditor? editor = null)
     {
         _soloEscritorio = soloEscritorio;
+        _editor = editor;
         _port = port;
         _wsPort = wsPort;
         _estadoPublico = estadoPublico;
@@ -246,6 +251,24 @@ public sealed class StaticFileServer
                 var cuerpo = Encoding.UTF8.GetBytes(_estadoPublico());
                 res.ContentType = "application/json; charset=utf-8";
                 res.Headers["Cache-Control"] = "no-store";
+                res.ContentLength64 = cuerpo.Length;
+                if (req.HttpMethod == "GET") await res.OutputStream.WriteAsync(cuerpo, token);
+                res.OutputStream.Close();
+                return;
+            }
+            // Los datos del EDITOR DE MAPAS: sintéticos como los dos de arriba, de sólo lectura.
+            if (rel.StartsWith(RutaEditor, StringComparison.OrdinalIgnoreCase))
+            {
+                string que = rel[RutaEditor.Length..];
+                string? json = _editor is null ? null
+                    : string.Equals(que, "mapas.json", StringComparison.OrdinalIgnoreCase) ? _editor.Indice()
+                    : que.StartsWith("mapa-", StringComparison.OrdinalIgnoreCase) && que.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                      && int.TryParse(que[5..^5], out var numero) ? _editor.Mapa(numero)
+                    : null;
+                if (json is null) { res.StatusCode = 404; res.Close(); return; }
+                var cuerpo = Encoding.UTF8.GetBytes(json);
+                res.ContentType = "application/json; charset=utf-8";
+                res.Headers["Cache-Control"] = "no-cache";
                 res.ContentLength64 = cuerpo.Length;
                 if (req.HttpMethod == "GET") await res.OutputStream.WriteAsync(cuerpo, token);
                 res.OutputStream.Close();

@@ -177,6 +177,27 @@ public sealed class NpcSystem
         return charIndex;
     }
 
+    /// <summary>
+    /// Hace nacer una criatura que NO REAPARECE y que se va sola en <paramref name="venceEnTick"/>: el jefe errante (regla
+    /// de la casa <c>MinutosEntreJefes</c>). Sale con su ficha completa, como las del mapa —hostil, con su IA y su botín—, por
+    /// el mismo camino que un /ACC (la baldosa legal más cercana y el efecto del warp), pero sin quedar anotada para
+    /// reaparecer: al morir o al vencer, desaparece del todo. Devuelve el charIndex, o 0 si no hubo lugar.
+    /// </summary>
+    public short SpawnErrante(NpcInfo template, WorldPos pos, long venceEnTick)
+    {
+        if ((ClosestLegalPos(pos, template.AguaValida, !template.TierraInvalida)
+             ?? ClosestLegalPos(pos, template.AguaValida)) is not { } donde) return 0;
+        var spawn = new Spawn
+        {
+            Template = template, Pos = donde, Hostile = template.Hostile,
+            Movement = template.Movement, Orden = _ordenDeSpawn++, PosOrig = false,
+        };
+        short charIndex = SpawnNow(spawn, venceEnTick: venceEnTick, reaparece: false);
+        _world.BroadcastToObservers(donde, ServerMessages.PlayWave(SndWarp, donde.X, donde.Y));
+        _world.BroadcastToObservers(donde, ServerMessages.CreateFX(charIndex, FxWarp, 0));
+        return charIndex;
+    }
+
     private const short SndWarp = 3;  // Declares.bas:538
     private const short FxWarp = 1;   // Declares.bas:222
     private const short SndEscudo = 37;  // Declares.bas:548 SND_ESCUDO — el clang del rechazo con escudo
@@ -1286,7 +1307,7 @@ public sealed class NpcSystem
     public static byte EjercitoDelEnlistador(int npcType, int status) => npcType != 5 ? (byte)0 : status switch
     { 1 => Player.StatusArmada, 2 => Player.StatusMilicia, 4 => Player.StatusCaos, _ => (byte)0 };
 
-    private short SpawnNow(Spawn s, WorldPos? donde = null)
+    private short SpawnNow(Spawn s, WorldPos? donde = null, long venceEnTick = 0, bool reaparece = true)
     {
         var npc = new Npc
         {
@@ -1294,6 +1315,7 @@ public sealed class NpcSystem
             Template = s.Template,
             Hp = s.Template.MaxHp,
             Pos = donde ?? s.Pos,
+            ExpireAtTick = venceEnTick,     // 0 = no vence (las del mapa); el jefe errante sí
             StartPos = s.Pos,                // VB6 StartPos: de acá sale si el click le muestra su diálogo. La
                                              // guarda sólo la carga del mapa (FileIO.bas:1362): CrearNPC no la mueve
             Hostile = s.Hostile,
@@ -1330,7 +1352,7 @@ public sealed class NpcSystem
                 s.Template.NroItems);
         }
         _world.AddNpc(npc);
-        _spawnsVivos.Add(npc.CharIndex, s);
+        if (reaparece) _spawnsVivos.Add(npc.CharIndex, s);
         s.CharIndex = npc.CharIndex;
         _world.BroadcastToObservers(npc.Pos, ServerMessages.CharacterCreate(npc)); // only players who can see the tile
         return npc.CharIndex;

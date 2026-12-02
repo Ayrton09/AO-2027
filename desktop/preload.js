@@ -9,6 +9,7 @@ if (location.protocol === 'file:') {
     quitar: (direccion) => ipcRenderer.invoke('quitar', direccion),
     consultar: (direccion) => ipcRenderer.invoke('consultar', direccion),
     entrar: (direccion) => ipcRenderer.invoke('entrar', direccion),
+    editarMapas: (direccion) => ipcRenderer.invoke('editar-mapas', direccion),
     leerAjustes: () => ipcRenderer.invoke('leer-ajustes'),
     guardarAjustes: (cambios) => ipcRenderer.invoke('guardar-ajustes', cambios),
     estaEnPantallaCompleta: () => ipcRenderer.invoke('esta-en-pantalla-completa'),
@@ -54,5 +55,7 @@ if (location.protocol === 'file:') {
     estaEnPantallaCompleta: () => ipcRenderer.invoke('esta-en-pantalla-completa'),
     pantallaCompleta: (si) => ipcRenderer.invoke('pantalla-completa', !!si),
     hzDelMonitor: () => ipcRenderer.invoke('hz-del-monitor'),
+    // El editor de mapas guarda su archivo con un diálogo de la app (las descargas del navegador están cerradas).
+    guardarMapa: (nombre, texto) => ipcRenderer.invoke('guardar-mapa', String(nombre ?? ''), String(texto ?? '')),
   });
 }

@@ -94,6 +94,19 @@ LluviaBajoTecho=0
 ; Desde cuanta vida maxima una criatura hostil es un JEFE y muestra su vida en una barra
 ; arriba de la pantalla (0 = sin barra). Con 50000 son los dragones grandes, los golems, etc.
 VidaMinimaDeJefe=50000
+; Tesoros escondidos: cada cuantos minutos aparece un cofre en un mapa de campo, con aviso a
+; todos (0 = sin tesoros), y cuantos minutos dura antes de perderse. Adentro trae oro al azar
+; entre el minimo y el maximo (por la tasa de Oro) y, en ProbabilidadObjetoDelTesoro de cada
+; cien, un objeto de la tabla del drop global.
+MinutosEntreTesoros=120
+MinutosDelTesoro=60
+OroDelTesoroMinimo=500
+OroDelTesoroMaximo=3000
+ProbabilidadObjetoDelTesoro=5
+; Jefes errantes: cada cuantos minutos aparece uno de los jefes en un mapa de campo peligroso,
+; con aviso a todos (0 = sin jefes errantes), y cuantos minutos se queda si nadie lo mata.
+MinutosEntreJefes=180
+MinutosDelJefe=30
 ; A quien le vende el mercader, segun la zona. Facciones: Renegado, Ciudadano, Republicano,
 ; Caos, Armada, Milicia (separadas por coma; vacio = a nadie). Los valores de abajo son los
 ; del original: Rinkel es Rinkel, Nueva Esperanza y el Dungeon de Newbies; las ciudades viejas,

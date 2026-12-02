@@ -1,0 +1,181 @@
+using System.Collections.Concurrent;
+using System.Text;
+using CoverAO.Protocol;
+using CoverAO.Server.Data;
+using CoverAO.Server.Game;
+using CoverAO.Server.Net;
+using Xunit;
+
+namespace CoverAO.Protocol.Tests;
+
+/// <summary>
+/// LOS TESOROS ESCONDIDOS Y LOS JEFES ERRANTES (reglas de la casa <c>MinutosEntreTesoros</c> y <c>MinutosEntreJefes</c>, pedidas
+/// por el autor el 2026-12-02; no existen en el original). Se miden sobre la data real: dónde cae el cofre, quién lo puede
+/// abrir y qué trae; y que el jefe sea un jefe de verdad, que caiga en campo y que al irse no vuelva.
+/// </summary>
+public class TesorosYJefesErrantesTests : IDisposable
+{
+    private readonly string _ruta = Path.Combine(Path.GetTempPath(), "coverao_tesoro_" + Guid.NewGuid().ToString("N") + ".ini");
+    private readonly GameData _datos = GameData.Load();
+    private readonly World _world = new();
+    private readonly GameLoop _loop = new();
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _corriendo;
+
+    private sealed class Transporte : ITransport
+    {
+        public readonly ConcurrentQueue<byte[]> Recibidos = new();
+        public string RemoteEndpoint => "test";
+        public ValueTask<int> ReceiveAsync(byte[] buffer, CancellationToken ct) => new(0);
+        public void Send(byte[] data) => Recibidos.Enqueue(data);
+        public void Close(string reason) { }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        try { _corriendo?.Wait(TimeSpan.FromSeconds(5)); } catch { /* cancelado */ }
+        try { File.Delete(_ruta); } catch { }
+    }
+
+    private ServerIni Ini(string cuerpo = "")
+    {
+        File.WriteAllText(_ruta, "[INIT]\r\nStartPort=7666\r\n" + cuerpo);
+        return ServerIni.Cargar(_ruta);
+    }
+
+    private (PacketDispatcher, NpcSystem) Armar(ServerIni ini)
+    {
+        var leveling = new Leveling(_datos.LevelExp);
+        var npcs = new NpcSystem(_world, _datos, ini: ini);
+        var d = new PacketDispatcher(_world, _loop, new Persistence(AlmacenSqlite.EnMemoria(), leveling), _datos, leveling,
+            npcs: npcs, serverIni: ini);
+        _corriendo = _loop.RunAsync(_cts.Token);
+        return (d, npcs);
+    }
+
+    private (Player, ClientSession, Transporte) Jugador(PacketDispatcher d, WorldPos pos)
+    {
+        var p = new Player
+        {
+            CharIndex = _world.AllocateCharIndex(), Name = "Rugura", Account = "rugura", Pos = pos,
+            Heading = 2, Hp = 100, MaxHp = 100, Gold = 0,
+        };
+        var t = new Transporte();
+        var s = new ClientSession(t, d) { Player = p };
+        p.Connection = s;
+        _world.Add(p);
+        return (p, s, t);
+    }
+
+    private static string TodoElTexto(Transporte t) => string.Join("\n", t.Recibidos.Select((b) => Encoding.Latin1.GetString(b)));
+
+    /// <summary>Los avisos salen por la cola de envío de la sesión, no en el momento: se espera a que llegue el texto (con tope)
+    /// en vez de leer lo que haya.</summary>
+    private static async Task<string> EsperarTexto(Transporte t, string buscado)
+    {
+        for (int i = 0; i < 150 && !TodoElTexto(t).Contains(buscado); i++) await Task.Delay(20);
+        return TodoElTexto(t);
+    }
+
+    private async Task DobleClic(PacketDispatcher d, ClientSession s, WorldPos pos)
+    {
+        d.HandleOne(s, new ByteQueueReader(new ByteQueueWriter().WriteByte((byte)ClientPacketId.DoubleClick)
+            .WriteByte(pos.X).WriteByte(pos.Y).ToArray()));
+        await Task.Delay(300);
+    }
+
+    [Fact]
+    public void Los_numeros_por_defecto_y_los_topes()
+    {
+        var def = Ini();
+        Assert.Equal(120, def.MinutosEntreTesoros);
+        Assert.Equal(60, def.MinutosDelTesoro);
+        Assert.Equal(500, def.OroDelTesoroMinimo);
+        Assert.Equal(3000, def.OroDelTesoroMaximo);
+        Assert.Equal(5, def.ProbabilidadObjetoDelTesoro);
+        Assert.Equal(180, def.MinutosEntreJefes);
+        Assert.Equal(30, def.MinutosDelJefe);
+        var raro = Ini("MinutosEntreTesoros=0\r\nOroDelTesoroMinimo=4000\r\nOroDelTesoroMaximo=100\r\nProbabilidadObjetoDelTesoro=900\r\nMinutosEntreJefes=0\r\n");
+        Assert.Equal(0, raro.MinutosEntreTesoros);
+        Assert.Equal(0, raro.MinutosEntreJefes);
+        Assert.Equal(4000, raro.OroDelTesoroMaximo);   // el máximo nunca queda debajo del mínimo
+        Assert.Equal(100, raro.ProbabilidadObjetoDelTesoro);
+    }
+
+    [Fact]
+    public async Task El_tesoro_cae_en_campo_avisa_y_lo_abre_el_que_llega()
+    {
+        var (d, _) = Armar(Ini("ProbabilidadObjetoDelTesoro=100\r\n"));
+        var (p, s, t) = Jugador(d, new WorldPos(1, 50, 50));
+
+        var cofre = d.EsconderTesoro(_loop.Tick);
+        Assert.NotNull(cofre);
+        var pos = cofre!.Value;
+        Assert.Equal("CAMPO", _datos.MapZone(pos.Map), ignoreCase: true);
+        Assert.False(_datos.IsBlockedTile(pos.Map, pos.X, pos.Y));
+        Assert.False(_datos.IsWater(pos.Map, pos.X, pos.Y));
+        Assert.True(_world.TryGetGround(pos, out var hay) && hay.ObjIndex == PacketDispatcher.CofreCerrado);
+        Assert.True(_world.EsSueloFijo(pos));   // no se guarda con el suelo de los jugadores
+        Assert.Contains(_datos.MapName(pos.Map), await EsperarTexto(t, _datos.MapName(pos.Map)));
+
+        // De lejos no se abre.
+        p.Pos = new WorldPos(pos.Map, (byte)(pos.X > 20 ? pos.X - 5 : pos.X + 5), pos.Y);
+        await DobleClic(d, s, pos);
+        Assert.Equal(pos, d.TesoroActual);
+        Assert.Equal(0, p.Gold);
+
+        // Al lado sí: oro en el rango y, con la probabilidad en 100, un objeto de la tabla del drop global al lado.
+        p.Pos = new WorldPos(pos.Map, pos.X, (byte)(pos.Y + 1));
+        await DobleClic(d, s, pos);
+        Assert.Null(d.TesoroActual);
+        Assert.InRange(p.Gold, 500, 3000);
+        Assert.True(_world.TryGetGround(pos, out hay) && hay.ObjIndex == PacketDispatcher.CofreAbierto);
+        var raros = _datos.DropsGlobales.Select((g) => (short)g.ObjIndex).ToHashSet();
+        Assert.Contains(_world.GroundOnMap(pos.Map), (o) => raros.Contains(o.ObjIndex));
+        Assert.Contains("encontró el tesoro", await EsperarTexto(t, "encontró el tesoro"));
+
+        // El segundo doble clic ya no da nada.
+        int oro = p.Gold;
+        await DobleClic(d, s, pos);
+        Assert.Equal(oro, p.Gold);
+    }
+
+    [Fact]
+    public async Task Un_cofre_cerrado_que_no_es_el_tesoro_no_se_abre()
+    {
+        var (d, _) = Armar(Ini());
+        var (p, s, _) = Jugador(d, new WorldPos(1, 50, 50));
+        var pos = new WorldPos(1, 50, 49);
+        _world.SetGround(pos, PacketDispatcher.CofreCerrado, 1, esFijo: true);
+        await DobleClic(d, s, pos);
+        Assert.Equal(0, p.Gold);
+        Assert.True(_world.TryGetGround(pos, out var hay) && hay.ObjIndex == PacketDispatcher.CofreCerrado);
+    }
+
+    [Fact]
+    public async Task El_jefe_errante_es_un_jefe_cae_en_campo_y_al_irse_no_vuelve()
+    {
+        var ini = Ini();
+        var (d, npcs) = Armar(ini);
+        var (_, _, t) = Jugador(d, new WorldPos(1, 50, 50));
+        var errantes = new JefesErrantes(_world, _datos, ini, npcs, new Random(7));
+
+        var jefe = errantes.Aparecer(_loop.Tick);
+        Assert.NotNull(jefe);
+        Assert.True(VidaDeLosJefes.EsJefe(jefe!, ini.VidaMinimaDeJefe));
+        Assert.Equal("CAMPO", _datos.MapZone(jefe.Pos.Map), ignoreCase: true);
+        Assert.True(jefe.ExpireAtTick > _loop.Tick);
+        Assert.Contains(jefe.Template.Name, await EsperarTexto(t, jefe.Template.Name));
+
+        // Pasa su tiempo: se va, se avisa, y ni la vuelta siguiente ni muchas más lo traen de nuevo.
+        long vence = jefe.ExpireAtTick;
+        npcs.Update(vence);
+        errantes.Tick(vence);
+        Assert.NotSame(jefe, _world.NpcByIndex(jefe.CharIndex));
+        Assert.Null(errantes.Actual);
+        Assert.Contains("se fue", await EsperarTexto(t, "se fue"));
+        for (long tick = vence + 1; tick < vence + 2000; tick += 50) npcs.Update(tick);
+        Assert.DoesNotContain(_world.NpcsOnMap(jefe.Pos.Map), (x) => x.Template.Index == jefe.Template.Index && x.ExpireAtTick > 0);
+    }
+}

@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { firmarCarpeta, verificarManifiesto, rutaDe, esLoFirmado, esPaginaFirmada, cabecerasSinteticas, cabecerasDeLoFirmado,
-  SINTETICAS, estaCifrada, cargarPrivada, cifrarPrivada, publicaDe, conPlazos, juntar } = require('./firma');
+  SINTETICAS, esSintetica, estaCifrada, cargarPrivada, cifrarPrivada, publicaDe, conPlazos, juntar } = require('./firma');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coverao-firma-'));
 try {
@@ -56,6 +56,9 @@ try {
   assert.strictEqual(rutaDe('http://srv:7669/dist/src/codec/bytequeue.js?v=32'), 'dist/src/codec/bytequeue.js');
   assert.strictEqual(rutaDe('http://srv:7669/assets/mapas%20viejos/a.json'), 'assets/mapas viejos/a.json');
   assert.ok(SINTETICAS.has('coverao-config.json') && SINTETICAS.has('api/publico.json'));
+  // Los datos del editor de mapas también los arma el server, y nada más que esas dos formas: una ruta parecida no pasa sin firma.
+  assert.ok(esSintetica('api/editor/mapas.json') && esSintetica('api/editor/mapa-1.json') && esSintetica('api/editor/mapa-864.json'));
+  assert.ok(!esSintetica('api/editor/mapa-1.js') && !esSintetica('api/editor/../index.html') && !esSintetica('editor-mapas.html'));
 
   // LA VENTANA SÓLO NAVEGA A UNA PÁGINA FIRMADA: ni a una ruta sintética, que el server escribe sin firma, ni a un archivo que no es
   // .html, ni a lo que no está en el manifiesto.

@@ -154,6 +154,7 @@
     <section class="vista on" id="v-principal">
       <div class="menu">
         <button type="button" class="principal" id="b-jugar">Jugar</button>
+        <button type="button" id="b-editor">Editor de mapas</button>
         <button type="button" id="b-novedades">Novedades</button>
         <button type="button" id="b-opciones">Opciones</button>
         <button type="button" id="b-creditos">Créditos</button>
@@ -165,7 +166,7 @@
          mismo"): el último queda marcado y con Enter se entra. -->
     <section class="vista" id="v-jugar">
       <div class="panel">
-        <h2><span>Elegí un server</span><button class="enlace" id="actualizar" type="button">Actualizar</button></h2>
+        <h2><span id="titulo-servers">Elegí un server</span><button class="enlace" id="actualizar" type="button">Actualizar</button></h2>
         <ul id="lista"></ul>
         <form id="f">
           <h3>Agregar por dirección</h3>
@@ -310,7 +311,15 @@
       if (vista === 'principal') $('b-jugar').focus();
     }
     for (const b of document.querySelectorAll('[data-volver]')) b.addEventListener('click', () => mostrar('principal'));
-    $('b-jugar').addEventListener('click', () => mostrar('jugar'));
+    // EL EDITOR DE MAPAS usa la misma lista: se elige el server del que se abren los mapas (el autor, 02/12).
+    let modoEditor = false;
+    const elegirModo = (editor) => {
+      modoEditor = editor;
+      $('titulo-servers').textContent = editor ? 'Elegí el server de los mapas' : 'Elegí un server';
+      mostrar('jugar');
+    };
+    $('b-jugar').addEventListener('click', () => elegirModo(false));
+    $('b-editor').addEventListener('click', () => elegirModo(true));
     $('b-novedades').addEventListener('click', () => { mostrar('novedades'); cargarNovedades(); });
     $('b-opciones').addEventListener('click', () => mostrar('opciones'));
     $('b-creditos').addEventListener('click', () => mostrar('creditos'));
@@ -475,7 +484,7 @@
     }
 
     async function entrar(direccion) {
-      const motivo = await window.escritorio.entrar(direccion);
+      const motivo = await (modoEditor ? window.escritorio.editarMapas(direccion) : window.escritorio.entrar(direccion));
       error.textContent = motivo || '';
       if (motivo && await consultarUno(direccion)) await dibujar();
     }

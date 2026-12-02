@@ -1,0 +1,163 @@
+using CoverAO.Server.Data;
+using CoverAO.Server.Game;
+
+namespace CoverAO.Server.Net;
+
+/// <summary>
+/// LOS TESOROS ESCONDIDOS (regla de la casa <see cref="ServerIni.MinutosEntreTesoros"/>; no existe en el original, Argentum 20
+/// lo tiene). Cada tanto aparece un Cofre Cerrado al lado de un punto donde nacen criaturas de un mapa de campo, el server
+/// avisa a todos en qué mapa está y el primero que le hace doble clic se lleva oro al azar y, con poca probabilidad, un
+/// objeto de la tabla del drop global. Si nadie lo abre a tiempo se pierde.
+///
+/// <para>El cofre se pone como decorado FIJO: así no se guarda con el suelo de los jugadores y un reinicio no deja cofres
+/// huérfanos que nadie sabe abrir. Al reiniciar, el tesoro que estaba se pierde y el reloj arranca de nuevo.</para>
+///
+/// <para>El lugar sale de los puntos de aparición de criaturas hostiles que dan experiencia: ahí caminan las criaturas, así
+/// que se llega a pie, y no es una ciudad ni la baldosa de un cartel. Los mapas son los de zona CAMPO.</para>
+/// </summary>
+public sealed partial class PacketDispatcher
+{
+    /// <summary>Los dos estados del cofre del <c>obj.dat</c> (<c>ObjType</c> 7, contenedor, que el original no usa).</summary>
+    internal const short CofreCerrado = 11, CofreAbierto = 10;
+
+    /// <summary>Cuánto queda el cofre abierto a la vista antes de desaparecer.</summary>
+    private const int SegundosDelCofreAbierto = 60;
+
+    private WorldPos? _tesoro;
+    private long _tesoroVenceTick;
+    private long _proximoTesoroTick = -1;
+    private WorldPos? _cofreAbierto;
+    private long _cofreAbiertoSeVaTick;
+    private List<(short Map, int X, int Y)>? _lugaresDeTesoro;
+
+    /// <summary>Dónde está el tesoro ahora, o null. Para los tests y el panel.</summary>
+    internal WorldPos? TesoroActual => _tesoro;
+
+    private static long VueltasPorMinuto => 60_000 / GameLoop.TickMs;
+
+    /// <summary>Una vuelta del loop: hace aparecer, vencer y retirar el cofre. Corre en el hilo del juego.</summary>
+    public void TickDeTesoros(long tick)
+    {
+        if (_cofreAbierto is { } abierto && tick >= _cofreAbiertoSeVaTick)
+        {
+            QuitarCofre(abierto);
+            _cofreAbierto = null;
+        }
+        int cada = _ini.MinutosEntreTesoros;
+        if (cada <= 0) return;
+        if (_tesoro is { } t && tick >= _tesoroVenceTick)
+        {
+            QuitarCofre(t);
+            _tesoro = null;
+            _world.Broadcast(ServerMessages.ConsoleMsg($"Nadie encontró el tesoro de {NombreDelMapa(t.Map)} y se perdió.", FuenteServidor));
+        }
+        if (_proximoTesoroTick < 0) _proximoTesoroTick = tick + cada * VueltasPorMinuto;
+        if (_tesoro is not null || tick < _proximoTesoroTick) return;
+        _proximoTesoroTick = tick + cada * VueltasPorMinuto;
+        // Sin nadie de carne y hueso conectado no tiene sentido esconderlo: se perdería sin que nadie lo vea.
+        if (!_world.Players.Any((p) => p.Connection is ClientSession { EsBot: false })) return;
+        EsconderTesoro(tick);
+    }
+
+    /// <summary>Esconde un tesoro ya, sin esperar el reloj. Lo usan los tests (y podría usarlo un comando de GM).</summary>
+    internal WorldPos? EsconderTesoro(long tick)
+    {
+        if (_tesoro is not null) return _tesoro;
+        _lugaresDeTesoro ??= LugaresDeTesoro();
+        if (_lugaresDeTesoro.Count == 0) return null;
+        for (int intento = 0; intento < 20; intento++)
+        {
+            var (map, x, y) = _lugaresDeTesoro[_rng.Next(_lugaresDeTesoro.Count)];
+            if (BaldosaParaElCofre(new WorldPos(map, (byte)x, (byte)y)) is not { } pos) continue;
+            _world.SetGround(pos, CofreCerrado, 1, esFijo: true);
+            _world.BroadcastToObservers(pos, ServerMessages.ObjectCreate(pos.X, pos.Y, CofreCerrado, 1));
+            _tesoro = pos;
+            _tesoroVenceTick = tick + _ini.MinutosDelTesoro * VueltasPorMinuto;
+            _world.Broadcast(ServerMessages.ConsoleMsg(
+                $"¡Apareció un tesoro escondido en {NombreDelMapa(map)}! El primero que lo encuentre se lo lleva.", FuenteServidor));
+            return pos;
+        }
+        return null;
+    }
+
+    /// <summary>Los puntos de aparición de criaturas hostiles que dan experiencia, en mapas de campo.</summary>
+    private List<(short Map, int X, int Y)> LugaresDeTesoro()
+    {
+        var lugares = new List<(short, int, int)>();
+        foreach (var (map, spawns) in _data.MapSpawns)
+        {
+            if (!_data.MapZone(map).Equals("CAMPO", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var s in spawns)
+                if (_data.Npc(s.NpcIndex) is { Hostile: true, GiveExp: > 0 } && s.X > 0 && s.Y > 0)
+                    lugares.Add(((short)map, s.X, s.Y));
+        }
+        return lugares;
+    }
+
+    /// <summary>Una baldosa libre cerca del punto: pisable, sin agua, sin nada encima y fuera de zona segura.</summary>
+    private WorldPos? BaldosaParaElCofre(WorldPos cerca)
+    {
+        for (int radio = 1; radio <= 4; radio++)
+            for (int intento = 0; intento < 6; intento++)
+            {
+                int x = cerca.X + _rng.Next(-radio, radio + 1), y = cerca.Y + _rng.Next(-radio, radio + 1);
+                if (x < GameLimits.MinXBorder || x > GameLimits.MaxXBorder || y < GameLimits.MinYBorder || y > GameLimits.MaxYBorder) continue;
+                var pos = new WorldPos(cerca.Map, (byte)x, (byte)y);
+                if (_data.IsBlockedTile(pos.Map, x, y) || _data.IsWater(pos.Map, x, y) || _data.IsSafeZone(pos.Map, x, y)) continue;
+                if (_world.HayAlgoEnElSuelo(pos) || _world.PlayerAt(pos) is not null || _world.NpcAt(pos) is not null) continue;
+                return pos;
+            }
+        return null;
+    }
+
+    /// <summary>¿Este cofre cerrado es el tesoro? Los Cofres Cerrados que trae algún mapa no son tesoros y no se abren.</summary>
+    private bool EsElTesoro(WorldPos pos) => _tesoro is { } t && t == pos;
+
+    /// <summary>Doble clic sobre el tesoro: el que llega primero se lleva el oro y, si toca, el objeto.</summary>
+    private void AbrirTesoro(ClientSession session, Player p, WorldPos pos)
+    {
+        int dx = p.Pos.X - pos.X, dy = p.Pos.Y - pos.Y;
+        if (dx * dx + dy * dy > 4) { session.Send(ServerMessages.LocaleMsg(8)); return; }   // "Estás muy lejos."
+        if (!p.IsAlive) { session.Send(ServerMessages.LocaleMsg(77)); return; }
+        _tesoro = null;
+
+        long oro = (long)_rng.Next(_ini.OroDelTesoroMinimo, _ini.OroDelTesoroMaximo + 1) * Math.Max(1, _ini.Oro);
+        if (oro > 0)
+        {
+            if (p.Gold + oro > int.MaxValue) session.Send(ServerMessages.LocaleMsg(378));
+            else
+            {
+                p.Gold += (int)oro;
+                session.Send(ServerMessages.UpdateGold(p.Gold));
+                session.Send(ServerMessages.ConsoleMsg($"Abriste el tesoro: tenía {oro} monedas de oro.", FuenteInfo));
+            }
+        }
+        string premio = "";
+        if (_ini.ProbabilidadObjetoDelTesoro > 0 && _data.PesoTotalDropGlobal > 0
+            && _rng.Next(100) < _ini.ProbabilidadObjetoDelTesoro
+            && _data.DropGlobalPara(_rng.Next(_data.PesoTotalDropGlobal)) is { } g
+            && FindFreeGround(pos, (short)g.ObjIndex, 1) is { } donde)
+        {
+            DejarEnElPiso(donde, (short)g.ObjIndex, 1);
+            premio = _data.Obj(g.ObjIndex)?.Name ?? "";
+            session.Send(ServerMessages.ConsoleMsg($"¡Y adentro había {premio}! Quedó en el piso, al lado del cofre.", FuenteInfo));
+        }
+
+        _world.SetGround(pos, CofreAbierto, 1, esFijo: true);
+        _world.BroadcastToObservers(pos, ServerMessages.ObjectCreate(pos.X, pos.Y, CofreAbierto, 1));
+        _cofreAbierto = pos;
+        _cofreAbiertoSeVaTick = _loop.Tick + SegundosDelCofreAbierto * 1000L / GameLoop.TickMs;
+        _world.Broadcast(ServerMessages.ConsoleMsg(premio.Length > 0
+            ? $"¡{p.Name} encontró el tesoro de {NombreDelMapa(pos.Map)}, y tenía {premio}!"
+            : $"¡{p.Name} encontró el tesoro de {NombreDelMapa(pos.Map)}!", FuenteServidor));
+    }
+
+    private void QuitarCofre(WorldPos pos)
+    {
+        if (!_world.TryGetGround(pos, out var hay) || (hay.ObjIndex != CofreCerrado && hay.ObjIndex != CofreAbierto)) return;
+        _world.RemoveGround(pos);
+        _world.BroadcastToObservers(pos, ServerMessages.ObjectDelete(pos.X, pos.Y));
+    }
+
+    private string NombreDelMapa(int map) => _data.MapName(map) is { Length: > 0 } n ? n : $"el mapa {map}";
+}

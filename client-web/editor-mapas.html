@@ -1,0 +1,1250 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AO 2027 - editor de mapas</title>
+  <link rel="icon" href="./assets/login/icon.png" type="image/png" />
+  <link rel="stylesheet" href="./assets/tema-publico.css" />
+  <style>
+    body { display:flex; flex-direction:column; height:100vh; overflow:hidden; margin:0; }
+    header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 12px;
+      background:var(--t-sup); border-bottom:1px solid var(--t-linea); }
+    h1 { font-size:19px; margin:0 6px 0 0; }
+    .grupo { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+    .grupo > span { color:var(--t-tinta2); font-size:13px; }
+    .sep { width:1px; align-self:stretch; background:var(--t-linea); }
+    button, select, input[type=number], input[type=text], input[type=search] { background:var(--t-hueco); color:var(--t-tinta);
+      border:1px solid var(--t-linea); padding:4px 9px; font:inherit; font-size:14px; border-radius:3px; }
+    input[type=number] { width:5.2em; }
+    button { cursor:pointer; }
+    button:hover:not(:disabled) { border-color:var(--t-acento); }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--t-acento); outline-offset:1px; }
+    button.on { background:var(--t-acento); color:var(--t-sobre-acento); border-color:var(--t-acento); }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    button.principal { background:var(--t-acento); color:var(--t-sobre-acento); border-color:var(--t-acento); font-weight:600; }
+    label.capa { display:inline-flex; align-items:center; gap:3px; font-size:13px; cursor:pointer; }
+    main { flex:1; display:flex; min-height:0; }
+    #barra { width:96px; flex:none; overflow:auto; padding:8px 6px; background:var(--t-sup); border-right:1px solid var(--t-linea);
+      display:flex; flex-direction:column; gap:4px; }
+    #barra button { display:flex; justify-content:space-between; align-items:center; padding:6px 7px; font-size:13px; text-align:left; }
+    #barra button kbd { opacity:.7; }
+    #barra .titulo-barra { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--t-tinta2); margin:8px 2px 2px; }
+    #lienzo { flex:1; position:relative; overflow:auto; background:#050607; }
+    #lienzo canvas { position:absolute; left:0; top:0; }
+    #lienzo.moviendo { cursor:grab; }
+    #lienzo.pintando { cursor:crosshair; }
+    #vacio { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:10px; padding:24px; text-align:center; color:var(--t-tinta2); }
+    #vacio[hidden] { display:none; }
+    #vacio strong { color:var(--t-tinta); font-size:22px; }
+    #vacio .botones { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px; }
+    aside { width:330px; flex:none; overflow:auto; padding:10px 12px 24px; background:var(--t-sup);
+      border-left:1px solid var(--t-linea); font-size:14px; }
+    aside h2 { font-size:15px; margin:14px 0 6px; }
+    aside h2:first-child { margin-top:2px; }
+    .tenue { color:var(--t-tinta2); }
+    .error { color:#ff6b6b; }
+    .aviso { color:#ffb454; }
+    .panel[hidden] { display:none; }
+    .fila { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0; }
+    .fila label { display:inline-flex; align-items:center; gap:4px; }
+    .segmentado { display:inline-flex; }
+    .segmentado button { border-radius:0; margin-left:-1px; }
+    .segmentado button:first-child { border-radius:3px 0 0 3px; margin-left:0; }
+    .segmentado button:last-child { border-radius:0 3px 3px 0; }
+    #paleta { display:grid; grid-template-columns:repeat(auto-fill, 40px); gap:3px; max-height:250px; overflow:auto;
+      padding:4px; background:#0b0d0e; border:1px solid var(--t-linea); }
+    #paleta canvas, #usados canvas { width:40px; height:40px; background:#15191b; cursor:pointer; border:1px solid transparent; image-rendering:pixelated; }
+    #paleta canvas.elegido, #usados canvas.elegido { border-color:var(--t-acento); box-shadow:0 0 0 1px var(--t-acento); }
+    #usados { display:flex; flex-wrap:wrap; gap:3px; max-height:132px; overflow:auto; }
+    #muestra { width:64px; height:64px; background:#15191b; border:1px solid var(--t-linea); image-rendering:pixelated; flex:none; }
+    .chips { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0; }
+    .chips button { font-size:12px; padding:2px 8px; border-radius:10px; }
+    .lista { list-style:none; padding:0; margin:4px 0; max-height:230px; overflow:auto; border:1px solid var(--t-linea); }
+    .lista li { padding:4px 6px; cursor:pointer; border-bottom:1px solid var(--t-linea); display:flex; justify-content:space-between; gap:6px; }
+    .lista li:hover, .lista li.elegido { background:var(--t-hueco); }
+    .lista li.elegido { box-shadow:inset 3px 0 0 var(--t-acento); }
+    .lista small { color:var(--t-tinta2); white-space:nowrap; }
+    #ficha label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; }
+    #ficha input[type=text] { width:170px; }
+    #baldosa div { display:flex; justify-content:space-between; gap:8px; }
+    #baldosa b { font-weight:600; text-align:right; }
+    footer { display:flex; gap:16px; align-items:center; padding:4px 12px; font-size:13px; background:var(--t-sup);
+      border-top:1px solid var(--t-linea); color:var(--t-tinta2); min-height:24px; }
+    footer #estado { flex:1; }
+    footer .sin-guardar { color:#ffb454; }
+    dialog { background:var(--t-sup); color:var(--t-tinta); border:1px solid var(--t-linea); max-width:560px; border-radius:6px; }
+    dialog::backdrop { background:rgba(0,0,0,.6); }
+    dialog h2 { margin-top:0; }
+    dialog ul { padding-left:18px; }
+    dialog li { margin:3px 0; }
+    kbd { border:1px solid var(--t-linea); border-radius:3px; padding:0 4px; font-size:11px; font-family:inherit; }
+    .atajos { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; }
+    @media (prefers-reduced-motion: no-preference) { button { transition:background .1s, border-color .1s; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Editor de mapas</h1>
+    <div class="grupo">
+      <span>Mapa</span>
+      <input type="number" id="numero" min="1" max="32000" aria-label="Número de mapa" list="lista-mapas" />
+      <datalist id="lista-mapas"></datalist>
+      <button type="button" id="abrir-juego">Abrir</button>
+      <button type="button" id="nuevo">Nuevo</button>
+      <button type="button" id="abrir-archivo">Abrir archivo</button>
+      <input type="file" id="archivo" accept=".json" hidden />
+    </div>
+    <div class="sep"></div>
+    <div class="grupo">
+      <button type="button" id="deshacer" disabled title="Ctrl+Z">↶ Deshacer</button>
+      <button type="button" id="rehacer" disabled title="Ctrl+Y">↷ Rehacer</button>
+    </div>
+    <div class="sep"></div>
+    <div class="grupo">
+      <span>Zoom</span>
+      <button type="button" id="zoom-menos" aria-label="Alejar">−</button>
+      <select id="zoom" aria-label="Zoom">
+        <option value="0.25">25 %</option><option value="0.5" selected>50 %</option><option value="0.75">75 %</option>
+        <option value="1">100 %</option><option value="1.5">150 %</option><option value="2">200 %</option>
+      </select>
+      <button type="button" id="zoom-mas" aria-label="Acercar">+</button>
+    </div>
+    <div class="sep"></div>
+    <div class="grupo" id="capas" aria-label="Qué se ve">
+      <label class="capa"><input type="checkbox" data-capa="suelo" checked />Suelo</label>
+      <label class="capa"><input type="checkbox" data-capa="c2" checked />Capa 2</label>
+      <label class="capa"><input type="checkbox" data-capa="objetos" checked />Objetos</label>
+      <label class="capa"><input type="checkbox" data-capa="c3" checked />Capa 3</label>
+      <label class="capa"><input type="checkbox" data-capa="c4" />Techos</label>
+      <label class="capa"><input type="checkbox" data-capa="bloqueos" />Bloqueos</label>
+      <label class="capa"><input type="checkbox" data-capa="triggers" />Triggers</label>
+      <label class="capa"><input type="checkbox" data-capa="salidas" checked />Salidas</label>
+      <label class="capa"><input type="checkbox" data-capa="criaturas" checked />Criaturas</label>
+      <label class="capa"><input type="checkbox" data-capa="grilla" />Grilla</label>
+    </div>
+    <div class="grupo" style="margin-left:auto">
+      <button type="button" id="ayuda-btn" title="Cómo se usa (F1)">? Ayuda</button>
+      <button type="button" id="revisar" disabled>Revisar</button>
+      <button type="button" id="exportar" class="principal" disabled>Exportar</button>
+      <button type="button" id="al-menu" hidden>Volver al menú</button>
+    </div>
+  </header>
+  <main>
+    <nav id="barra" aria-label="Herramientas">
+      <div class="titulo-barra">Mirar</div>
+      <button type="button" data-h="mover" title="Mover el mapa (M). También: barra espaciadora o botón del medio">Mover <kbd>M</kbd></button>
+      <div class="titulo-barra">Dibujar</div>
+      <button type="button" data-h="suelo" title="Pintar el piso (S)">Suelo <kbd>S</kbd></button>
+      <button type="button" data-h="c2" title="Capa 2: piedras, plantas, muebles (2)">Capa 2 <kbd>2</kbd></button>
+      <button type="button" data-h="c3" title="Capa 3: árboles, paredes, lo que tapa (3)">Capa 3 <kbd>3</kbd></button>
+      <button type="button" data-h="c4" title="Techos (4)">Techos <kbd>4</kbd></button>
+      <div class="titulo-barra">Reglas</div>
+      <button type="button" data-h="bloqueo" title="Por dónde no se camina (B)">Bloqueos <kbd>B</kbd></button>
+      <button type="button" data-h="trigger" title="Bajo techo, zona segura, arena… (T)">Triggers <kbd>T</kbd></button>
+      <button type="button" data-h="salida" title="Baldosas que llevan a otro mapa (E)">Salidas <kbd>E</kbd></button>
+      <div class="titulo-barra">Cosas</div>
+      <button type="button" data-h="objeto" title="Árboles, puertas, carteles… (O)">Objetos <kbd>O</kbd></button>
+      <button type="button" data-h="criatura" title="Dónde nacen las criaturas (C)">Criaturas <kbd>C</kbd></button>
+      <div class="titulo-barra">Zonas</div>
+      <button type="button" data-h="copiar" title="Copiar y pegar un pedazo del mapa (K)">Copiar <kbd>K</kbd></button>
+      <div class="titulo-barra">Mapa</div>
+      <button type="button" data-h="ficha" title="Nombre, zona, música (D)">Datos <kbd>D</kbd></button>
+    </nav>
+    <div id="lienzo">
+      <canvas id="mundo"></canvas>
+      <canvas id="marcas"></canvas>
+      <canvas id="fantasma"></canvas>
+      <div id="vacio">
+        <strong>Editor de mapas de AO 2027</strong>
+        <span>Abrí un mapa del juego por su número, empezá uno nuevo o seguí uno que ya exportaste.</span>
+        <div class="botones">
+          <button type="button" class="principal" id="v-abrir">Abrir un mapa del juego</button>
+          <button type="button" id="v-nuevo">Mapa nuevo</button>
+          <button type="button" id="v-archivo">Abrir un archivo</button>
+        </div>
+        <span id="v-borrador"></span>
+        <span>Cuando termines, tocá <b>Exportar</b> y mandale el archivo al dueño del servidor.</span>
+      </div>
+    </div>
+    <aside>
+      <h2 id="titulo">Sin mapa</h2>
+      <p class="tenue" id="ayuda"></p>
+
+      <!-- Suelo y capas -->
+      <div class="panel" id="p-grafico" hidden>
+        <div class="fila" id="fila-modo">
+          <span class="tenue">Forma</span>
+          <div class="segmentado" role="group" aria-label="Forma de pintar">
+            <button type="button" data-modo="pincel" class="on" title="Pintar baldosa por baldosa (P)">Pincel</button>
+            <button type="button" data-modo="rect" title="Arrastrá un rectángulo (R)">Rectángulo</button>
+            <button type="button" data-modo="balde" title="Rellenar lo que es igual y está junto (F)">Relleno</button>
+          </div>
+        </div>
+        <div class="fila">
+          <canvas id="muestra" width="64" height="64"></canvas>
+          <div>
+            <label>Gráfico <input type="number" id="grh" min="0" /></label>
+            <div class="fila">
+              <label title="Borra en vez de pintar (X)"><input type="checkbox" id="goma" /> Goma <kbd>X</kbd></label>
+              <label id="l-pincel">Tamaño <select id="tam"><option>1</option><option>2</option><option>3</option><option>5</option><option>9</option></select></label>
+            </div>
+            <label id="l-textura" title="Pinta el piso siguiendo el dibujo de la textura entera, como en el juego"><input type="checkbox" id="textura" checked /> Como textura</label>
+          </div>
+        </div>
+        <p class="tenue">Clic derecho (o Alt + clic) sobre el mapa copia el gráfico de esa baldosa.</p>
+        <h2>Usados en este mapa</h2>
+        <div id="usados"></div>
+        <h2>Todos los gráficos</h2>
+        <div class="fila">
+          <label>Hoja <input type="number" id="hoja" min="1" /></label>
+          <button type="button" id="hoja-ant" aria-label="Hoja anterior">◀</button><button type="button" id="hoja-sig" aria-label="Hoja siguiente">▶</button>
+        </div>
+        <div id="paleta"></div>
+      </div>
+
+      <div class="panel" id="p-bloqueo" hidden>
+        <div class="fila">
+          <div class="segmentado" role="group" aria-label="Forma">
+            <button type="button" data-modo="pincel" class="on">Pincel</button><button type="button" data-modo="rect">Rectángulo</button>
+          </div>
+          <label>Tamaño <select id="tam-b"><option>1</option><option>2</option><option>3</option><option>5</option></select></label>
+        </div>
+        <div class="fila"><label><input type="checkbox" id="goma-b" /> Desbloquear (Goma) <kbd>X</kbd></label></div>
+        <p class="tenue">Por una baldosa bloqueada no se camina: paredes, agua profunda, árboles. Las puertas cerradas van bloqueadas en su baldosa y en la de la izquierda.</p>
+      </div>
+
+      <div class="panel" id="p-trigger" hidden>
+        <div class="fila">
+          <div class="segmentado" role="group" aria-label="Forma">
+            <button type="button" data-modo="pincel" class="on">Pincel</button><button type="button" data-modo="rect">Rectángulo</button><button type="button" data-modo="balde">Relleno</button>
+          </div>
+          <label>Tamaño <select id="tam-t"><option>1</option><option>2</option><option>3</option><option>5</option></select></label>
+        </div>
+        <select id="trigger-valor" aria-label="Qué trigger se pinta" style="width:100%"></select>
+        <div class="fila"><label><input type="checkbox" id="goma-t" /> Quitar (Goma) <kbd>X</kbd></label></div>
+        <p class="tenue"><b>Bajo techo</b>: el techo se vuelve transparente al entrar. <b>Interior</b>: además no se puede montar.
+          <b>Zona segura</b>: no se pelea. <b>Combate libre</b>: una arena, morir ahí no cuesta nada.</p>
+      </div>
+
+      <div class="panel" id="p-salida" hidden>
+        <div class="fila"><label>Lleva al mapa <input type="number" id="s-mapa" min="1" list="lista-mapas" /></label></div>
+        <div class="tenue" id="s-nombre"></div>
+        <div class="fila"><label>X <input type="number" id="s-x" min="1" max="100" /></label><label>Y <input type="number" id="s-y" min="1" max="100" /></label></div>
+        <div class="fila"><label><input type="checkbox" id="goma-s" /> Quitar salidas (Goma) <kbd>X</kbd></label></div>
+        <div class="fila"><button type="button" id="s-ir" disabled>Abrir el mapa de destino</button></div>
+        <p class="tenue">Hacé clic en una baldosa (o arrastrá para un borde entero): pisarla lleva a ese lugar. Clic derecho sobre una salida copia su destino.</p>
+      </div>
+
+      <div class="panel" id="p-objeto" hidden>
+        <div class="chips" id="o-chips"></div>
+        <input type="search" id="buscar-objeto" placeholder="Buscar por nombre o número" aria-label="Buscar objeto" style="width:100%" />
+        <ul class="lista" id="objetos"></ul>
+        <div class="fila"><label>Cantidad <input type="number" id="o-cantidad" min="1" max="10000" value="1" /></label>
+          <label><input type="checkbox" id="goma-o" /> Quitar (Goma) <kbd>X</kbd></label></div>
+        <p class="tenue">Uno por baldosa. Clic derecho copia el objeto de la baldosa. Una puerta cerrada va con su baldosa bloqueada.</p>
+      </div>
+
+      <div class="panel" id="p-criatura" hidden>
+        <div class="chips"><button type="button" id="cr-hostiles">Sólo hostiles</button><button type="button" id="cr-mapa">Las de este mapa</button></div>
+        <input type="search" id="buscar-criatura" placeholder="Buscar por nombre o número" aria-label="Buscar criatura" style="width:100%" />
+        <ul class="lista" id="criaturas"></ul>
+        <div class="fila"><label><input type="checkbox" id="goma-c" /> Quitar (Goma) <kbd>X</kbd></label></div>
+        <p class="tenue">Cada punto es un lugar donde nace esa criatura; cuando muere, vuelve a nacer. Rojo: hostil. Amarillo: no ataca.</p>
+      </div>
+
+      <div class="panel" id="p-copiar" hidden>
+        <p>1. Arrastrá un rectángulo sobre el mapa para copiarlo.<br />2. Hacé clic donde lo querés pegar (podés abrir otro mapa antes).</p>
+        <div class="fila">
+          <label><input type="checkbox" data-pegar="graficos" checked /> Gráficos</label>
+          <label><input type="checkbox" data-pegar="reglas" checked /> Bloqueos y triggers</label>
+          <label><input type="checkbox" data-pegar="cosas" checked /> Objetos y criaturas</label>
+        </div>
+        <div class="tenue" id="copiado">Nada copiado todavía.</div>
+        <div class="fila"><button type="button" id="soltar-copia" disabled>Olvidar lo copiado</button></div>
+      </div>
+
+      <div class="panel" id="p-ficha" hidden>
+        <div id="ficha">
+          <label>Número <input type="number" id="f-numero" min="1" max="32000" /></label>
+          <label>Nombre <input type="text" id="f-nombre" maxlength="60" /></label>
+          <label>Zona <select id="f-zona"><option>CAMPO</option><option>CIUDAD</option><option>DUNGEON</option><option>NEWBIE</option></select></label>
+          <label>Terreno <select id="f-terreno"><option>BOSQUE</option><option>NIEVE</option><option>DESIERTO</option><option>CIUDAD</option><option>CAMPO</option><option>DUNGEON</option></select></label>
+          <label>Se puede pelear (PK) <input type="checkbox" id="f-pk" /></label>
+          <label>Música <input type="text" id="f-musica" maxlength="20" placeholder="ej. ao4" /></label>
+        </div>
+        <p class="tenue">Ciudad: los guardias cuidan y se respawnea ahí. Dungeon: no se monta. El número de un mapa nuevo lo propone el servidor; si lo cambiás, que no sea el de uno que ya existe.</p>
+      </div>
+
+      <h2>Baldosa</h2>
+      <div id="baldosa" class="tenue">Pasá el mouse por el mapa.</div>
+    </aside>
+  </main>
+  <footer>
+    <span id="estado"></span>
+    <span id="pos"></span>
+    <span id="sin-guardar"></span>
+  </footer>
+
+  <dialog id="dlg-nuevo">
+    <form method="dialog">
+      <h2>Mapa nuevo</h2>
+      <p>Un mapa de 100 x 100 con todo el piso de la textura que elijas. Después lo pintás a gusto.</p>
+      <div class="fila"><label>Número <input type="number" id="n-numero" min="1" max="32000" /></label></div>
+      <div class="fila"><label>Nombre <input type="text" id="n-nombre" maxlength="60" value="Mapa nuevo" /></label></div>
+      <div class="fila"><label>Piso (gráfico) <input type="number" id="n-grh" min="1" /></label><span class="tenue">el elegido en la paleta, si hay</span></div>
+      <div class="fila"><label><input type="checkbox" id="n-borde" checked /> Bloquear el borde (donde no se puede caminar en ningún mapa)</label></div>
+      <div class="fila" style="justify-content:flex-end"><button value="cancelar">Cancelar</button><button value="ok" class="principal">Crear</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-abrir">
+    <form method="dialog">
+      <h2>Abrir un mapa del juego</h2>
+      <input type="search" id="a-buscar" placeholder="Buscá por nombre o número" aria-label="Buscar mapa" style="width:100%" />
+      <ul class="lista" id="a-lista" style="max-height:340px"></ul>
+      <div class="fila" style="justify-content:flex-end"><button value="cancelar">Cancelar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-revisar">
+    <form method="dialog">
+      <h2 id="r-titulo">Revisión</h2>
+      <ul id="r-lista"></ul>
+      <div class="fila" style="justify-content:flex-end"><button value="cancelar">Volver a editar</button><button value="ok" class="principal" id="r-exportar">Exportar igual</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-ayuda">
+    <form method="dialog">
+      <h2>Cómo se usa</h2>
+      <ul>
+        <li><b>Abrir</b> un mapa del juego por su número o nombre, o empezar uno <b>Nuevo</b>.</li>
+        <li>Elegí una herramienta a la izquierda y pintá con el clic izquierdo. Con <b>Goma</b> (<kbd>X</kbd>) se borra.</li>
+        <li><b>Clic derecho</b> sobre el mapa copia lo que hay en esa baldosa: el gráfico, el objeto, la criatura o la salida.</li>
+        <li>El piso se pinta <b>como textura</b>: sigue el dibujo de la textura entera, como en el juego.</li>
+        <li><b>Copiar</b> (<kbd>K</kbd>) lleva un pedazo de mapa a otro lugar, incluso a otro mapa: una casa, un puente, un bosque.</li>
+        <li>Prendé las capas de arriba (Bloqueos, Triggers…) para ver lo que no se dibuja en el juego.</li>
+        <li>Lo que hacés se guarda solo en esta computadora como borrador. Para que entre al juego, <b>Exportar</b> y mandale el archivo al dueño del servidor.</li>
+      </ul>
+      <h2>Atajos</h2>
+      <div class="atajos">
+        <kbd>M S 2 3 4</kbd><span>Mover, Suelo, Capa 2, Capa 3, Techos</span>
+        <kbd>B T E O C K D</kbd><span>Bloqueos, Triggers, Salidas, Objetos, Criaturas, Copiar, Datos</span>
+        <kbd>P R F</kbd><span>Pincel, Rectángulo, Relleno</span>
+        <kbd>X</kbd><span>Goma</span>
+        <kbd>Espacio</kbd><span>Mantener para mover el mapa</span>
+        <kbd>Ctrl + rueda</kbd><span>Zoom</span>
+        <kbd>Ctrl+Z / Ctrl+Y</kbd><span>Deshacer / rehacer</span>
+        <kbd>Ctrl+S</kbd><span>Exportar</span>
+      </div>
+      <div class="fila" style="justify-content:flex-end"><button value="ok" class="principal">Entendido</button></div>
+    </form>
+  </dialog>
+
+  <script>
+  'use strict';
+  // EDITOR DE MAPAS. Abre los mapas del juego desde el servidor que lo sirve (los gráficos y el mapN.json del cliente, más
+  // los objetos, triggers, criaturas y la ficha de api/editor/mapa-N.json), deja editarlos y los exporta en un archivo
+  // "ao2027-mapa". Ese archivo se suma al juego con client-web/tools/mapas/aplicar-mapa.mjs, que escribe el mapa del
+  // cliente y las tablas del servidor. No cambia nada en el servidor: sólo lee.
+  const $ = (id) => document.getElementById(id);
+  const TILE = 32, HD = 1, LADO = 100;
+  const MAX_DESHACER = 80;
+  const CLAVE_BORRADOR = 'ao_editor_borrador';
+  const app = window.coveraoEscritorio;
+
+  let atlas = null, items = {}, npcs = {}, indice = null;
+  const hojas = new Map();
+  let porHoja = null;               // hoja -> [grh estáticos de 32x32 o más chicos]
+  let celdas = null;                // hoja -> Map("cx,cy" -> grh) de las baldosas de 32x32: de ahí salen las texturas
+  let m = null;                     // el mapa abierto, en formato ao2027-mapa
+  let herramienta = 'mover', modo = 'pincel';
+  let grhElegido = 0, objetoElegido = 0, criaturaElegida = 0;
+  let textura = null;               // { bloque: [[grh]] B x B, B, ox, oy } si el gráfico elegido es parte de una textura
+  let portapapeles = null;          // { w, h, ... } lo copiado con la herramienta Copiar
+  const deshacer = [], rehacer = [];
+  let cambios = false;
+  let filtroObjeto = null, soloHostiles = false, soloDelMapa = false;
+
+  const TRIGGERS = [[1, 'Bajo techo'], [2, 'Bajo techo (2)'], [3, 'Las criaturas no pasan'],
+    [4, 'Zona segura (bajo techo, sin pelea)'], [5, 'Anti piquete'], [6, 'Combate libre (arena)'], [7, 'Bajo techo (7)']];
+  for (let t = 20; t <= 42; t++) TRIGGERS.push([t, `Interior ${t} (bajo techo, no se monta)`]);
+  const nombreTrigger = (t) => (TRIGGERS.find((x) => x[0] === t) || [t, `Trigger ${t}`])[1];
+  const CATEGORIAS = [['Todo', null], ['Árboles', [4]], ['Puertas', [6]], ['Carteles', [8]], ['Decorado', [20, 48]],
+    ['Yacimientos', [22]], ['Portales', [19]], ['Fogatas y pozos', [14, 15, 40]], ['Herrería', [27, 28]], ['Correo y foro', [10]], ['Cofres', [7]]];
+
+  let textoEstado = '';
+  const estado = (t, tipo = '') => { textoEstado = t; $('estado').textContent = t; $('estado').className = tipo; };
+  const clave = (x, y) => x + ',' + y;
+  const nombreMapa = (n) => (indice && indice.mapas.find((x) => x.n === n) || {}).nombre || '';
+
+  // ── GRÁFICOS ───────────────────────────────────────────────────────────────────────────────────────
+  function grhEstatico(i) {
+    let g = atlas && atlas[i];
+    if (g && g.frames) g = atlas[g.frames[0]];
+    return g && g.file != null ? g : null;
+  }
+  function hoja(n) {
+    if (hojas.has(n)) return Promise.resolve(hojas.get(n));
+    return new Promise((listo) => {
+      const img = new Image();
+      img.onload = () => (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => { hojas.set(n, img); listo(img); });
+      img.onerror = () => { hojas.set(n, null); listo(null); };
+      img.src = `./assets/graficos/${n}.png`;
+    });
+  }
+  async function asegurarHojas(grhs) {
+    const faltan = new Set();
+    for (const g of grhs) { const e = grhEstatico(g); if (e && !hojas.has(e.file)) faltan.add(e.file); }
+    if (faltan.size) { const antes = textoEstado; estado(`Cargando ${faltan.size} hojas de gráficos…`); await Promise.all([...faltan].map(hoja)); estado(antes); }
+  }
+  function grhsDe(mapa) {
+    const s = new Set();
+    for (const f of mapa.ground) for (const g of f) if (g) s.add(g);
+    for (const c of [mapa.objects, mapa.decorations, mapa.roofs]) for (const e of c) s.add(e[2]);
+    for (const o of mapa.objetos) { const it = items[o[2]]; if (it && it[0]) s.add(it[0]); }
+    return s;
+  }
+  function blit(ctx, i, tx, ty, anclarAbajo) {
+    const g = grhEstatico(i); if (!g) return;
+    const img = hojas.get(g.file); if (!img) return;
+    const x = tx * TILE + (anclarAbajo ? (TILE - g.w) / 2 : 0);
+    const y = ty * TILE + (anclarAbajo ? TILE - g.h : 0);
+    ctx.drawImage(img, g.x * HD, g.y * HD, g.w * HD, g.h * HD, Math.round(x), Math.round(y), g.w, g.h);
+  }
+  function miniatura(cv, i) {
+    const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height);
+    const g = grhEstatico(i); const img = g && hojas.get(g.file); if (!img) return;
+    const s = Math.min(cv.width / g.w, cv.height / g.h, 2);
+    c.imageSmoothingEnabled = s < 1;
+    c.drawImage(img, g.x * HD, g.y * HD, g.w * HD, g.h * HD, (cv.width - g.w * s) / 2, (cv.height - g.h * s) / 2, g.w * s, g.h * s);
+  }
+  function indexarGraficos() {
+    porHoja = new Map(); celdas = new Map();
+    for (const k of Object.keys(atlas)) {
+      const g = atlas[k];
+      if (!g || g.frames || g.file == null || g.w > 256 || g.h > 256) continue;
+      if (!porHoja.has(g.file)) porHoja.set(g.file, []);
+      porHoja.get(g.file).push(Number(k));
+      if (g.w === TILE && g.h === TILE && g.x % TILE === 0 && g.y % TILE === 0) {
+        if (!celdas.has(g.file)) celdas.set(g.file, new Map());
+        const c = celdas.get(g.file), ck = clave(g.x / TILE, g.y / TILE);
+        if (!c.has(ck)) c.set(ck, Number(k));
+      }
+    }
+  }
+  // LAS TEXTURAS DEL PISO: en las hojas del juego un piso es un bloque de 4x4 (o 2x2) baldosas de 32 que, repetido, no deja
+  // costura. Si el gráfico elegido cae en un bloque completo, se pinta el bloque entero según la posición en el mapa.
+  function texturaDe(g, enX, enY) {
+    const e = grhEstatico(g);
+    if (!e || e.w !== TILE || e.h !== TILE || !celdas.has(e.file)) return null;
+    const c = celdas.get(e.file), cx = e.x / TILE, cy = e.y / TILE;
+    for (const B of [4, 2]) {
+      const bx = Math.floor(cx / B) * B, by = Math.floor(cy / B) * B, bloque = [];
+      let completo = true;
+      for (let j = 0; j < B && completo; j++) {
+        const fila = [];
+        for (let i = 0; i < B; i++) { const v = c.get(clave(bx + i, by + j)); if (!v) { completo = false; break; } fila.push(v); }
+        bloque.push(fila);
+      }
+      if (!completo) continue;
+      // El corrimiento hace que la baldosa (enX, enY) lleve justo el gráfico elegido: así lo que se pinta sigue al de al lado.
+      // Sin baldosa de referencia, el de los mapas del juego: la columna (x + 2) mod 4.
+      const ix = cx - bx, iy = cy - by;
+      const ox = enX == null ? (B === 4 ? 2 : 0) : ((ix - enX) % B + B) % B;
+      const oy = enY == null ? (B === 4 ? 2 : 0) : ((iy - enY) % B + B) % B;
+      return { bloque, B, ox, oy };
+    }
+    return null;
+  }
+  function grhDelSueloEn(x, y) {
+    if (textura && $('textura').checked) { const { bloque, B, ox, oy } = textura; return bloque[((y + oy) % B + B) % B][((x + ox) % B + B) % B]; }
+    return grhElegido;
+  }
+
+  // ── DIBUJO ─────────────────────────────────────────────────────────────────────────────────────────
+  const capaOn = (c) => document.querySelector(`[data-capa="${c}"]`).checked;
+  const zoom = () => Number($('zoom').value);
+  let pedido = 0;
+  function dibujar() { if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; dibujarYa(); }); }
+  function dibujarYa() {
+    const mundo = $('mundo'), marcas = $('marcas'), fant = $('fantasma');
+    $('vacio').hidden = !!m;
+    if (!m) { mundo.width = marcas.width = fant.width = 0; return; }
+    const z = zoom(), W = Math.ceil(m.w * TILE * z), H = Math.ceil(m.h * TILE * z);
+    for (const c of [mundo, marcas, fant]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const ctx = mundo.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#050607'; ctx.fillRect(0, 0, W, H);
+    ctx.setTransform(z, 0, 0, z, 0, 0);
+    ctx.imageSmoothingEnabled = z < 1;
+    const ox = m.xmin, oy = m.ymin;
+    if (capaOn('suelo')) for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.ground[y][x]) blit(ctx, m.ground[y][x], x, y, false);
+    const sur = (a, b) => a[1] - b[1] || a[0] - b[0];
+    const fila = [];
+    if (capaOn('c2')) fila.push(...m.objects);
+    if (capaOn('objetos')) for (const [x, y, o] of m.objetos) if (items[o] && items[o][0]) fila.push([x, y, items[o][0]]);
+    for (const [x, y, g] of fila.sort(sur)) blit(ctx, g, x - ox, y - oy, true);
+    if (capaOn('c3')) for (const [x, y, g] of [...m.decorations].sort(sur)) blit(ctx, g, x - ox, y - oy, true);
+    if (capaOn('c4')) for (const [x, y, g] of m.roofs) blit(ctx, g, x - ox, y - oy, true);
+    dibujarMarcas();
+  }
+  function colorTrigger(v) {
+    return v === 4 ? 'rgba(80,220,120,.38)' : v === 6 ? 'rgba(255,170,40,.42)' : v === 3 ? 'rgba(200,80,255,.38)'
+      : v === 5 ? 'rgba(255,90,90,.32)' : v >= 20 ? 'rgba(90,140,255,.32)' : 'rgba(120,200,255,.32)';
+  }
+  function dibujarMarcas() {
+    const c = $('marcas').getContext('2d'), z = zoom(), t = TILE * z;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    const caja = (x, y) => [(x - m.xmin) * t, (y - m.ymin) * t];
+    if (capaOn('grilla')) {
+      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.beginPath();
+      for (let x = 0; x <= m.w; x++) { c.moveTo(x * t + .5, 0); c.lineTo(x * t + .5, m.h * t); }
+      for (let y = 0; y <= m.h; y++) { c.moveTo(0, y * t + .5); c.lineTo(m.w * t, y * t + .5); }
+      c.stroke();
+    }
+    if (capaOn('triggers')) for (const [x, y, v] of m.triggers) { const [px, py] = caja(x, y); c.fillStyle = colorTrigger(v); c.fillRect(px, py, t, t); }
+    if (capaOn('bloqueos')) {
+      c.fillStyle = 'rgba(220,40,40,.40)';
+      for (const [x, y] of m.blocked) { const [px, py] = caja(x, y); c.fillRect(px, py, t, t); }
+    }
+    if (capaOn('salidas')) {
+      c.fillStyle = 'rgba(40,200,230,.45)'; c.strokeStyle = '#3fd8f0'; c.lineWidth = 2;
+      for (const [x, y] of m.exits) { const [px, py] = caja(x, y); c.fillRect(px, py, t, t); c.strokeRect(px + 1, py + 1, t - 2, t - 2); }
+    }
+    if (capaOn('criaturas')) {
+      for (const [x, y, n] of m.npcs) {
+        const [px, py] = caja(x, y);
+        c.fillStyle = npcs[n] && npcs[n].h ? '#ff5a3c' : '#f2d04b';
+        c.beginPath(); c.arc(px + t / 2, py + t / 2, Math.max(3, t * 0.28), 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke();
+      }
+    }
+  }
+  // El "fantasma": lo que se va a pintar, debajo del mouse, antes de hacer clic.
+  let ultimaBaldosa = null;
+  function dibujarFantasma(x, y) {
+    const c = $('fantasma').getContext('2d'), z = zoom(), t = TILE * z;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    if (!m || x == null || !enMapa(x, y)) return;
+    const px = (x - m.xmin) * t, py = (y - m.ymin) * t;
+    const marco = (ax, ay, w, h, color = '#ffd166') => { c.strokeStyle = color; c.lineWidth = 2; c.strokeRect((ax - m.xmin) * t + 1, (ay - m.ymin) * t + 1, w * t - 2, h * t - 2); };
+    if (rect) {   // un rectángulo en curso
+      const [x0, y0, x1, y1] = rectDe(rect.x0, rect.y0, x, y);
+      c.fillStyle = 'rgba(255,209,102,.18)'; c.fillRect((x0 - m.xmin) * t, (y0 - m.ymin) * t, (x1 - x0 + 1) * t, (y1 - y0 + 1) * t);
+      marco(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+      return;
+    }
+    if (herramienta === 'copiar' && portapapeles) {
+      c.globalAlpha = .65; c.setTransform(z, 0, 0, z, 0, 0); pintarPortapapeles(c, x, y); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      marco(x, y, portapapeles.w, portapapeles.h, '#7ee0ff');
+      return;
+    }
+    const goma = gomaActiva();
+    if (['suelo', 'c2', 'c3', 'c4'].includes(herramienta) && !goma && grhElegido && modo === 'pincel') {
+      c.globalAlpha = .6; c.setTransform(z, 0, 0, z, 0, 0);
+      if (herramienta === 'suelo') for (const [xx, yy] of alrededor(x, y, tamanio())) blit(c, grhDelSueloEn(xx, yy), xx - m.xmin, yy - m.ymin, false);
+      else blit(c, grhElegido, x - m.xmin, y - m.ymin, true);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+    }
+    const n = (herramienta === 'suelo' || herramienta === 'bloqueo' || herramienta === 'trigger') && modo === 'pincel' ? tamanio() : 1;
+    const d = Math.floor((n - 1) / 2);
+    marco(x - d, y - d, n, n, goma ? '#ff6b6b' : '#ffd166');
+    void px; void py;
+  }
+
+  // ── ABRIR, CREAR, BORRADOR ─────────────────────────────────────────────────────────────────────────
+  async function json(url) {
+    const r = await fetch(url, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(r.status === 404 ? 'no existe' : `el servidor contestó ${r.status}`);
+    return r.json();
+  }
+  function confirmar(texto) { try { return window.confirm(texto); } catch { return true; } }
+  const puedoDejar = () => !cambios || confirmar('Hay cambios sin exportar (quedan en el borrador de esta computadora). ¿Seguís?');
+
+  async function abrirDelJuego(n) {
+    n = Number(n);
+    if (!n || !puedoDejar()) return;
+    estado(`Abriendo el mapa ${n}…`);
+    try {
+      const [c, s] = await Promise.all([json(`./assets/map${n}.json`), json(`./api/editor/mapa-${n}.json`)]);
+      await usarMapa({
+        formato: 'ao2027-mapa', version: 1, numero: n, nuevo: false,
+        xmin: c.xmin, ymin: c.ymin, w: c.w, h: c.h, ground: c.ground,
+        objects: c.objects || [], decorations: c.decorations || [], roofs: c.roofs || [],
+        blocked: c.blocked || [], exits: c.exits || [], npcs: s.criaturas || [],
+        luces: c.luces || [], particulas: c.particulas || [],
+        objetos: s.objetos || [], triggers: s.triggers || [], info: s.info, letterGrh: c.letterGrh,
+      });
+      estado(`Mapa ${n} abierto.`);
+    } catch (e) { estado(`No se pudo abrir el mapa ${n}: ${e.message}.`, 'error'); }
+  }
+
+  async function usarMapa(mapa, { conCambios = false } = {}) {
+    if (mapa.w !== LADO || mapa.h !== LADO || mapa.xmin !== 1 || mapa.ymin !== 1) throw new Error('el editor trabaja con mapas de 100x100');
+    for (const k of ['objects', 'decorations', 'roofs', 'blocked', 'exits', 'npcs', 'luces', 'particulas', 'objetos', 'triggers']) mapa[k] = mapa[k] || [];
+    m = mapa;
+    deshacer.length = rehacer.length = 0;
+    marcarCambios(conCambios);
+    await asegurarHojas(grhsDe(m));
+    pintarFicha(); pintarUsados(); actualizarBotones(); pintarCriaturas();
+    $('numero').value = m.numero;
+    $('exportar').disabled = $('revisar').disabled = false;
+    if (herramienta === 'mover' && !m.nuevo) elegirHerramienta('mover');
+    dibujarYa();
+  }
+
+  function nuevoMapa() {
+    if (!puedoDejar()) return;
+    $('n-numero').value = indice ? indice.siguiente : 864;
+    $('n-grh').value = grhElegido || (m && m.ground[50][50]) || 6000;
+    $('dlg-nuevo').showModal();
+  }
+  $('dlg-nuevo').addEventListener('close', async () => {
+    if ($('dlg-nuevo').returnValue !== 'ok') return;
+    const n = Number($('n-numero').value), g = Number($('n-grh').value) || 0;
+    if (indice && indice.mapas.some((x) => x.n === n)) { estado(`El mapa ${n} ya existe: elegí otro número.`, 'error'); return; }
+    const t = texturaDe(g);
+    const piso = (x, y) => (t ? t.bloque[((y + t.oy) % t.B + t.B) % t.B][((x + t.ox) % t.B + t.B) % t.B] : g);
+    const blocked = [];
+    // El borde que el juego no deja pisar: X fuera de 10..91, Y fuera de 8..93 (MinXBorder/MaxXBorder del original).
+    if ($('n-borde').checked) for (let y = 1; y <= LADO; y++) for (let x = 1; x <= LADO; x++) if (x < 10 || x > 91 || y < 8 || y > 93) blocked.push([x, y]);
+    try {
+      await usarMapa({
+        formato: 'ao2027-mapa', version: 1, numero: n, nuevo: true, xmin: 1, ymin: 1, w: LADO, h: LADO,
+        ground: Array.from({ length: LADO }, (_, y) => Array.from({ length: LADO }, (_, x) => piso(x + 1, y + 1))),
+        objects: [], decorations: [], roofs: [], blocked, exits: [], npcs: [], luces: [], particulas: [], objetos: [], triggers: [],
+        info: { name: $('n-nombre').value.trim() || 'Mapa nuevo', zone: 'CAMPO', terrain: 'BOSQUE', battleMode: 0, baseLight: 0, music: '', pk: true },
+      }, { conCambios: true });
+      elegirHerramienta('suelo');
+      estado(`Mapa nuevo ${n} creado. Empezá por el suelo.`);
+    } catch (e) { estado(e.message, 'error'); }
+  });
+
+  async function abrirArchivo(f) {
+    if (!f || !puedoDejar()) return;
+    try {
+      const mapa = JSON.parse(await f.text());
+      if (mapa.formato !== 'ao2027-mapa') throw new Error('no es un archivo del editor de mapas');
+      await usarMapa(mapa);
+      estado(`Abierto ${f.name}.`);
+    } catch (e) { estado('No se pudo abrir el archivo: ' + e.message, 'error'); }
+  }
+
+  // EL BORRADOR: lo último que se editó, en esta computadora, por si se cierra sin exportar. No reemplaza a Exportar.
+  let ultimoBorrador = 0;
+  function guardarBorrador(ya = false) {
+    if (!m || !cambios) return;
+    const ahora = Date.now();
+    if (!ya && ahora - ultimoBorrador < 4000) { setTimeout(() => guardarBorrador(), 4100); return; }
+    ultimoBorrador = ahora;
+    try { localStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ cuando: ahora, mapa: m })); } catch { /* sin lugar o bloqueado: sigue igual */ }
+  }
+  function leerBorrador() { try { const b = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) || 'null'); return b && b.mapa && b.mapa.formato === 'ao2027-mapa' ? b : null; } catch { return null; } }
+  function olvidarBorrador() { try { localStorage.removeItem(CLAVE_BORRADOR); } catch { /* nada */ } }
+
+  function marcarCambios(si) {
+    cambios = si;
+    $('sin-guardar').textContent = si ? '● cambios sin exportar' : '';
+    $('sin-guardar').className = si ? 'sin-guardar' : '';
+    if (si) guardarBorrador();
+  }
+
+  // ── REVISAR Y EXPORTAR ─────────────────────────────────────────────────────────────────────────────
+  function revisar() {
+    const avisos = [];
+    const bloq = new Set(m.blocked.map(([x, y]) => clave(x, y)));
+    if (!m.info.name) avisos.push('El mapa no tiene nombre (Datos).');
+    const existentes = new Set((indice ? indice.mapas : []).map((x) => x.n));
+    const destinos = new Map();
+    for (const [x, y, dm] of m.exits) if (existentes.size && !existentes.has(dm) && dm !== m.numero) destinos.set(dm, (destinos.get(dm) || 0) + 1);
+    for (const [dm, n] of destinos) avisos.push(`${n} salida(s) llevan al mapa ${dm}, que no existe en el juego.`);
+    const sobreBloqueo = m.npcs.filter(([x, y]) => bloq.has(clave(x, y))).length;
+    if (sobreBloqueo) avisos.push(`${sobreBloqueo} criatura(s) nacen sobre una baldosa bloqueada: no se van a poder mover.`);
+    const puertas = m.objetos.filter(([x, y, o]) => items[o] && items[o][2] === 6 && /cerrada/i.test(items[o][1]) && !bloq.has(clave(x, y))).length;
+    if (puertas) avisos.push(`${puertas} puerta(s) cerradas sin bloquear: se van a poder atravesar.`);
+    const salidaBloq = m.exits.filter(([x, y]) => bloq.has(clave(x, y))).length;
+    if (salidaBloq) avisos.push(`${salidaBloq} salida(s) sobre baldosas bloqueadas: nadie las va a poder pisar.`);
+    if (m.nuevo && !m.exits.length) avisos.push('Es un mapa nuevo sin salidas: para llegar hace falta una salida desde otro mapa, y una de vuelta.');
+    // Una baldosa sin piso es normal adentro de una casa, donde la capa 2 hace de piso: sólo se avisa si no la tapa nada.
+    const tapadas = new Set([...m.objects, ...m.decorations, ...m.roofs].map(([x, y]) => clave(x, y)));
+    let vacias = 0;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (!m.ground[y][x] && !tapadas.has(clave(x + m.xmin, y + m.ymin))) vacias++;
+    if (vacias) avisos.push(`${vacias} baldosa(s) sin suelo ni nada encima: se ven negras.`);
+    return avisos;
+  }
+  function pedirExportar() {
+    if (!m) return;
+    leerFicha();
+    const avisos = revisar();
+    if (!avisos.length) { exportar(); return; }
+    $('r-titulo').textContent = `Antes de exportar, ${avisos.length === 1 ? 'una cosa' : avisos.length + ' cosas'} para mirar`;
+    const ul = $('r-lista'); ul.textContent = '';
+    for (const a of avisos) { const li = document.createElement('li'); li.textContent = a; ul.appendChild(li); }
+    $('r-exportar').hidden = false;
+    $('dlg-revisar').showModal();
+  }
+  $('dlg-revisar').addEventListener('close', () => { if ($('dlg-revisar').returnValue === 'ok' && !$('r-exportar').hidden) exportar(); });
+  function mostrarRevision() {
+    if (!m) return;
+    leerFicha();
+    const avisos = revisar();
+    $('r-titulo').textContent = avisos.length ? `${avisos.length === 1 ? 'Una cosa' : avisos.length + ' cosas'} para mirar` : 'Todo en orden';
+    const ul = $('r-lista'); ul.textContent = '';
+    for (const a of avisos.length ? avisos : ['No se encontró nada raro.']) { const li = document.createElement('li'); li.textContent = a; ul.appendChild(li); }
+    $('r-exportar').hidden = true;
+    $('dlg-revisar').showModal();
+  }
+  async function exportar() {
+    const texto = JSON.stringify(m);
+    const limpio = (m.info.name || 'mapa').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const archivo = `mapa-${m.numero}-${limpio || 'sin-nombre'}.json`;
+    if (app && app.guardarMapa) {
+      const motivo = await app.guardarMapa(archivo, texto);
+      if (motivo === 'cancelado') return;
+      if (motivo) { estado('No se guardó: ' + motivo, 'error'); return; }
+    } else {
+      const url = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = archivo;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    marcarCambios(false);
+    olvidarBorrador();
+    estado(`Guardado ${archivo}. Mandáselo al dueño del servidor.`);
+  }
+
+  // ── FICHA ──────────────────────────────────────────────────────────────────────────────────────────
+  function titular() { $('titulo').textContent = `Mapa ${m.numero}: ${m.info.name || 'sin nombre'}${m.nuevo ? ' (nuevo)' : ''}`; document.title = `${m.info.name || 'Mapa ' + m.numero} - editor de mapas`; }
+  function pintarFicha() {
+    titular();
+    $('f-numero').value = m.numero; $('f-numero').disabled = !m.nuevo;
+    $('f-nombre').value = m.info.name || '';
+    elegirOpcion($('f-zona'), (m.info.zone || 'CAMPO').toUpperCase());
+    elegirOpcion($('f-terreno'), (m.info.terrain || 'BOSQUE').toUpperCase());
+    $('f-pk').checked = !!m.info.pk;
+    $('f-musica').value = m.info.music || '';
+  }
+  function elegirOpcion(sel, v) { if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v)); sel.value = v; }
+  function leerFicha() {
+    if (!m) return;
+    m.info = { ...m.info, name: $('f-nombre').value.trim(), zone: $('f-zona').value, terrain: $('f-terreno').value,
+      pk: $('f-pk').checked, music: $('f-musica').value.trim() };
+    if (m.nuevo) m.numero = Number($('f-numero').value) || m.numero;
+    titular();
+  }
+  for (const id of ['f-nombre', 'f-zona', 'f-terreno', 'f-pk', 'f-musica', 'f-numero'])
+    $(id).addEventListener('change', () => { if (!m) return; guardarParaDeshacer(); leerFicha(); marcarCambios(true); });
+
+  // ── DESHACER ───────────────────────────────────────────────────────────────────────────────────────
+  function guardarParaDeshacer(antes) {
+    deshacer.push(antes || JSON.stringify(m));
+    if (deshacer.length > MAX_DESHACER) deshacer.shift();
+    rehacer.length = 0;
+    actualizarBotones();
+  }
+  function volver(desde, hacia) {
+    if (!desde.length || !m) return;
+    hacia.push(JSON.stringify(m));
+    m = JSON.parse(desde.pop());
+    marcarCambios(true);
+    pintarFicha(); pintarUsados(); actualizarBotones();
+    asegurarHojas(grhsDe(m)).then(dibujar);
+  }
+  function actualizarBotones() { $('deshacer').disabled = !deshacer.length; $('rehacer').disabled = !rehacer.length; }
+
+  // ── EDITAR ─────────────────────────────────────────────────────────────────────────────────────────
+  const enMapa = (x, y) => m && x >= m.xmin && y >= m.ymin && x < m.xmin + m.w && y < m.ymin + m.h;
+  function quitarDe(lista, x, y) { const i = lista.findIndex((e) => e[0] === x && e[1] === y); if (i >= 0) lista.splice(i, 1); return i >= 0; }
+  function ponerEn(lista, valor) { quitarDe(lista, valor[0], valor[1]); lista.push(valor); }
+  const capaDe = (h) => (h === 'c2' ? m.objects : h === 'c3' ? m.decorations : m.roofs);
+  const panelActivo = () => document.querySelector('.panel:not([hidden])');
+  const tamanio = () => Number((herramienta === 'bloqueo' ? $('tam-b') : herramienta === 'trigger' ? $('tam-t') : $('tam')).value) || 1;
+  const gomaActiva = () => ({ suelo: $('goma'), c2: $('goma'), c3: $('goma'), c4: $('goma'), bloqueo: $('goma-b'), trigger: $('goma-t'),
+    salida: $('goma-s'), objeto: $('goma-o'), criatura: $('goma-c') }[herramienta] || { checked: false }).checked;
+  function alrededor(x, y, tam) {
+    const r = [], d = Math.floor((tam - 1) / 2);
+    for (let yy = y - d; yy < y - d + tam; yy++) for (let xx = x - d; xx < x - d + tam; xx++) if (enMapa(xx, yy)) r.push([xx, yy]);
+    return r;
+  }
+  const rectDe = (ax, ay, bx, by) => [Math.max(m.xmin, Math.min(ax, bx)), Math.max(m.ymin, Math.min(ay, by)),
+    Math.min(m.xmin + m.w - 1, Math.max(ax, bx)), Math.min(m.ymin + m.h - 1, Math.max(ay, by))];
+  function baldosasDelRect(r) { const [x0, y0, x1, y1] = r, out = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push([x, y]); return out; }
+
+  // Lo que hace la herramienta en UNA baldosa. Devuelve si cambió algo.
+  function enBaldosa(x, y) {
+    const goma = gomaActiva();
+    switch (herramienta) {
+      case 'suelo': {
+        const v = goma ? 0 : grhDelSueloEn(x, y);
+        if (!goma && !v) return false;
+        if (m.ground[y - m.ymin][x - m.xmin] === v) return false;
+        m.ground[y - m.ymin][x - m.xmin] = v; return true;
+      }
+      case 'c2': case 'c3': case 'c4': {
+        const capa = capaDe(herramienta);
+        if (goma) return quitarDe(capa, x, y);
+        if (!grhElegido) return false;
+        const hay = capa.find((e) => e[0] === x && e[1] === y);
+        if (hay && hay[2] === grhElegido) return false;
+        ponerEn(capa, [x, y, grhElegido]); return true;
+      }
+      case 'bloqueo': {
+        const hay = m.blocked.some((e) => e[0] === x && e[1] === y);
+        if (!goma && !hay) { m.blocked.push([x, y]); return true; }
+        if (goma && hay) { quitarDe(m.blocked, x, y); return true; }
+        return false;
+      }
+      case 'trigger': {
+        const v = Number($('trigger-valor').value);
+        const hay = m.triggers.find((e) => e[0] === x && e[1] === y);
+        if (goma) return hay ? quitarDe(m.triggers, x, y) : false;
+        if (hay && hay[2] === v) return false;
+        ponerEn(m.triggers, [x, y, v]); return true;
+      }
+      case 'salida': {
+        if (goma) return quitarDe(m.exits, x, y);
+        const dm = Number($('s-mapa').value), dx = Number($('s-x').value), dy = Number($('s-y').value);
+        if (!(dm >= 1) || !(dx >= 1 && dx <= 100) || !(dy >= 1 && dy <= 100)) { estado('Primero elegí a qué mapa y a qué X,Y lleva la salida.', 'aviso'); return false; }
+        const hay = m.exits.find((e) => e[0] === x && e[1] === y);
+        if (hay && hay[2] === dm && hay[3] === dx && hay[4] === dy) return false;
+        ponerEn(m.exits, [x, y, dm, dx, dy]); return true;
+      }
+      case 'objeto': {
+        if (goma) return quitarDe(m.objetos, x, y);
+        if (!objetoElegido) { estado('Elegí un objeto de la lista.', 'aviso'); return false; }
+        ponerEn(m.objetos, [x, y, objetoElegido, Math.max(1, Number($('o-cantidad').value) || 1)]);
+        const it = items[objetoElegido]; if (it && it[0]) asegurarHojas([it[0]]).then(dibujar);
+        return true;
+      }
+      case 'criatura': {
+        if (goma) return quitarDe(m.npcs, x, y);
+        if (!criaturaElegida) { estado('Elegí una criatura de la lista.', 'aviso'); return false; }
+        ponerEn(m.npcs, [x, y, criaturaElegida]); return true;
+      }
+    }
+    return false;
+  }
+
+  // EL RELLENO: todo lo que es igual a la baldosa clickeada y está pegado a ella (de a cuatro vecinos).
+  function rellenar(x, y) {
+    const valorDe = herramienta === 'suelo' ? (xx, yy) => m.ground[yy - m.ymin][xx - m.xmin]
+      : herramienta === 'trigger' ? (() => { const tr = new Map(m.triggers.map((e) => [clave(e[0], e[1]), e[2]])); return (xx, yy) => tr.get(clave(xx, yy)) || 0; })()
+      : null;
+    if (!valorDe) return false;
+    const objetivo = valorDe(x, y), vistos = new Set([clave(x, y)]), cola = [[x, y]], zona = [];
+    while (cola.length && zona.length < LADO * LADO) {
+      const [cx, cy] = cola.pop(); zona.push([cx, cy]);
+      for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+        const k = clave(nx, ny);
+        if (!enMapa(nx, ny) || vistos.has(k) || valorDe(nx, ny) !== objetivo) continue;
+        vistos.add(k); cola.push([nx, ny]);
+      }
+    }
+    let cambio = false;
+    for (const [zx, zy] of zona) cambio = enBaldosa(zx, zy) || cambio;
+    return cambio;
+  }
+
+  // COPIAR Y PEGAR ZONAS: todas las capas de un rectángulo, relativas a su esquina.
+  function copiarZona(r) {
+    const [x0, y0, x1, y1] = r, dentro = (e) => e[0] >= x0 && e[0] <= x1 && e[1] >= y0 && e[1] <= y1;
+    const rel = (e) => [e[0] - x0, e[1] - y0, ...e.slice(2)];
+    portapapeles = {
+      w: x1 - x0 + 1, h: y1 - y0 + 1,
+      suelo: Array.from({ length: y1 - y0 + 1 }, (_, j) => Array.from({ length: x1 - x0 + 1 }, (_, i) => m.ground[y0 + j - m.ymin][x0 + i - m.xmin])),
+      objects: m.objects.filter(dentro).map(rel), decorations: m.decorations.filter(dentro).map(rel), roofs: m.roofs.filter(dentro).map(rel),
+      blocked: m.blocked.filter(dentro).map(rel), triggers: m.triggers.filter(dentro).map(rel),
+      objetos: m.objetos.filter(dentro).map(rel), npcs: m.npcs.filter(dentro).map(rel),
+    };
+    $('copiado').textContent = `Copiado: ${portapapeles.w} x ${portapapeles.h} baldosas. Hacé clic donde lo querés pegar.`;
+    $('soltar-copia').disabled = false;
+    estado('Zona copiada. Clic para pegarla; podés abrir otro mapa y pegarla ahí.');
+  }
+  function pintarPortapapeles(c, x, y) {
+    const p = portapapeles, gx = x - m.xmin, gy = y - m.ymin;
+    for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) if (p.suelo[j][i]) blit(c, p.suelo[j][i], gx + i, gy + j, false);
+    for (const [i, j, g] of [...p.objects, ...p.decorations]) blit(c, g, gx + i, gy + j, true);
+  }
+  function pegarZona(x, y) {
+    const p = portapapeles; if (!p) return false;
+    const conG = document.querySelector('[data-pegar=graficos]').checked, conR = document.querySelector('[data-pegar=reglas]').checked,
+      conC = document.querySelector('[data-pegar=cosas]').checked;
+    const destino = (i, j) => [x + i, y + j];
+    const fuera = (i, j) => !enMapa(x + i, y + j);
+    const limpiar = (lista) => { for (let i = lista.length - 1; i >= 0; i--) { const e = lista[i]; if (e[0] >= x && e[0] < x + p.w && e[1] >= y && e[1] < y + p.h) lista.splice(i, 1); } };
+    if (conG) {
+      for (let j = 0; j < p.h; j++) for (let i = 0; i < p.w; i++) if (!fuera(i, j) && p.suelo[j][i]) m.ground[y + j - m.ymin][x + i - m.xmin] = p.suelo[j][i];
+      for (const k of ['objects', 'decorations', 'roofs']) { limpiar(m[k]); for (const [i, j, ...r] of p[k]) if (!fuera(i, j)) m[k].push([...destino(i, j), ...r]); }
+    }
+    if (conR) for (const k of ['blocked', 'triggers']) { limpiar(m[k]); for (const [i, j, ...r] of p[k]) if (!fuera(i, j)) m[k].push([...destino(i, j), ...r]); }
+    if (conC) for (const k of ['objetos', 'npcs']) { limpiar(m[k]); for (const [i, j, ...r] of p[k]) if (!fuera(i, j)) m[k].push([...destino(i, j), ...r]); }
+    return true;
+  }
+  $('soltar-copia').addEventListener('click', () => { portapapeles = null; $('copiado').textContent = 'Nada copiado todavía.'; $('soltar-copia').disabled = true; dibujarFantasma(); });
+
+  // Clic derecho: tomar lo que hay en la baldosa para la herramienta actual.
+  function copiarDe(x, y) {
+    if (!enMapa(x, y)) return;
+    if (herramienta === 'suelo') { elegirGrh(m.ground[y - m.ymin][x - m.xmin], x, y); estado('Gráfico copiado del piso.'); }
+    else if (herramienta === 'c2' || herramienta === 'c3' || herramienta === 'c4') {
+      const e = capaDe(herramienta).find((e) => e[0] === x && e[1] === y);
+      if (e) { elegirGrh(e[2]); estado('Gráfico copiado.'); } else estado('En esa baldosa no hay nada en esta capa.', 'aviso');
+    } else if (herramienta === 'salida') {
+      const e = m.exits.find((e) => e[0] === x && e[1] === y);
+      if (e) { $('s-mapa').value = e[2]; $('s-x').value = e[3]; $('s-y').value = e[4]; nombreDestino(); estado('Destino copiado.'); }
+    } else if (herramienta === 'objeto') {
+      const e = m.objetos.find((e) => e[0] === x && e[1] === y); if (e) { elegirObjeto(e[2]); $('o-cantidad').value = e[3]; estado('Objeto copiado.'); }
+    } else if (herramienta === 'criatura') {
+      const e = m.npcs.find((e) => e[0] === x && e[1] === y); if (e) { elegirCriatura(e[2]); estado('Criatura copiada.'); }
+    } else if (herramienta === 'trigger') {
+      const e = m.triggers.find((e) => e[0] === x && e[1] === y); if (e) { $('trigger-valor').value = e[2]; $('goma-t').checked = false; }
+    }
+  }
+
+  // ── EL MOUSE ───────────────────────────────────────────────────────────────────────────────────────
+  const lienzo = $('lienzo');
+  let trazo = null, arrastre = null, rect = null, espacio = false;
+  function baldosaDe(ev) {
+    const r = $('mundo').getBoundingClientRect(), t = TILE * zoom();
+    return [Math.floor((ev.clientX - r.left) / t) + (m ? m.xmin : 1), Math.floor((ev.clientY - r.top) / t) + (m ? m.ymin : 1)];
+  }
+  const empiezaArrastre = (ev) => { arrastre = { x: ev.clientX, y: ev.clientY, sl: lienzo.scrollLeft, st: lienzo.scrollTop }; lienzo.setPointerCapture(ev.pointerId); };
+  lienzo.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  lienzo.addEventListener('pointerdown', (ev) => {
+    if (!m) return;
+    if (ev.button === 1 || (ev.button === 0 && (espacio || herramienta === 'mover' || herramienta === 'ficha'))) { empiezaArrastre(ev); ev.preventDefault(); return; }
+    const [x, y] = baldosaDe(ev);
+    if (ev.button === 2 || (ev.button === 0 && ev.altKey)) { copiarDe(x, y); return; }
+    if (ev.button !== 0 || !enMapa(x, y)) return;
+    lienzo.setPointerCapture(ev.pointerId);
+    if (herramienta === 'copiar') {
+      if (portapapeles && !ev.shiftKey) { const antes = JSON.stringify(m); if (pegarZona(x, y)) { guardarParaDeshacer(antes); marcarCambios(true); pintarUsados(); asegurarHojas(grhsDe(m)).then(dibujar); estado('Pegado.'); } return; }
+      rect = { x0: x, y0: y }; return;
+    }
+    const antes = JSON.stringify(m);
+    const formaRect = modo === 'rect' && ['suelo', 'c2', 'c3', 'c4', 'bloqueo', 'trigger', 'salida'].includes(herramienta);
+    if (formaRect) { rect = { x0: x, y0: y, antes }; dibujarFantasma(x, y); return; }
+    if (modo === 'balde' && (herramienta === 'suelo' || herramienta === 'trigger')) {
+      if (rellenar(x, y)) { guardarParaDeshacer(antes); marcarCambios(true); pintarUsados(); dibujar(); }
+      return;
+    }
+    trazo = { antes, cambio: false, ultima: '', unaSola: herramienta === 'objeto' || herramienta === 'criatura' };
+    pintarEn(x, y);
+  });
+  function pintarEn(x, y) {
+    const k = clave(x, y);
+    if (trazo.ultima === k) return;
+    trazo.ultima = k;
+    const lugares = (herramienta === 'suelo' || herramienta === 'bloqueo' || herramienta === 'trigger') ? alrededor(x, y, tamanio()) : [[x, y]];
+    let cambio = false;
+    for (const [xx, yy] of lugares) cambio = enBaldosa(xx, yy) || cambio;
+    if (cambio) { trazo.cambio = true; dibujar(); }
+  }
+  lienzo.addEventListener('pointermove', (ev) => {
+    if (arrastre) { lienzo.scrollLeft = arrastre.sl - (ev.clientX - arrastre.x); lienzo.scrollTop = arrastre.st - (ev.clientY - arrastre.y); return; }
+    if (!m) return;
+    const [x, y] = baldosaDe(ev);
+    if (!enMapa(x, y)) { dibujarFantasma(); $('pos').textContent = ''; return; }
+    $('pos').textContent = `X ${x}  Y ${y}`;
+    if (!ultimaBaldosa || ultimaBaldosa[0] !== x || ultimaBaldosa[1] !== y) { ultimaBaldosa = [x, y]; describirBaldosa(x, y); dibujarFantasma(x, y); }
+    if (trazo && !trazo.unaSola) pintarEn(x, y);
+  });
+  function terminar(ev) {
+    if (arrastre) { arrastre = null; return; }
+    if (rect && m) {
+      const [x, y] = ev ? baldosaDe(ev) : [rect.x0, rect.y0];
+      const r = rectDe(rect.x0, rect.y0, x, y);
+      if (herramienta === 'copiar') copiarZona(r);
+      else {
+        let cambio = false;
+        for (const [bx, by] of baldosasDelRect(r)) cambio = enBaldosa(bx, by) || cambio;
+        if (cambio) { guardarParaDeshacer(rect.antes); marcarCambios(true); pintarUsados(); dibujar(); }
+      }
+      rect = null; ultimaBaldosa = null; dibujarFantasma(x, y);
+      return;
+    }
+    if (!trazo) return;
+    if (trazo.cambio) { guardarParaDeshacer(trazo.antes); marcarCambios(true); pintarUsados(); }
+    trazo = null;
+  }
+  lienzo.addEventListener('pointerup', terminar);
+  lienzo.addEventListener('pointercancel', () => { arrastre = null; trazo = null; rect = null; });
+  lienzo.addEventListener('pointerleave', () => { if (!trazo && !rect) dibujarFantasma(); });
+  // Ctrl + rueda: zoom, dejando quieta la baldosa que está bajo el mouse.
+  lienzo.addEventListener('wheel', (ev) => {
+    if (!m || !ev.ctrlKey) return;
+    ev.preventDefault();
+    cambiarZoom(ev.deltaY < 0 ? 1 : -1, ev);
+  }, { passive: false });
+  function cambiarZoom(paso, ev) {
+    const sel = $('zoom'), i = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + paso));
+    if (i === sel.selectedIndex) return;
+    const r = lienzo.getBoundingClientRect();
+    const px = ev ? ev.clientX - r.left : r.width / 2, py = ev ? ev.clientY - r.top : r.height / 2;
+    const antes = zoom(), mx = (lienzo.scrollLeft + px) / antes, my = (lienzo.scrollTop + py) / antes;
+    sel.selectedIndex = i;
+    dibujarYa();
+    lienzo.scrollLeft = mx * zoom() - px; lienzo.scrollTop = my * zoom() - py;
+  }
+
+  function describirBaldosa(x, y) {
+    const filas = [['Posición', `${x}, ${y}`]];
+    filas.push(['Suelo', m.ground[y - m.ymin][x - m.xmin] || 'vacío']);
+    for (const [n, c] of [['Capa 2', m.objects], ['Capa 3', m.decorations], ['Techo', m.roofs]]) { const e = c.find((e) => e[0] === x && e[1] === y); if (e) filas.push([n, e[2]]); }
+    if (m.blocked.some((e) => e[0] === x && e[1] === y)) filas.push(['Bloqueada', 'sí']);
+    const tr = m.triggers.find((e) => e[0] === x && e[1] === y); if (tr) filas.push(['Trigger', nombreTrigger(tr[2])]);
+    const sa = m.exits.find((e) => e[0] === x && e[1] === y);
+    if (sa) filas.push(['Salida', `${nombreMapa(sa[2]) || 'mapa ' + sa[2]} (${sa[3]}, ${sa[4]})`]);
+    const ob = m.objetos.find((e) => e[0] === x && e[1] === y); if (ob) filas.push(['Objeto', `${(items[ob[2]] || [0, 'objeto ' + ob[2]])[1]}${ob[3] > 1 ? ' x' + ob[3] : ''}`]);
+    const cr = m.npcs.find((e) => e[0] === x && e[1] === y); if (cr) filas.push(['Criatura', (npcs[cr[2]] || { n: 'criatura ' + cr[2] }).n]);
+    const div = $('baldosa'); div.textContent = '';
+    for (const [k, v] of filas) { const d = document.createElement('div'); const a = document.createElement('span'); const b = document.createElement('b'); a.textContent = k; b.textContent = v; d.append(a, b); div.appendChild(d); }
+  }
+
+  // ── HERRAMIENTAS Y PANELES ─────────────────────────────────────────────────────────────────────────
+  const AYUDA = {
+    mover: 'Arrastrá el mapa para recorrerlo. Con cualquier herramienta, mantené la barra espaciadora para mover.',
+    suelo: 'Pintá el piso. El piso sigue el dibujo de la textura entera para que no se vean costuras.',
+    c2: 'Capa 2: piedras, plantas, muebles; lo que va sobre el piso. Un gráfico por baldosa.',
+    c3: 'Capa 3: árboles altos, paredes, lo que tapa al personaje cuando pasa detrás.',
+    c4: 'Techos: se vuelven transparentes cuando el personaje entra a una baldosa bajo techo (Triggers).',
+    bloqueo: 'Marcá por dónde no se puede caminar.',
+    trigger: 'Pintá zonas con reglas: bajo techo, zona segura, arena…',
+    salida: 'Elegí el destino abajo y hacé clic en la baldosa. Con Rectángulo marcás un borde entero de una vez.',
+    objeto: 'Elegí un objeto y hacé clic donde va.',
+    criatura: 'Elegí una criatura y hacé clic donde nace.',
+    copiar: 'Copiá un pedazo del mapa con todas sus capas y pegalo en otro lado, o en otro mapa.',
+    ficha: 'El nombre del mapa, su zona, si se puede pelear y la música.',
+  };
+  function elegirHerramienta(h) {
+    herramienta = h;
+    for (const b of document.querySelectorAll('#barra button')) b.classList.toggle('on', b.dataset.h === h);
+    const panel = ['suelo', 'c2', 'c3', 'c4'].includes(h) ? 'p-grafico' : 'p-' + h;
+    for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== panel;
+    $('l-pincel').hidden = h !== 'suelo';
+    $('l-textura').hidden = h !== 'suelo';
+    $('ayuda').textContent = AYUDA[h] || '';
+    lienzo.classList.toggle('moviendo', h === 'mover' || h === 'ficha');
+    lienzo.classList.toggle('pintando', !(h === 'mover' || h === 'ficha'));
+    const capa = { c2: 'c2', c3: 'c3', c4: 'c4', bloqueo: 'bloqueos', trigger: 'triggers', salida: 'salidas', criatura: 'criaturas', objeto: 'objetos' }[h];
+    if (capa) { document.querySelector(`[data-capa="${capa}"]`).checked = true; dibujar(); }
+    // El modo de cada panel queda como estaba; si el panel nuevo no tiene el modo actual, vuelve a Pincel.
+    const botones = panelActivo() ? [...panelActivo().querySelectorAll('[data-modo]')] : [];
+    if (botones.length && !botones.some((b) => b.dataset.modo === modo)) elegirModo('pincel');
+    else for (const b of botones) b.classList.toggle('on', b.dataset.modo === modo);
+    if (panel === 'p-grafico') { $('fila-modo').hidden = false; pintarUsados(); }
+    dibujarFantasma(ultimaBaldosa && ultimaBaldosa[0], ultimaBaldosa && ultimaBaldosa[1]);
+  }
+  function elegirModo(nuevo) {
+    const botones = panelActivo() ? [...panelActivo().querySelectorAll('[data-modo]')] : [];
+    if (botones.length && !botones.some((b) => b.dataset.modo === nuevo)) return;
+    modo = nuevo;
+    for (const b of document.querySelectorAll('[data-modo]')) b.classList.toggle('on', b.dataset.modo === modo);
+  }
+  document.querySelectorAll('#barra button').forEach((b) => b.addEventListener('click', () => elegirHerramienta(b.dataset.h)));
+  document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => elegirModo(b.dataset.modo)));
+  function alternarGoma() {
+    const g = { suelo: 'goma', c2: 'goma', c3: 'goma', c4: 'goma', bloqueo: 'goma-b', trigger: 'goma-t', salida: 'goma-s', objeto: 'goma-o', criatura: 'goma-c' }[herramienta];
+    if (g) { $(g).checked = !$(g).checked; dibujarFantasma(ultimaBaldosa && ultimaBaldosa[0], ultimaBaldosa && ultimaBaldosa[1]); }
+  }
+
+  function elegirGrh(g, enX, enY) {
+    grhElegido = Number(g) || 0;
+    $('grh').value = grhElegido || '';
+    $('goma').checked = false;
+    textura = grhElegido ? texturaDe(grhElegido, enX, enY) : null;
+    $('textura').disabled = !textura;
+    $('l-textura').title = textura ? `Textura de ${textura.B} x ${textura.B} baldosas` : 'Este gráfico no es parte de una textura de piso';
+    const e = grhEstatico(grhElegido);
+    const pintar = () => { miniatura($('muestra'), grhElegido); marcarElegidos(); };
+    if (e && !hojas.has(e.file)) hoja(e.file).then(pintar); else pintar();
+    if (e && Number($('hoja').value) !== e.file && porHoja && porHoja.has(e.file)) mostrarHoja(e.file);
+  }
+  function marcarElegidos() { for (const c of document.querySelectorAll('#paleta canvas, #usados canvas')) c.classList.toggle('elegido', Number(c.dataset.g) === grhElegido); }
+  $('grh').addEventListener('change', () => elegirGrh($('grh').value));
+
+  function pintarUsados() {
+    const cont = $('usados'); if (!m || $('p-grafico').hidden) return;
+    const lista = herramienta === 'suelo' ? m.ground.flat() : capaDe(herramienta).map((e) => e[2]);
+    const cuenta = new Map();
+    for (const g of lista) if (g) cuenta.set(g, (cuenta.get(g) || 0) + 1);
+    const orden = [...cuenta.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map((e) => e[0]);
+    cont.textContent = '';
+    if (!orden.length) { cont.textContent = 'Todavía nada.'; cont.className = 'tenue'; return; }
+    cont.className = '';
+    for (const g of orden) cont.appendChild(celdaDeGrh(g));
+    marcarElegidos();
+  }
+  function celdaDeGrh(g) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 40; cv.dataset.g = g; cv.title = `Gráfico ${g}`;
+    cv.addEventListener('click', () => elegirGrh(g));
+    const e = grhEstatico(g);
+    if (e && hojas.get(e.file)) miniatura(cv, g); else if (e) hoja(e.file).then(() => miniatura(cv, g));
+    return cv;
+  }
+  async function mostrarHoja(n) {
+    const lista = [...porHoja.keys()].sort((a, b) => a - b);
+    if (!porHoja.has(n)) n = lista.find((h) => h >= n) ?? lista[0];
+    $('hoja').value = n;
+    const cont = $('paleta'); cont.textContent = 'Cargando…';
+    await hoja(n);
+    cont.textContent = '';
+    for (const g of porHoja.get(n).slice(0, 400)) cont.appendChild(celdaDeGrh(g));
+    marcarElegidos();
+  }
+  const saltarHoja = (paso) => {
+    const lista = [...porHoja.keys()].sort((a, b) => a - b);
+    const i = lista.indexOf(Number($('hoja').value));
+    mostrarHoja(lista[Math.min(lista.length - 1, Math.max(0, i + paso))]);
+  };
+  $('hoja').addEventListener('change', () => mostrarHoja(Number($('hoja').value)));
+  $('hoja-ant').addEventListener('click', () => saltarHoja(-1));
+  $('hoja-sig').addEventListener('click', () => saltarHoja(1));
+
+  // Objetos y criaturas.
+  function lista(ul, filas, elegido, al) {
+    ul.textContent = '';
+    if (!filas.length) { const li = document.createElement('li'); li.textContent = 'Nada con ese nombre.'; li.className = 'tenue'; ul.appendChild(li); return; }
+    for (const [n, nombre, extra] of filas.slice(0, 200)) {
+      const li = document.createElement('li'); li.dataset.n = n; li.tabIndex = 0;
+      const a = document.createElement('span'); a.textContent = nombre;
+      const s = document.createElement('small'); s.textContent = `${extra ? extra + ' · ' : ''}#${n}`;
+      li.append(a, s);
+      if (n === elegido) li.classList.add('elegido');
+      li.addEventListener('click', () => al(n));
+      li.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') al(n); });
+      ul.appendChild(li);
+    }
+  }
+  let listaObjetos = [], listaCriaturas = [];
+  const coincide = (q, n, nombre) => !q || nombre.toLowerCase().includes(q) || String(n) === q;
+  function pintarObjetos() {
+    const q = $('buscar-objeto').value.trim().toLowerCase();
+    lista($('objetos'), listaObjetos.filter(([n, nombre, , tipo]) => coincide(q, n, nombre) && (!filtroObjeto || filtroObjeto.includes(tipo))), objetoElegido, elegirObjeto);
+  }
+  function pintarCriaturas() {
+    const q = $('buscar-criatura').value.trim().toLowerCase();
+    const delMapa = m ? new Map() : null;
+    if (m) for (const [, , n] of m.npcs) delMapa.set(n, (delMapa.get(n) || 0) + 1);
+    const filas = listaCriaturas.filter(([n, nombre, , hostil]) => coincide(q, n, nombre) && (!soloHostiles || hostil) && (!soloDelMapa || (delMapa && delMapa.has(n))))
+      .map(([n, nombre, extra]) => [n, nombre, delMapa && delMapa.has(n) ? `${extra ? extra + ', ' : ''}${delMapa.get(n)} en el mapa` : extra]);
+    lista($('criaturas'), filas, criaturaElegida, elegirCriatura);
+  }
+  function elegirObjeto(n) { objetoElegido = n; $('goma-o').checked = false; pintarObjetos(); const it = items[n]; if (it && it[0]) asegurarHojas([it[0]]); }
+  function elegirCriatura(n) { criaturaElegida = n; $('goma-c').checked = false; pintarCriaturas(); }
+  $('buscar-objeto').addEventListener('input', pintarObjetos);
+  $('buscar-criatura').addEventListener('input', pintarCriaturas);
+  $('cr-hostiles').addEventListener('click', () => { soloHostiles = !soloHostiles; $('cr-hostiles').classList.toggle('on', soloHostiles); pintarCriaturas(); });
+  $('cr-mapa').addEventListener('click', () => { soloDelMapa = !soloDelMapa; $('cr-mapa').classList.toggle('on', soloDelMapa); pintarCriaturas(); });
+  for (const [nombre, tipos] of CATEGORIAS) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = nombre; if (!tipos) b.classList.add('on');
+    b.addEventListener('click', () => { filtroObjeto = tipos; for (const x of $('o-chips').children) x.classList.toggle('on', x === b); pintarObjetos(); });
+    $('o-chips').appendChild(b);
+  }
+  function nombreDestino() {
+    const n = Number($('s-mapa').value);
+    $('s-nombre').textContent = n ? (nombreMapa(n) || (indice ? 'Ese mapa no existe en el juego.' : '')) : '';
+    $('s-ir').disabled = !n || !nombreMapa(n);
+  }
+  $('s-mapa').addEventListener('input', nombreDestino);
+  $('s-ir').addEventListener('click', () => abrirDelJuego(Number($('s-mapa').value)));
+
+  // Abrir por nombre.
+  function pintarListaDeMapas() {
+    const q = $('a-buscar').value.trim().toLowerCase();
+    const filas = (indice ? indice.mapas : []).filter((x) => !q || x.nombre.toLowerCase().includes(q) || String(x.n) === q)
+      .map((x) => [x.n, x.nombre || `Mapa ${x.n}`, x.zona ? x.zona.toLowerCase() : '']);
+    lista($('a-lista'), filas, m && m.numero, (n) => { $('dlg-abrir').close(); abrirDelJuego(n); });
+  }
+  function pedirMapa() {
+    if (!indice) { estado('Este servidor no tiene los datos del editor: sólo se pueden abrir archivos y crear mapas.', 'aviso'); return; }
+    const n = Number($('numero').value);
+    if (n && !$('dlg-abrir').open && document.activeElement === $('numero')) { abrirDelJuego(n); return; }
+    $('a-buscar').value = ''; pintarListaDeMapas(); $('dlg-abrir').showModal(); $('a-buscar').focus();
+  }
+  $('a-buscar').addEventListener('input', pintarListaDeMapas);
+
+  // ── BOTONES Y TECLAS ───────────────────────────────────────────────────────────────────────────────
+  $('abrir-juego').addEventListener('click', () => { const n = Number($('numero').value); if (n) abrirDelJuego(n); else pedirMapa(); });
+  $('numero').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') abrirDelJuego(Number($('numero').value)); });
+  $('v-abrir').addEventListener('click', pedirMapa);
+  $('nuevo').addEventListener('click', nuevoMapa); $('v-nuevo').addEventListener('click', nuevoMapa);
+  $('abrir-archivo').addEventListener('click', () => $('archivo').click()); $('v-archivo').addEventListener('click', () => $('archivo').click());
+  $('archivo').addEventListener('change', () => { abrirArchivo($('archivo').files[0]); $('archivo').value = ''; });
+  $('exportar').addEventListener('click', pedirExportar);
+  $('revisar').addEventListener('click', mostrarRevision);
+  $('deshacer').addEventListener('click', () => volver(deshacer, rehacer));
+  $('rehacer').addEventListener('click', () => volver(rehacer, deshacer));
+  $('zoom').addEventListener('change', () => cambiarZoom(0));
+  $('zoom-mas').addEventListener('click', () => cambiarZoom(1));
+  $('zoom-menos').addEventListener('click', () => cambiarZoom(-1));
+  $('ayuda-btn').addEventListener('click', () => $('dlg-ayuda').showModal());
+  document.querySelectorAll('[data-capa]').forEach((c) => c.addEventListener('change', dibujar));
+  const ATAJOS = { m: 'mover', s: 'suelo', 2: 'c2', 3: 'c3', 4: 'c4', b: 'bloqueo', t: 'trigger', e: 'salida', o: 'objeto', c: 'criatura', k: 'copiar', d: 'ficha' };
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'F1') { ev.preventDefault(); $('dlg-ayuda').showModal(); return; }
+    const ctrl = ev.ctrlKey || ev.metaKey, tecla = ev.key.toLowerCase();
+    if (ctrl && tecla === 's') { ev.preventDefault(); pedirExportar(); return; }
+    if ((ev.target instanceof Element && ev.target.matches('input, select, textarea')) || document.querySelector('dialog[open]')) return;
+    if (ctrl && tecla === 'z') { ev.preventDefault(); volver(deshacer, rehacer); return; }
+    if (ctrl && tecla === 'y') { ev.preventDefault(); volver(rehacer, deshacer); return; }
+    if (ctrl || ev.altKey) return;
+    if (ev.key === ' ') { espacio = true; lienzo.classList.add('moviendo'); ev.preventDefault(); return; }
+    if (ATAJOS[tecla]) { elegirHerramienta(ATAJOS[tecla]); return; }
+    if (tecla === 'x') { alternarGoma(); return; }
+    if (tecla === 'p') elegirModo('pincel'); else if (tecla === 'r') elegirModo('rect'); else if (tecla === 'f') elegirModo('balde');
+    else if (tecla === '+' || tecla === '=') cambiarZoom(1); else if (tecla === '-') cambiarZoom(-1);
+    else if (ev.key === 'Escape') { rect = null; trazo = null; dibujarFantasma(ultimaBaldosa && ultimaBaldosa[0], ultimaBaldosa && ultimaBaldosa[1]); }
+  });
+  document.addEventListener('keyup', (ev) => { if (ev.key === ' ') { espacio = false; lienzo.classList.toggle('moviendo', herramienta === 'mover' || herramienta === 'ficha'); } });
+
+  // En el navegador avisa antes de cerrar con cambios. En la app no: ahí ese aviso frena la navegación sin mostrar nada, y
+  // "Volver al menú" (o Ctrl+Shift+S) no haría nada. La app pregunta con su propio botón, y el borrador cubre el resto.
+  if (!app) window.addEventListener('beforeunload', (ev) => { if (cambios) { guardarBorrador(true); ev.preventDefault(); ev.returnValue = ''; } });
+  window.addEventListener('pagehide', () => guardarBorrador(true));
+  if (app && app.volverAlMenu) {
+    $('al-menu').hidden = false;
+    $('al-menu').addEventListener('click', () => { if (puedoDejar()) { guardarBorrador(true); app.volverAlMenu(); } });
+  }
+
+  // Sonda para las pruebas automáticas (como los `__` del cliente): el mapa abierto y la herramienta, sin tocar nada.
+  window.__editor = { mapa: () => m, herramienta: () => herramienta, modo: () => modo, textura: () => textura };
+
+  (async () => {
+    estado('Cargando los datos del juego…');
+    try {
+      const [g, it, np] = await Promise.all([json('./assets/grh.json'), json('./assets/items.json'), json('./assets/npcs.json')]);
+      atlas = g.grh; items = it; npcs = np;
+      indexarGraficos();
+      listaObjetos = Object.entries(items).map(([n, v]) => [Number(n), v[1] || `Objeto ${n}`, '', v[2]]).sort((a, b) => a[1].localeCompare(b[1]));
+      listaCriaturas = Object.entries(npcs).map(([n, v]) => [Number(n), v.n || `Criatura ${n}`, v.h ? 'hostil' : '', !!v.h]).sort((a, b) => a[1].localeCompare(b[1]));
+      for (const [v, n] of TRIGGERS) $('trigger-valor').add(new Option(n, v));
+      $('trigger-valor').value = 1;
+      pintarObjetos(); pintarCriaturas();
+      try {
+        indice = await json('./api/editor/mapas.json');
+        for (const x of indice.mapas) { const o = document.createElement('option'); o.value = x.n; o.label = `${x.n} ${x.nombre}`; $('lista-mapas').appendChild(o); }
+        estado(`${indice.mapas.length} mapas en el juego. Abrí uno o empezá uno nuevo.`);
+      } catch { estado('Este servidor no tiene los datos del editor: se pueden abrir archivos y crear mapas, pero no abrir los del juego.', 'aviso'); }
+      elegirHerramienta('mover');
+      await mostrarHoja(6000);
+      const b = leerBorrador();
+      if (b) {
+        const cuando = new Date(b.cuando).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+        const btn = document.createElement('button'); btn.type = 'button';
+        btn.textContent = `Seguir el borrador: mapa ${b.mapa.numero} ${b.mapa.info && b.mapa.info.name ? '(' + b.mapa.info.name + ')' : ''}, del ${cuando}`;
+        btn.addEventListener('click', async () => { try { await usarMapa(b.mapa, { conCambios: true }); estado('Borrador recuperado.'); } catch (e) { estado(e.message, 'error'); } });
+        $('v-borrador').appendChild(btn);
+      }
+      const n = Number(new URLSearchParams(location.search).get('mapa'));
+      if (n) abrirDelJuego(n);
+    } catch (e) { estado('No se pudieron leer los datos del juego: ' + e.message, 'error'); }
+  })();
+  </script>
+</body>
+</html>

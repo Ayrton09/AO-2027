@@ -14,6 +14,9 @@ const ARCHIVO = 'firma.json';
 
 // Lo que el server arma en el momento (ver StaticFileServer.cs): no es un archivo del cliente, así que ni se firma ni se mira.
 const SINTETICAS = new Set(['coverao-config.json', 'api/publico.json', ARCHIVO]);
+// Y los datos del editor de mapas (DatosDelEditor.cs): el índice y un JSON por mapa, también armados por el server.
+const EDITOR = /^api\/editor\/(mapas|mapa-\d{1,5})\.json$/;
+const esSintetica = (rel) => SINTETICAS.has(rel) || EDITOR.test(rel);
 
 const hashDe = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 
@@ -159,5 +162,5 @@ async function juntar(cuerpo, tope, aTiempo = (promesa) => promesa) {
   }
 }
 
-module.exports = { ARCHIVO, SINTETICAS, hashDe, firmarCarpeta, verificarManifiesto, rutaDe, esLoFirmado, esPaginaFirmada,
+module.exports = { ARCHIVO, SINTETICAS, esSintetica, hashDe, firmarCarpeta, verificarManifiesto, rutaDe, esLoFirmado, esPaginaFirmada,
   cabecerasSinteticas, cabecerasDeLoFirmado, estaCifrada, cargarPrivada, cifrarPrivada, publicaDe, conPlazos, juntar };

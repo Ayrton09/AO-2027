@@ -271,6 +271,7 @@ var serverContent = CoverAO.Server.Game.ServerContent.Load(dataRoot, gameData.So
 // vuelven a necesitar dentro de la misma tanda de golpes. Con los 30 s de produccion se quedaban sin blanco.
 var npcSystem = new NpcSystem(world, gameData, gmsPerseguibles: fixtureMode, ini: fixtureMode ? null : serverIni);
 var vidaDeLosJefes = new VidaDeLosJefes(world, serverIni);
+var jefesErrantes = new JefesErrantes(world, gameData, serverIni, npcSystem);
 // Regla de la casa: ¿el familiar sale a buscar pelea solo? Apagada = como el original (te sigue y nada más).
 npcSystem.FamiliarBuscaEnemigo = serverIni.FamiliarBusca;
 npcSystem.ParalisisDeNpcTicks = serverIni.IntervaloParalizado;   // [INTERVALOS] IntervaloParalizado
@@ -529,6 +530,13 @@ loop.OnTickHandler = tick =>
     npcSystem.Update(tick, pausado: admin.Paused);
     // La barra de vida de los jefes (Server.ini `VidaMinimaDeJefe`): después de la IA, que es la que les cambia la vida.
     vidaDeLosJefes.Tick(tick);
+    // Los JEFES ERRANTES y los TESOROS (reglas de la casa MinutosEntreJefes y MinutosEntreTesoros). Nunca con el fixture: sus
+    // avisos a todo el server caerían en medio de los flows, que cuentan los paquetes que llegan.
+    if (!fixtureMode)
+    {
+        jefesErrantes.Tick(tick);
+        dispatcher?.TickDeTesoros(tick);
+    }
     // Cuenta regresiva de SALIDA (VB6 General.bas:1341, el mismo timer de 1 s): a cada jugador que pidió
     // /SALIR —o al que se le cortó la conexión en un mapa inseguro— se le baja el contador avisándole con
     // LocaleMsg(491), y al llegar a 0 se le manda el Disconnect y se le cierra la conexión, que es el cierre
@@ -880,7 +888,8 @@ if (habraWeb)
         lluviaBajoTecho: serverIni.LluviaBajoTecho,
         soloEscritorio: soloEscritorio, descargaEscritorio: serverIni.DescargaEscritorio,
         compilacion: Actualizador.IdInstalado(AppContext.BaseDirectory) ?? "",
-        volverAlHogar: serverIni.VolverAlHogarAlMorir, nombre: serverIni.NombreDelServidor).RunAsync(cts.Token);
+        volverAlHogar: serverIni.VolverAlHogarAlMorir, nombre: serverIni.NombreDelServidor,
+        editor: new CoverAO.Server.Net.DatosDelEditor(gameData.SourceDir)).RunAsync(cts.Token);
 }
 
 // UNA COPIA AL ARRANCAR. El backup periodico sale recien a los MinutosBackup exactos y su contador se

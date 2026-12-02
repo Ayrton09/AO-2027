@@ -2,6 +2,18 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.11 (en preparación)
+
+### Servidor
+
+- Tesoros escondidos: cada dos horas aparece un cofre en algún mapa de campo y el servidor avisa en cuál. El primero que lo abre se lleva oro y, a veces, un accesorio raro. Si nadie lo encuentra en una hora, se pierde.
+- Jefes errantes: cada tres horas uno de los jefes del juego aparece en una zona peligrosa, con aviso a todos. Si nadie lo derrota en media hora, se va.
+
+### Editor de mapas
+
+- La app tiene un editor de mapas en el menú principal. Se elige un servidor y se abren sus mapas para pintar el suelo, las capas y los techos; marcar bloqueos, zonas y salidas; y poner objetos y criaturas. También se pueden crear mapas nuevos y copiar pedazos de un mapa a otro.
+- El editor revisa el mapa antes de guardarlo y guarda un borrador mientras se trabaja. El archivo que exporta se le manda al dueño del servidor para sumarlo al juego.
+
 ## 1.1.10 (2026-11-30)
 
 Los bots gastan mucho menos: un servidor puede tener mil sin que el juego se trabe. Y los gráficos vuelven a las hojas del original.

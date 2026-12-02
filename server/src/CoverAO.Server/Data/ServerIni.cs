@@ -173,6 +173,40 @@ public sealed class ServerIni
     /// </summary>
     public int VidaMinimaDeJefe { get; private set; } = 50_000;
 
+    /// <summary>
+    /// REGLA DE LA CASA — <c>MinutosEntreTesoros</c> (default <b>120</b>): cada cuánto aparece un TESORO, un Cofre Cerrado en un
+    /// lugar al azar de un mapa de campo, al lado de donde aparecen las criaturas. El server avisa a todos en qué mapa está y el
+    /// primero que le hace doble clic se lleva lo de adentro. Con 0 no hay tesoros. No existe en el original (Argentum 20 lo
+    /// tiene); lo pidió el autor el 2026-12-02.
+    /// </summary>
+    public int MinutosEntreTesoros { get; private set; } = 120;
+
+    /// <summary>REGLA DE LA CASA — <c>MinutosDelTesoro</c> (default <b>60</b>): cuánto dura un tesoro sin que nadie lo abra
+    /// antes de perderse.</summary>
+    public int MinutosDelTesoro { get; private set; } = 60;
+
+    /// <summary>REGLA DE LA CASA — <c>OroDelTesoroMinimo</c> y <c>OroDelTesoroMaximo</c> (default <b>500</b> y <b>3000</b>): el
+    /// oro del tesoro sale al azar entre los dos, y encima va la tasa de oro del server (<c>Oro</c>).</summary>
+    public int OroDelTesoroMinimo { get; private set; } = 500;
+
+    /// <summary>Ver <see cref="OroDelTesoroMinimo"/>.</summary>
+    public int OroDelTesoroMaximo { get; private set; } = 3000;
+
+    /// <summary>REGLA DE LA CASA — <c>ProbabilidadObjetoDelTesoro</c> (default <b>5</b>): en cuántos de cada cien tesoros viene
+    /// además un objeto de la tabla del drop global (los accesorios raros), elegido por los mismos pesos.</summary>
+    public int ProbabilidadObjetoDelTesoro { get; private set; } = 5;
+
+    /// <summary>
+    /// REGLA DE LA CASA — <c>MinutosEntreJefes</c> (default <b>180</b>): cada cuánto aparece un JEFE ERRANTE, uno de los jefes
+    /// del juego (ver <see cref="VidaMinimaDeJefe"/>) en un mapa de campo de los más peligrosos, con aviso a todos. Si nadie
+    /// lo mata en <see cref="MinutosDelJefe"/> se va. No reaparece: el próximo sale a la vuelta siguiente, en otro lado. Con 0
+    /// no hay jefes errantes. No existe en el original (Argentum 20 tiene el Fénix); lo pidió el autor el 2026-12-02.
+    /// </summary>
+    public int MinutosEntreJefes { get; private set; } = 180;
+
+    /// <summary>REGLA DE LA CASA — <c>MinutosDelJefe</c> (default <b>30</b>): cuánto se queda un jefe errante antes de irse.</summary>
+    public int MinutosDelJefe { get; private set; } = 30;
+
     /// <summary>El techo de <see cref="Exp"/> y <see cref="Oro"/>: el <c>Integer</c> de VB6 donde el original
     /// guarda la tasa (<c>Expc</c>, Declares.bas:36). Más grande, allá el server no arrancaba.</summary>
     public const int TasaMaxima = short.MaxValue;
@@ -226,6 +260,8 @@ public sealed class ServerIni
         "LluviaBajoTecho", "PorcentajeLluvia",
         "ModoEspectador", "PrestamoDelBanco", "PuedeCrearPersonajes", "PuertoWebSocketPublico", "QuitarEquipoNovato", "RafagaDeConsultas",
         "RafagaDeMensajes", "RafagaDePaquetes", "ServerSoloGMs", "StartPort", "VidaMinimaDeJefe",
+        "MinutosEntreTesoros", "MinutosDelTesoro", "OroDelTesoroMinimo", "OroDelTesoroMaximo", "ProbabilidadObjetoDelTesoro",
+        "MinutosEntreJefes", "MinutosDelJefe",
     };
 
     /// <summary>¿El server lee esta clave de <c>[INIT]</c>? Las de <see cref="ClavesConocidas"/> y los contadores del staff
@@ -1452,6 +1488,13 @@ public sealed class ServerIni
         cfg.LluviaBajoTecho = ini.GetInt("INIT", "LluviaBajoTecho", 0) != 0;
         // 0 apaga; un negativo también (no hay jefes "de menos vida que ninguna").
         cfg.VidaMinimaDeJefe = Math.Max(0, ini.GetInt("INIT", "VidaMinimaDeJefe", 50_000));
+        cfg.MinutosEntreTesoros = Math.Clamp(ini.GetInt("INIT", "MinutosEntreTesoros", 120), 0, 10_080);
+        cfg.MinutosDelTesoro = Math.Clamp(ini.GetInt("INIT", "MinutosDelTesoro", 60), 1, 10_080);
+        cfg.OroDelTesoroMinimo = Math.Clamp(ini.GetInt("INIT", "OroDelTesoroMinimo", 500), 0, 10_000_000);
+        cfg.OroDelTesoroMaximo = Math.Clamp(ini.GetInt("INIT", "OroDelTesoroMaximo", 3000), cfg.OroDelTesoroMinimo, 10_000_000);
+        cfg.ProbabilidadObjetoDelTesoro = Math.Clamp(ini.GetInt("INIT", "ProbabilidadObjetoDelTesoro", 5), 0, 100);
+        cfg.MinutosEntreJefes = Math.Clamp(ini.GetInt("INIT", "MinutosEntreJefes", 180), 0, 10_080);
+        cfg.MinutosDelJefe = Math.Clamp(ini.GetInt("INIT", "MinutosDelJefe", 30), 1, 10_080);
         cfg.GuardiasPersiguen = ini.GetInt("INIT", "GuardiasPersiguen", 1) != 0;
         cfg.GuardiasAtacanNewbies = ini.GetInt("INIT", "GuardiasAtacanNewbies", 0) != 0;
         var desconocidas = new List<string>();

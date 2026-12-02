@@ -243,7 +243,7 @@ function interceptar(esquema) {
     // que contestara (auditoría del 13/10).
     if (archivos && pedido.method !== 'GET' && pedido.method !== 'HEAD') return new Response(null, { status: 405 });
     // Lo que arma el server en el momento pasa sin firma, pero como JSON que no se ejecuta (ver firma.cabecerasSinteticas).
-    if (firma.SINTETICAS.has(rel)) {
+    if (firma.esSintetica(rel)) {
       try {
         const r = await net.fetch(pedido, { bypassCustomProtocolHandlers: true });
         return new Response(r.body, { status: r.status, headers: firma.cabecerasSinteticas(r.headers) });
@@ -638,6 +638,40 @@ delMenu('entrar', async (_e, direccion) => {
 });
 
 delMenu('leer-ajustes', () => ({ ...config.ajustes }));
+
+// EL EDITOR DE MAPAS (pedido del autor, 02/12): la página `editor-mapas.html` del cliente de ese server, firmada como las demás.
+// Se entra igual que a jugar —el server tiene que contestar y su cliente estar firmado—, pero no queda como el server elegido.
+delMenu('editar-mapas', async (_e, direccion) => {
+  const elegido = normalizar(direccion);
+  if (!elegido) return 'Esa dirección no es válida.';
+  if (!(await consultar(elegido)).enLinea) return estadoServidor.NO_DISPONIBLE;
+  const sinIngreso = await prepararIngreso(elegido);
+  if (sinIngreso) return sinIngreso;
+  servidor = elegido;
+  ventana.loadURL(new URL('editor-mapas.html', elegido).toString());
+  return null;
+});
+
+// GUARDAR UN MAPA DEL EDITOR. Las descargas del navegador están prohibidas (ver abajo, 'will-download'), así que el editor pide
+// esto: un diálogo para elegir dónde, y el archivo se escribe sólo si la persona lo confirma. Sólo lo atiende la página del
+// editor del server en el que se está, sólo escribe .json y con tope de tamaño: una página no puede escribir nada sin que se vea.
+const TOPE_DEL_MAPA = 20 * 1024 * 1024;
+ipcMain.handle('guardar-mapa', async (e, nombre, texto) => {
+  const url = e.senderFrame?.url ?? '';
+  let pagina, delEditor;
+  try { pagina = new URL(url); delEditor = new URL('editor-mapas.html', servidor); } catch { return 'no permitido'; }
+  if (pagina.origin !== delEditor.origin || pagina.pathname !== delEditor.pathname) return 'no permitido';
+  if (typeof texto !== 'string' || texto.length > TOPE_DEL_MAPA) return 'el mapa es demasiado grande';
+  const limpio = String(nombre ?? 'mapa').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/\.json$/i, '').slice(0, 80) || 'mapa';
+  const { canceled, filePath } = await dialog.showSaveDialog(ventana, {
+    title: 'Guardar el mapa', defaultPath: path.join(app.getPath('documents'), `${limpio}.json`),
+    filters: [{ name: 'Mapa del editor', extensions: ['json'] }],
+  });
+  if (canceled || !filePath) return 'cancelado';
+  const destino = filePath.toLowerCase().endsWith('.json') ? filePath : `${filePath}.json`;
+  try { fs.writeFileSync(destino, texto, 'utf8'); } catch (err) { return 'no se pudo guardar: ' + err.message; }
+  return null;
+});
 
 delMenu('guardar-ajustes', (_e, cambios) => {
   config.ajustes = { ...config.ajustes, ...soloAjustes(cambios) };

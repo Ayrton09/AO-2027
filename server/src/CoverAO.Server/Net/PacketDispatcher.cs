@@ -9982,6 +9982,8 @@ public sealed partial class PacketDispatcher
             if (info.IsDoor) { AccionParaPuerta(session, p, pos, info); return; }
             // Las tres sondas extra sólo aceptan otPuertas (Acciones.bas:357-390): un pozo o unas ramitas al lado no se activan.
             if (soloPuertas) return;
+            // EL TESORO ESCONDIDO (regla de la casa, ver PacketDispatcher.Tesoros.cs). Sólo el cofre que puso el server.
+            if (obj.ObjIndex == CofreCerrado && EsElTesoro(pos)) { AbrirTesoro(session, p, pos); return; }
             if (info.ObjType == ObjTipoPozo) { AccionParaPozo(session, p, pos, info); return; }
             // ENCENDER UNA FOGATA APAGADA (VB6 AccionParaRamita, Acciones.bas:514, llamada desde :348 cuando el
             // tile tiene FOGATA_APAG = 136 "Ramitas"). Faltaba, y con ella faltaba DESCANSAR: `HandleRest` exige
