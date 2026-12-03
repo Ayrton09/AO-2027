@@ -242,6 +242,7 @@ public abstract class ContratoDelAlmacen : IDisposable
             Assert.Equal(ficha.Nivel, fila.Nivel);
             Assert.Equal(ficha.Exp, fila.Exp);
             Assert.Equal(ficha.Clase, fila.Clase);
+            Assert.Equal(ficha.Raza, fila.Raza);
             Assert.Equal(ficha.Clan, fila.Clan);
             Assert.Equal(ficha.UsuariosMatados, fila.Usuarios);
             Assert.Equal(ficha.CriaturasMatadas, fila.Criaturas);

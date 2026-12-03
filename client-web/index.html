@@ -1042,6 +1042,7 @@
           <div class="menubtn" data-menu="novedades">Novedades</div>
           <div class="menubtn" data-menu="creditos">Créditos</div>
           <div class="menubtn" data-menu="online">En línea</div>
+          <div class="menubtn" data-menu="ranking">Ranking</div>
           <div class="menubtn" data-menu="uptime">Uptime</div>
           <div class="menubtn" data-menu="licencia">Licencia</div>
         </div>
@@ -6148,6 +6149,9 @@
       else if (m === 'varios') openActions('varios');
       // Un renglón "== Tema ==" es el título de un grupo (el armador lo saca de los "###" del CHANGELOG). Va como
       // texto plano en el cable, así que un cliente que no lo conoce lo muestra igual, legible.
+      // EL RANKING (el tester, 02/12): la misma página del top que se abre desde el ingreso, con sus pestañas y filtros, encima
+      // del juego. Se cierra con Esc o con la ×, y el juego sigue debajo.
+      else if (m === 'ranking') window.coveraoAbrirTop?.();
       else if (m === 'novedades') showModal('📰 Novedades', novedades.length
         ? novedades.map((l) => { const t = /^== (.+) ==$/.exec(l); return t ? `<b>${esc(t[1])}</b>` : esc(l); })
         : ['El servidor no publicó novedades.'], true, 'novedades');
@@ -8962,6 +8966,8 @@
       const cerrar = () => { capa.classList.remove('on'); marco.removeAttribute('src'); };
       // Cada vez de nuevo: lo que muestra es quién está conectado ahora.
       const abrirTop = () => { marco.src = './estado.html'; capa.classList.add('on'); document.getElementById('top-cerrar').focus(); };
+      // También la abre el botón Ranking del menú del juego (el script del juego es un módulo aparte).
+      window.coveraoAbrirTop = abrirTop;
       enlace?.addEventListener('click', (e) => {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();
@@ -8969,8 +8975,11 @@
       });
       document.getElementById('top-cerrar').addEventListener('click', cerrar);
       capa.addEventListener('click', (e) => { if (e.target === capa) cerrar(); });
+      // Con la capa abierta, ninguna tecla llega al juego que queda debajo (abierta desde el menú, las flechas movían al personaje).
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && capa.classList.contains('on')) { e.preventDefault(); e.stopPropagation(); cerrar(); }
+        if (!capa.classList.contains('on')) return;
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); cerrar(); }
       }, true);
       // El "entrar al juego" de la página del top, abierta acá adentro, cierra la capa (ver estado.html).
       window.addEventListener('message', (e) => {

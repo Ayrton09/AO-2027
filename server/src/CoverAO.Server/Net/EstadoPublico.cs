@@ -52,6 +52,17 @@ public sealed class EstadoPublico
     private long _fotoHasta;
     private object[] _ranking = Array.Empty<object>();
     private long _rankingHasta;
+    /// <summary>Todos los personajes que entran en la tabla (sin el staff), leídos del almacén una vez por
+    /// <see cref="MsDeRanking"/>. De acá salen la tabla de la página y cada ranking por orden, clase y raza.</summary>
+    private CharacterFile.FilaDeRanking[] _filas = Array.Empty<CharacterFile.FilaDeRanking>();
+    /// <summary>Cada ranking ya armado, por orden, clase y raza: son a lo sumo 3 × 19 × 7 y se tiran al releer el almacén.
+    /// Sin esto, cada pedido ordenaría todos los personajes otra vez.</summary>
+    private readonly Dictionary<(string Orden, int Clase, int Raza), string> _rankings = new();
+
+    /// <summary>Cuántos puestos trae cada ranking pedido por <c>api/ranking.json</c>.</summary>
+    public const int PuestosPorRanking = 50;
+    /// <summary>Los órdenes: por nivel, por usuarios matados y por criaturas matadas.</summary>
+    public static readonly string[] Ordenes = { "nivel", "kills", "farm" };
 
     /// <param name="esStaff">Quién NO entra en la tabla. Sale del <c>Server.ini</c> vivo y no del personaje,
     /// por lo mismo de siempre: el rango se deriva en cada login y el <c>.chr</c> no manda.</param>
@@ -94,18 +105,7 @@ public sealed class EstadoPublico
             })
             .ToArray();
 
-        if (ahora >= _rankingHasta)
-        {
-            // CON LA BASE CAÍDA, LA TABLA DE ANTES (o ninguna) y se vuelve a probar en un rato, no en cada pedido: cada GET
-            // reintentaba la consulta bajo el candado y escribía una línea de error (auditoría del 13/10).
-            // Vacía (un server nuevo), se vuelve a mirar antes: el primer personaje no espera dos minutos para aparecer.
-            try { _ranking = ArmarRanking(); _rankingHasta = ahora + (_ranking.Length == 0 ? MsDeReintento : MsDeRanking); }
-            catch (Exception e)
-            {
-                _rankingHasta = ahora + MsDeReintento;
-                LogDeRed.Linea($"[estado] no se pudo armar la tabla de posiciones: {e.Message}", error: true);
-            }
-        }
+        RefrescarFilas(ahora);
 
         var doc = new
         {
@@ -127,26 +127,89 @@ public sealed class EstadoPublico
         });
     }
 
-    /// <summary>La tabla, ordenada por nivel y experiencia. La lee el almacén (<see cref="IAlmacen.PrimerasFilasDeRanking"/>), que
-    /// también sabe cómo se escribe cada nombre; acá se deja afuera al staff.
+    /// <summary>Relee los personajes del almacén si pasó <see cref="MsDeRanking"/>. Se llama con el candado tomado.
     ///
     /// <para>Un personaje ilegible NO voltea la tabla. Es la diferencia entre "a alguien se le cortó un guardado" y "la
-    /// página no anda": el almacén lo saltea y los demás siguen apareciendo.</para>
-    /// </summary>
-    private object[] ArmarRanking()
+    /// página no anda": el almacén lo saltea y los demás siguen apareciendo.</para></summary>
+    private void RefrescarFilas(long ahora)
     {
-        return _almacen.PrimerasFilasDeRanking(_tope, _esStaff)
-            .Select((f, i) => (object)new
+        if (ahora < _rankingHasta) return;
+        // CON LA BASE CAÍDA, LA TABLA DE ANTES (o ninguna) y se vuelve a probar en un rato, no en cada pedido: cada GET
+        // reintentaba la consulta bajo el candado y escribía una línea de error (auditoría del 13/10).
+        // Vacía (un server nuevo), se vuelve a mirar antes: el primer personaje no espera dos minutos para aparecer.
+        try
+        {
+            _filas = _almacen.FilasDeRanking().Where((f) => !_esStaff(f.Nombre)).ToArray();
+            _rankings.Clear();
+            _ranking = Puestos(Ordenar(_filas, "nivel", 0, 0, _tope));
+            _rankingHasta = ahora + (_filas.Length == 0 ? MsDeReintento : MsDeRanking);
+        }
+        catch (Exception e)
+        {
+            _rankingHasta = ahora + MsDeReintento;
+            LogDeRed.Linea($"[estado] no se pudo armar la tabla de posiciones: {e.Message}", error: true);
+        }
+    }
+
+    /// <summary>Los mejores <paramref name="tope"/> por <paramref name="orden"/>, de una clase y una raza (0 = todas). En
+    /// kills y farm entra sólo el que mató al menos uno: una tabla llena de ceros no dice nada.</summary>
+    internal static CharacterFile.FilaDeRanking[] Ordenar(IEnumerable<CharacterFile.FilaDeRanking> filas, string orden, int clase, int raza, int tope)
+    {
+        var elegidas = filas.Where((f) => (clase == 0 || f.Clase == clase) && (raza == 0 || f.Raza == raza));
+        IOrderedEnumerable<CharacterFile.FilaDeRanking> ordenadas = orden switch
+        {
+            "kills" => elegidas.Where((f) => f.Usuarios > 0).OrderByDescending((f) => f.Usuarios).ThenByDescending((f) => f.Nivel).ThenByDescending((f) => f.Exp),
+            "farm" => elegidas.Where((f) => f.Criaturas > 0).OrderByDescending((f) => f.Criaturas).ThenByDescending((f) => f.Nivel).ThenByDescending((f) => f.Exp),
+            _ => elegidas.OrderByDescending((f) => f.Nivel).ThenByDescending((f) => f.Exp),
+        };
+        return ordenadas.ThenBy((f) => f.Nombre, StringComparer.OrdinalIgnoreCase).Take(tope).ToArray();
+    }
+
+    private static object[] Puestos(CharacterFile.FilaDeRanking[] filas) => filas
+        .Select((f, i) => (object)new
+        {
+            puesto = i + 1,
+            nombre = f.Nombre,
+            nivel = f.Nivel,
+            clase = GameLimits.NombreDeClase(f.Clase),
+            raza = GameLimits.NombreDeRaza(f.Raza),
+            clan = string.IsNullOrWhiteSpace(f.Clan) ? null : f.Clan,
+            criaturas = f.Criaturas,
+            usuarios = f.Usuarios,
+            muertes = f.Muertes,
+        })
+        .ToArray();
+
+    private static readonly JsonSerializerOptions ComoTexto = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>EL RANKING CON FILTROS (<c>api/ranking.json?orden=nivel|kills|farm&amp;clase=N&amp;raza=N</c>), para la página y
+    /// para el panel del juego. Lo que no se entiende vale "todos": no hay pedido que dé error ni que arme algo nuevo, y con
+    /// la caché por combinación, pedirlo en un bucle cuesta lo mismo que una vez. Trae también las clases y las razas, para
+    /// que los filtros no tengan su propia copia de los nombres.</summary>
+    public string RankingJson(string? orden, string? clase, string? raza)
+    {
+        string o = Ordenes.Contains(orden) ? orden! : "nivel";
+        int c = int.TryParse(clase, out var ci) && ci >= 1 && ci <= GameLimits.NombresDeClase.Length ? ci : 0;
+        int r = int.TryParse(raza, out var ri) && ri >= 1 && ri <= GameLimits.NombresDeRaza.Length ? ri : 0;
+        long ahora = Environment.TickCount64;
+        lock (_puerta)
+        {
+            RefrescarFilas(ahora);
+            if (_rankings.TryGetValue((o, c, r), out var hecho)) return hecho;
+            var json = JsonSerializer.Serialize(new
             {
-                puesto = i + 1,
-                nombre = f.Nombre,
-                nivel = f.Nivel,
-                clase = GameLimits.NombreDeClase(f.Clase),
-                clan = string.IsNullOrWhiteSpace(f.Clan) ? null : f.Clan,
-                criaturas = f.Criaturas,
-                usuarios = f.Usuarios,
-                muertes = f.Muertes,
-            })
-            .ToArray();
+                orden = o,
+                clase = c,
+                raza = r,
+                filas = Puestos(Ordenar(_filas, o, c, r, PuestosPorRanking)),
+                clases = GameLimits.NombresDeClase.Select((n, i) => new { id = i + 1, nombre = n }),
+                razas = GameLimits.NombresDeRaza.Select((n, i) => new { id = i + 1, nombre = n }),
+            }, ComoTexto);
+            _rankings[(o, c, r)] = json;
+            return json;
+        }
     }
 }

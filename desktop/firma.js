@@ -13,7 +13,7 @@ const path = require('path');
 const ARCHIVO = 'firma.json';
 
 // Lo que el server arma en el momento (ver StaticFileServer.cs): no es un archivo del cliente, así que ni se firma ni se mira.
-const SINTETICAS = new Set(['coverao-config.json', 'api/publico.json', ARCHIVO]);
+const SINTETICAS = new Set(['coverao-config.json', 'api/publico.json', 'api/ranking.json', ARCHIVO]);
 // Y los datos del editor de mapas (DatosDelEditor.cs): el índice y un JSON por mapa, también armados por el server.
 const EDITOR = /^api\/editor\/(mapas|mapa-\d{1,5})\.json$/;
 // Y el dibujo de los mapas propios del server (MapasPropios.cs, su carpeta mapas/): dato del server, no código del cliente.

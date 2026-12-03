@@ -417,7 +417,7 @@ public abstract class AlmacenRelacional : IAlmacen, IDisposable
     {
         using var con = OtraConexion();
         using var c = con.CreateCommand();
-        c.CommandText = "SELECT nombre, nivel, exp, clase, clan, usuarios_matados, criaturas_matadas, veces_muerto " +
+        c.CommandText = "SELECT nombre, nivel, exp, clase, clan, usuarios_matados, criaturas_matadas, veces_muerto, raza " +
                         "FROM personajes WHERE borrado_en IS NULL";
         using var r = c.ExecuteReader();
         var filas = new List<CharacterFile.FilaDeRanking>();
@@ -439,7 +439,7 @@ public abstract class AlmacenRelacional : IAlmacen, IDisposable
             ), corte AS (
                 SELECT nivel, exp FROM primeros ORDER BY nivel, exp LIMIT 1
             )
-            SELECT nombre, nivel, exp, clase, clan, usuarios_matados, criaturas_matadas, veces_muerto
+            SELECT nombre, nivel, exp, clase, clan, usuarios_matados, criaturas_matadas, veces_muerto, raza
             FROM personajes
             WHERE borrado_en IS NULL AND (nivel, exp) >= (SELECT nivel, exp FROM corte)
             """;
@@ -463,7 +463,7 @@ public abstract class AlmacenRelacional : IAlmacen, IDisposable
 
     private static CharacterFile.FilaDeRanking LeerFilaDeRanking(DbDataReader r) =>
         new(r.GetString(0), (int)Entero(r, 1), r.GetDouble(2), (byte)Entero(r, 3), r.GetString(4),
-            Math.Max(0, (int)Entero(r, 5)), Math.Max(0, (int)Entero(r, 6)), Math.Max(0, (int)Entero(r, 7)));
+            Math.Max(0, (int)Entero(r, 5)), Math.Max(0, (int)Entero(r, 6)), Math.Max(0, (int)Entero(r, 7)), (byte)Entero(r, 8));
 
     // ── Lo que guarda el mundo ──────────────────────────────────────────────────────────────────────────────────
 

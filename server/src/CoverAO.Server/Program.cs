@@ -920,10 +920,11 @@ if (habraWeb)
     // La página pública (estado.html): conectados + tabla de posiciones, del mundo vivo y del almacén. No
     // toca el juego —ni un paquete nuevo— y se apaga entera con PaginaPublica=0, que deja la ruta en 404.
     // `EsStaff` sale del ini VIVO y no del personaje: el rango se deriva en cada login y el .chr no manda.
-    Func<string>? estadoPublico = serverIni.PaginaPublica
+    var paginaPublica = serverIni.PaginaPublica
         ? new CoverAO.Server.Net.EstadoPublico(world, almacen, loop, serverIni.EsStaff, CoverAO.Server.Build.Version,
-            nombre: serverIni.NombreDelServidor).Json
+            nombre: serverIni.NombreDelServidor)
         : null;
+    Func<string>? estadoPublico = paginaPublica is null ? null : paginaPublica.Json;
     // Y el JUEGO entra por este mismo puerto, en /ws. El WebSocket sigue teniendo el suyo (port+1) y los dos
     // caminos terminan en el mismo aceptador; lo que cambia es que el cliente ya no necesita el otro, así que
     // el que hostea abre UN puerto en el router en vez de dos. Con dos, olvidarse del segundo no daba ningún
@@ -937,7 +938,8 @@ if (habraWeb)
         compilacion: Actualizador.IdInstalado(AppContext.BaseDirectory) ?? "",
         volverAlHogar: serverIni.VolverAlHogarAlMorir, nombre: serverIni.NombreDelServidor,
         editor: new CoverAO.Server.Net.DatosDelEditor(gameData.SourceDir, mapasPropios?.Numeros),
-        mapasPropios: mapasPropios?.Cliente).RunAsync(cts.Token);
+        mapasPropios: mapasPropios?.Cliente,
+        ranking: paginaPublica is null ? null : paginaPublica.RankingJson).RunAsync(cts.Token);
 }
 
 // UNA COPIA AL ARRANCAR. El backup periodico sale recien a los MinutosBackup exactos y su contador se

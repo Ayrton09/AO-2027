@@ -56,8 +56,8 @@ public class PaginaPublicaTests : IDisposable
 
     /// <summary>Un <c>.chr</c> con lo justo para la tabla. Se escribe por el almacén —no a mano— para que use
     /// el mismo nombre de archivo y la misma codificación que el servidor de verdad.</summary>
-    private static string Chr(int nivel, double exp, int clase, string clan, int usuarios, int criaturas, int muertes) =>
-        $"[INIT]\r\nClase={clase}\r\n[STATS]\r\nELV={nivel}\r\nEXP={exp.ToString(System.Globalization.CultureInfo.InvariantCulture)}\r\n" +
+    private static string Chr(int nivel, double exp, int clase, string clan, int usuarios, int criaturas, int muertes, int raza = 1) =>
+        $"[INIT]\r\nClase={clase}\r\nRaza={raza}\r\n[STATS]\r\nELV={nivel}\r\nEXP={exp.ToString(System.Globalization.CultureInfo.InvariantCulture)}\r\n" +
         $"[GUILD]\r\nGuildName={clan}\r\n[MUERTES]\r\nUserMuertes={usuarios}\r\nNpcsMuertes={criaturas}\r\n[FLAGS]\r\nMurio={muertes}\r\n";
 
     /// <summary>Crea el personaje Y lo anota en una cuenta, que es como existe uno de verdad. Hace falta las
@@ -278,5 +278,87 @@ public class PaginaPublicaTests : IDisposable
 
         Assert.True(store.ArchivarCharacter("Fantasma"));
         Assert.Equal(new[] { "ANA" }, store.AllCharacterNames().ToArray());
+    }
+
+    // ── EL RANKING CON FILTROS (api/ranking.json) ─────────────────────────────────────────────────────
+
+    private static EstadoPublico Estado(FileStore store, Func<string, bool>? esStaff = null) =>
+        new(new World(), new AlmacenDeTexto(store), new GameLoop(), esStaff ?? (_ => false), "1.0.0");
+
+    private static string[] Nombres(string json) =>
+        JsonDocument.Parse(json).RootElement.GetProperty("filas").EnumerateArray().Select(r => r.GetProperty("nombre").GetString()!).ToArray();
+
+    /// <summary>Kills ordena por usuarios matados y Farm por criaturas; en esas dos no entra el que tiene cero. El empate se
+    /// desarma por nivel.</summary>
+    [Fact]
+    public void Kills_y_farm_ordenan_por_lo_suyo_y_dejan_afuera_los_ceros()
+    {
+        var store = new FileStore(_root);
+        Crear(store, "Alto", Chr(50, 0, 2, "", 0, 10, 0));
+        Crear(store, "Asesino", Chr(20, 0, 4, "", 9, 1, 0));
+        Crear(store, "Cazador", Chr(30, 0, 10, "", 9, 500, 0));
+        Crear(store, "Nuevo", Chr(1, 0, 3, "", 0, 0, 0));
+        var e = Estado(store);
+        Assert.Equal(new[] { "Alto", "Cazador", "Asesino", "Nuevo" }, Nombres(e.RankingJson("nivel", null, null)));
+        Assert.Equal(new[] { "Cazador", "Asesino" }, Nombres(e.RankingJson("kills", null, null)));
+        Assert.Equal(new[] { "Cazador", "Alto", "Asesino" }, Nombres(e.RankingJson("farm", null, null)));
+    }
+
+    /// <summary>La clase y la raza filtran, juntas o por separado; los puestos se cuentan dentro del filtro.</summary>
+    [Fact]
+    public void La_clase_y_la_raza_filtran()
+    {
+        var store = new FileStore(_root);
+        Crear(store, "MagoElfo", Chr(40, 0, 2, "", 0, 0, 0, raza: 2));
+        Crear(store, "MagoHumano", Chr(30, 0, 2, "", 0, 0, 0, raza: 1));
+        Crear(store, "GuerreroElfo", Chr(50, 0, 3, "", 0, 0, 0, raza: 2));
+        var e = Estado(store);
+        Assert.Equal(new[] { "MagoElfo", "MagoHumano" }, Nombres(e.RankingJson("nivel", "2", null)));
+        Assert.Equal(new[] { "GuerreroElfo", "MagoElfo" }, Nombres(e.RankingJson("nivel", null, "2")));
+        Assert.Equal(new[] { "MagoElfo" }, Nombres(e.RankingJson(null, "2", "2")));
+        var fila = JsonDocument.Parse(e.RankingJson("nivel", "2", "1")).RootElement.GetProperty("filas")[0];
+        Assert.Equal(1, fila.GetProperty("puesto").GetInt32());
+        Assert.Equal("Mago", fila.GetProperty("clase").GetString());
+        Assert.Equal("Humano", fila.GetProperty("raza").GetString());
+    }
+
+    /// <summary>Lo que no se entiende vale "todos" y "por nivel": ningún pedido da error ni arma una tabla nueva. Y trae los
+    /// nombres de las clases y las razas para los desplegables.</summary>
+    [Fact]
+    public void Lo_que_no_se_entiende_vale_todos()
+    {
+        var store = new FileStore(_root);
+        Crear(store, "Ana", Chr(10, 0, 2, "", 0, 0, 0));
+        var e = Estado(store);
+        string normal = e.RankingJson("nivel", "0", "0");
+        foreach (var (o, c, r) in new (string?, string?, string?)[] { ("<script>", "99", "-1"), ("NIVEL", "abc", "7"), (null, null, null), ("", "2.5", "1e3") })
+            Assert.Equal(normal, e.RankingJson(o, c, r));
+        var doc = JsonDocument.Parse(normal).RootElement;
+        Assert.Equal("nivel", doc.GetProperty("orden").GetString());
+        Assert.Equal(GameLimits.NombresDeClase.Length, doc.GetProperty("clases").GetArrayLength());
+        Assert.Equal(new[] { "Humano", "Elfo", "Elfo Oscuro", "Gnomo", "Enano", "Orco" },
+                     doc.GetProperty("razas").EnumerateArray().Select(x => x.GetProperty("nombre").GetString()).ToArray());
+    }
+
+    /// <summary>El staff tampoco entra acá, y el mismo pedido devuelve lo ya armado: pedirlo en un bucle no ordena todo otra vez.</summary>
+    [Fact]
+    public void Sin_staff_y_cacheado()
+    {
+        var store = new FileStore(_root);
+        Crear(store, "Gm", Chr(99, 0, 2, "", 50, 50, 0));
+        Crear(store, "Ana", Chr(10, 0, 2, "", 1, 1, 0));
+        var e = Estado(store, n => n == "Gm");
+        Assert.Equal(new[] { "Ana" }, Nombres(e.RankingJson("kills", "2", null)));
+        Assert.Same(e.RankingJson("kills", "2", null), e.RankingJson("kills", "2", null));
+        Assert.DoesNotContain("Gm", NombresDelRanking(JsonDocument.Parse(e.Json()).RootElement));
+    }
+
+    /// <summary>Cada ranking trae a lo sumo <see cref="EstadoPublico.PuestosPorRanking"/> puestos.</summary>
+    [Fact]
+    public void Cada_ranking_trae_a_lo_sumo_cincuenta()
+    {
+        var store = new FileStore(_root);
+        for (int i = 0; i < EstadoPublico.PuestosPorRanking + 5; i++) Crear(store, "Pj" + i, Chr(1 + i % 40, i, 2, "", 0, 0, 0));
+        Assert.Equal(EstadoPublico.PuestosPorRanking, Nombres(Estado(store).RankingJson("nivel", null, null)).Length);
     }
 }

@@ -68,6 +68,13 @@ public static class GameLimits
         "Sastre", "Mercenario", "Nigromante",
     };
 
+    /// <summary>El nombre de cada raza, en el orden de <c>eRaza</c> (1 Humano … 6 Orco), como las muestra la creación de
+    /// personajes del cliente. Lo usan la tabla de posiciones y sus filtros.</summary>
+    public static readonly string[] NombresDeRaza = { "Humano", "Elfo", "Elfo Oscuro", "Gnomo", "Enano", "Orco" };
+
+    public static string NombreDeRaza(int raza) =>
+        raza >= 1 && raza <= NombresDeRaza.Length ? NombresDeRaza[raza - 1] : $"Raza {raza}";
+
     /// <summary>El nombre de una clase por su número, o <c>"Clase N"</c> si el número no es de ninguna.</summary>
     public static string NombreDeClase(int clase) =>
         clase >= 1 && clase <= NombresDeClase.Length ? NombresDeClase[clase - 1] : $"Clase {clase}";

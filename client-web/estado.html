@@ -31,6 +31,13 @@
       margin-right:6px; vertical-align:middle; }
     .puntito.activo { background:var(--t-acento); }
     .puntito.caido { background:#e65e54; }
+    .filtros { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px; }
+    .pestanas { display:flex; border:1px solid var(--t-linea); }
+    .pestanas button { font:inherit; color:var(--t-tinta2); background:var(--t-hueco); border:none; padding:6px 14px; cursor:pointer; }
+    .pestanas button + button { border-left:1px solid var(--t-linea); }
+    .pestanas button[aria-pressed="true"] { color:var(--t-sobre-acento); background:var(--t-acento); font-weight:600; }
+    .filtros select { font:inherit; color:var(--t-tinta); background:var(--t-hueco); border:1px solid var(--t-linea); padding:5px 8px; }
+    th.orden { color:var(--t-acento); }
   </style>
 </head>
 <body>
@@ -50,15 +57,24 @@
   </table></div>
 
   <h2 id="titulo-ranking">Tabla de posiciones</h2>
+  <div class="filtros">
+    <div class="pestanas" role="group" aria-label="Ordenar por">
+      <button type="button" data-orden="nivel" aria-pressed="true">Nivel</button>
+      <button type="button" data-orden="kills" aria-pressed="false">Kills</button>
+      <button type="button" data-orden="farm" aria-pressed="false">Farm</button>
+    </div>
+    <select id="f-clase" aria-label="Clase"><option value="0">Todas las clases</option></select>
+    <select id="f-raza" aria-label="Raza"><option value="0">Todas las razas</option></select>
+  </div>
   <div class="scroll" role="region" aria-labelledby="titulo-ranking" tabindex="0"><table>
     <thead><tr>
-      <th class="num">#</th><th>Personaje</th><th class="num">Nivel</th><th>Clase</th><th>Clan</th>
-      <th class="num">Criaturas</th><th class="num">Usuarios</th><th class="num">Muertes</th>
+      <th class="num">#</th><th>Personaje</th><th class="num" data-col="nivel">Nivel</th><th>Clase</th><th>Raza</th><th>Clan</th>
+      <th class="num" data-col="farm" title="Criaturas matadas">Criaturas</th><th class="num" data-col="kills" title="Usuarios matados">Usuarios</th><th class="num">Muertes</th>
     </tr></thead>
     <tbody id="ranking"></tbody>
   </table></div>
 
-  <p class="pie" id="pie">Los administradores no entran en la tabla de posiciones.</p>
+  <p class="pie" id="pie">Los administradores no entran en la tabla de posiciones. Kills cuenta los usuarios matados y Farm las criaturas; en esas dos entra sólo quien mató al menos una vez. La tabla se actualiza cada dos minutos.</p>
 </main>
 
 <script>
@@ -120,26 +136,79 @@
       }
     }
 
-    const ranking = estado.ranking || [];
-    if (!ranking.length) mensaje(enRanking, 8, 'Todavía no hay personajes. El primero que juegue encabeza la tabla.');
-    else {
-      vaciar(enRanking);
-      for (const r of ranking) {
-        enRanking.appendChild(fila([
-          celda(r.puesto, 'num'), celda(r.nombre, 'nombre'), celda(r.nivel, 'num'),
-          celda(r.clase), celda(r.clan || '—', 'clan'),
-          celda(r.criaturas, 'num'), celda(r.usuarios, 'num'), celda(r.muertes, 'num'),
-        ]));
-      }
+    // Un server anterior a los filtros no tiene api/ranking.json: se muestra la tabla de siempre, que viene acá.
+    if (sinFiltros) pintarRanking(estado.ranking || []);
+  }
+
+  // EL RANKING CON FILTROS: orden (nivel, kills, farm), clase y raza. Lo arma el server (api/ranking.json), que también trae
+  // los nombres de las clases y de las razas para los desplegables.
+  const filtro = { orden: 'nivel', clase: '0', raza: '0' };
+  const selClase = document.getElementById('f-clase'), selRaza = document.getElementById('f-raza');
+  let sinFiltros = false, conOpciones = false;
+  const COLUMNAS = 9;
+
+  function pintarRanking(filas) {
+    if (!filas.length) {
+      const hayFiltro = filtro.orden !== 'nivel' || filtro.clase !== '0' || filtro.raza !== '0';
+      mensaje(enRanking, COLUMNAS, hayFiltro ? 'Nadie entra en esta tabla todavía.' : 'Todavía no hay personajes. El primero que juegue encabeza la tabla.');
+      return;
+    }
+    vaciar(enRanking);
+    for (const r of filas) {
+      enRanking.appendChild(fila([
+        celda(r.puesto, 'num'), celda(r.nombre, 'nombre'), celda(r.nivel, 'num'),
+        celda(r.clase), celda(r.raza || '—'), celda(r.clan || '—', 'clan'),
+        celda(r.criaturas, 'num'), celda(r.usuarios, 'num'), celda(r.muertes, 'num'),
+      ]));
     }
   }
+
+  function llenar(sel, opciones) {
+    for (const o of opciones || []) {
+      const op = document.createElement('option');
+      op.value = String(o.id); op.textContent = o.nombre;
+      sel.appendChild(op);
+    }
+  }
+
+  function marcarOrden() {
+    for (const b of document.querySelectorAll('.pestanas button')) b.setAttribute('aria-pressed', String(b.dataset.orden === filtro.orden));
+    for (const th of document.querySelectorAll('th[data-col]')) th.classList.toggle('orden', th.dataset.col === filtro.orden);
+  }
+
+  async function refrescarRanking() {
+    if (sinFiltros) return;
+    const pedido = { ...filtro };
+    try {
+      const q = new URLSearchParams(pedido);
+      const r = await fetch('./api/ranking.json?' + q, { cache: 'no-store' });
+      if (r.status === 404) {
+        // Página apagada (la avisa refrescar) o un server viejo: sin filtros, con la tabla de api/publico.json.
+        sinFiltros = true;
+        document.querySelector('.filtros').hidden = true;
+        refrescar();
+        return;
+      }
+      if (!r.ok) return;
+      const datos = await r.json();
+      if (pedido.orden !== filtro.orden || pedido.clase !== filtro.clase || pedido.raza !== filtro.raza) return;   // ya se pidió otro
+      if (!conOpciones) { llenar(selClase, datos.clases); llenar(selRaza, datos.razas); conOpciones = true; }
+      pintarRanking(datos.filas || []);
+    } catch (e) { /* la caída la muestra refrescar() */ }
+  }
+
+  for (const b of document.querySelectorAll('.pestanas button'))
+    b.addEventListener('click', () => { filtro.orden = b.dataset.orden; marcarOrden(); refrescarRanking(); });
+  selClase.addEventListener('change', () => { filtro.clase = selClase.value; refrescarRanking(); });
+  selRaza.addEventListener('change', () => { filtro.raza = selRaza.value; refrescarRanking(); });
+  marcarOrden();
 
   function caido(texto) {
     luz.classList.remove('activo');
     luz.classList.add('caido');
     enResumen.textContent = texto;
     mensaje(enOnline, 4, '—');
-    mensaje(enRanking, 8, '—');
+    mensaje(enRanking, COLUMNAS, '—');
   }
 
   async function refrescar() {
@@ -156,6 +225,9 @@
   }
 
   refrescar();
+  refrescarRanking();
+  // El ranking cambia cada dos minutos del lado del server: pedirlo más seguido no trae nada nuevo.
+  setInterval(refrescarRanking, 60000);
   // Diez segundos: el armador del lado del servidor cachea cinco, así que pedirlo más seguido no traería
   // nada más nuevo y sí multiplicaría el tráfico de una pestaña que la gente deja abierta.
   setInterval(refrescar, 10000);

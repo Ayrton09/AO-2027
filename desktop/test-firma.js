@@ -55,7 +55,7 @@ try {
   assert.strictEqual(rutaDe('http://srv:7669/?mute'), 'index.html');
   assert.strictEqual(rutaDe('http://srv:7669/dist/src/codec/bytequeue.js?v=32'), 'dist/src/codec/bytequeue.js');
   assert.strictEqual(rutaDe('http://srv:7669/assets/mapas%20viejos/a.json'), 'assets/mapas viejos/a.json');
-  assert.ok(SINTETICAS.has('coverao-config.json') && SINTETICAS.has('api/publico.json'));
+  assert.ok(SINTETICAS.has('coverao-config.json') && SINTETICAS.has('api/publico.json') && SINTETICAS.has('api/ranking.json'));
   // Los datos del editor de mapas también los arma el server, y nada más que esas dos formas: una ruta parecida no pasa sin firma.
   assert.ok(esSintetica('api/editor/mapas.json') && esSintetica('api/editor/mapa-1.json') && esSintetica('api/editor/mapa-864.json'));
   assert.ok(!esSintetica('api/editor/mapa-1.js') && !esSintetica('api/editor/../index.html') && !esSintetica('editor-mapas.html'));

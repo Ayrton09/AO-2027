@@ -2,6 +2,18 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.14 (en preparación)
+
+### Ranking
+
+- La tabla de posiciones se puede ordenar por nivel, por usuarios matados (Kills) o por criaturas matadas (Farm), y filtrar por clase y por raza: por ejemplo, los magos de más nivel o los elfos con más kills.
+- El juego tiene un botón Ranking en el Menú que la muestra sin salir del juego.
+
+### Mundo
+
+- Ullathorpe, Nix, Nueva Esperanza, Illiandor y Tiama tienen a sus Hechiceros en una casa nueva, y Lindos suma los suyos.
+- Retoques en Tiama, sus alrededores, la tundra y el océano abierto.
+
 ## 1.1.13 (2026-12-02)
 
 ### Editor de mapas

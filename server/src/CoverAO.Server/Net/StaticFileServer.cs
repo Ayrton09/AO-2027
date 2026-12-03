@@ -45,6 +45,10 @@ public sealed class StaticFileServer
     /// <c>estado.html</c>. Va por acá y no por un archivo porque se arma del mundo vivo. Queda apagada —404,
     /// como cualquier ruta que no existe— cuando el host pone <c>PaginaPublica=0</c>.</summary>
     private const string RutaEstado = "api/publico.json";
+    /// <summary>El ranking con orden y filtros (<see cref="EstadoPublico.RankingJson"/>): <c>api/ranking.json?orden=…&amp;clase=…&amp;raza=…</c>.
+    /// Lo piden la página pública y el panel del juego, y se apaga junto con la página (<c>PaginaPublica=0</c>).</summary>
+    private const string RutaRanking = "api/ranking.json";
+    private readonly Func<string?, string?, string?, string>? _ranking;
     /// <summary>Lo que lee el editor de mapas (ver <see cref="DatosDelEditor"/>): <c>api/editor/mapas.json</c> y
     /// <c>api/editor/mapa-N.json</c>.</summary>
     private const string RutaEditor = "api/editor/";
@@ -145,8 +149,10 @@ public sealed class StaticFileServer
                             IReadOnlyList<string>? novedades = null, string version = "", bool lluviaBajoTecho = false,
                             bool soloEscritorio = false, string descargaEscritorio = "", string compilacion = "",
                             bool volverAlHogar = false, string nombre = "", DatosDelEditor? editor = null,
-                            IReadOnlyDictionary<int, byte[]>? mapasPropios = null)
+                            IReadOnlyDictionary<int, byte[]>? mapasPropios = null,
+                            Func<string?, string?, string?, string>? ranking = null)
     {
+        _ranking = ranking;
         _soloEscritorio = soloEscritorio;
         _editor = editor;
         _mapasPropios = mapasPropios ?? new Dictionary<int, byte[]>();
@@ -247,6 +253,19 @@ public sealed class StaticFileServer
                 res.Headers["Cache-Control"] = "no-store";   // el puerto cambia entre arranques: nunca cachear
                 res.ContentLength64 = _config.Length;
                 if (req.HttpMethod == "GET") await res.OutputStream.WriteAsync(_config, token);
+                res.OutputStream.Close();
+                return;
+            }
+            // El RANKING con orden y filtros: sintético como el de abajo, y se apaga con él.
+            if (string.Equals(rel, RutaRanking, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_ranking is null) { res.StatusCode = 404; res.Close(); return; }
+                var q = req.QueryString;
+                var cuerpo = Encoding.UTF8.GetBytes(_ranking(q["orden"], q["clase"], q["raza"]));
+                res.ContentType = "application/json; charset=utf-8";
+                res.Headers["Cache-Control"] = "no-store";
+                res.ContentLength64 = cuerpo.Length;
+                if (req.HttpMethod == "GET") await res.OutputStream.WriteAsync(cuerpo, token);
                 res.OutputStream.Close();
                 return;
             }
