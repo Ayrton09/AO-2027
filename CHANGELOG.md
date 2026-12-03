@@ -2,6 +2,13 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.15 (en preparación)
+
+### Gráficos
+
+- El mundo se ve suavizado otra vez, y la luz de faroles, fogatas y portales vuelve a degradarse en vez de verse en cuadrados.
+- Ya no llueve adentro de los dos Newbie Dungeon.
+
 ## 1.1.14 (2026-12-03)
 
 ### Ranking

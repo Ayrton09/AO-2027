@@ -1463,8 +1463,8 @@
       Z = cssH / (VTILES_H * TILE);                             // px-CSS por art-px (FOV vertical fijo)
       VW = cssW / Z; VH = cssH / Z;                             // viewport en tile-space (art-px)
       VIEW_W = VW / TILE; VIEW_H = VH / TILE;                   // en tiles (fraccionario)
-      // SUPERSAMPLING: renderizamos a una escala ENTERA (SS art-px→device-px, nearest-neighbor nítido) y el
-      // navegador baja suave del backing al tamaño CSS. Así el pixel-art queda nítido y sin temblor a 1080p
+      // SUPERSAMPLING: renderizamos a una escala ENTERA (SS art-px→device-px, suavizado) y el
+      // navegador baja suave del backing al tamaño CSS. Así el pixel-art queda parejo y sin temblor a 1080p
       // (el zoom real 2.6× no es entero). SS ≈ Z·dpr redondeado, capado para no inflar el canvas de más.
       SS = Math.max(1, Math.min(ssMax, Math.round(Z * dpr)));
       canvas.width = Math.round(VW * SS); canvas.height = Math.round(VH * SS);
@@ -1925,9 +1925,14 @@
     // original blitea en enteros; acá alcanza con redondear porque el backing usa una escala ENTERA (SS),
     // así que un art-píxel entero cae exacto en píxeles del dispositivo. `sx * TILE` ya es entero, o sea que
     // todas las baldosas se corren lo mismo y la grilla no se desarma.
+    // CON SUAVIZADO EL RECORTE SE ACHICA MEDIO PÍXEL POR LADO. El bilineal del navegador lee hasta medio píxel por
+    // fuera del rectángulo de origen, o sea el gráfico VECINO de la hoja: en el borde de cada baldosa aparecía una
+    // raya fina (en el Newbie Dungeon, oscura, de la fila 129 que traen las hojas de nieve). Corrido medio píxel,
+    // el borde cae en el centro del último píxel propio y no toma nada de afuera.
     function dGrh(c2, sheet, g, dx, dy, dw, dh) {
       sheet._uso = _marcaDeMapa;   // la última vez que se dibujó, para saber cuál soltar (ver `soltarHojasQueNadieUsa`)
-      c2.drawImage(sheet, g.x * HD, g.y * HD, g.w * HD, g.h * HD, Math.round(dx), Math.round(dy), dw, dh);
+      const m = c2.imageSmoothingEnabled && g.w * HD > 1 && g.h * HD > 1 ? 0.5 : 0;
+      c2.drawImage(sheet, g.x * HD + m, g.y * HD + m, g.w * HD - 2 * m, g.h * HD - 2 * m, Math.round(dx), Math.round(dy), dw, dh);
     }
     // Render un GrhIndex estático, escalado+centrado, dentro de un <canvas> chico del DOM (inventario/hotbar).
     // Devuelve false si la hoja aún no cargó (y dispara la carga) → el refresco posterior lo vuelve a pintar.
@@ -6265,6 +6270,7 @@
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, g.w); cv.height = Math.max(1, g.h);
       const cx = cv.getContext('2d');
+      cx.imageSmoothingEnabled = false;   // copia 1:1: sin esto `dGrh` achica el recorte y la estira
       dGrh(cx, hoja, g, 0, 0, g.w, g.h);
       cx.globalCompositeOperation = 'multiply';
       cx.fillStyle = rgb; cx.fillRect(0, 0, cv.width, cv.height);
@@ -6701,9 +6707,9 @@
       // Transform global: dibujamos TODO en tile-space (px de arte). scale(dpr*Z) lo lleva al display:
       // dpr = nitidez nativa, Z = zoom (FOV vertical fijo). El mundo es lo único que va al canvas.
       ctx.setTransform(SS, 0, 0, SS, 0, 0);      // escala ENTERA → dibujo en tile-space
-      // Suavizado sólo si el backing ACHICA la hoja (SS < HD). Con las hojas ×1 el arte siempre se agranda y va
-      // nearest, píxel duro como el original; suavizar al agrandar lo deja borroso.
-      ctx.imageSmoothingEnabled = SS < HD; ctx.imageSmoothingQuality = 'high';
+      // El mundo va SUAVIZADO, también al agrandar las hojas ×1 (elegido por el autor el 03/12). Además el light-map
+      // de 1 px por baldosa pasa por este mismo contexto: sin suavizado cada luz se agranda en un cuadrado de borde duro.
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';   // bilineal: barato, y el recorte de medio píxel de `dGrh` alcanza
       ctx.fillStyle = '#0a0d0a'; ctx.fillRect(0, 0, VW, VH);
       const me = chars.get(vista ? vista.objetivo : myCharIndex);
       const muerto = !vista && estoyMuerto();
@@ -7181,7 +7187,8 @@
       // Con la opción puesta se apaga en las cuevas y se DESVANECE al entrar bajo techo, siguiendo el mismo
       // `techoAlpha` que los techos: cortarla de golpe se ve como un parpadeo en el borde de la puerta.
       const lluviaAlpha = !ocultarLluviaBajoTecho ? 1
-                        : (map && String(map.zone || '').toUpperCase() === 'DUNGEON') ? 0
+                        // Los dos Newbie Dungeon son cuevas con zona NEWBIE (los únicos mapas con esa zona).
+                        : (map && ['DUNGEON', 'NEWBIE'].includes(String(map.zone || '').toUpperCase())) ? 0
                         : techoAlpha;
       if (raining && lluviaAlpha > 0.01) {
         const t = Date.now();
@@ -8825,7 +8832,7 @@
       // sprite— pero contra una caja de referencia CONSTANTE.
       const ALTO_REF = 54, ANCHO_REF = 34;   // la caja del cuerpo más alto del juego, con aire para el pelo
       const sc = Math.min(cv.width / ANCHO_REF, cv.height / ALTO_REF) * 0.94;
-      cx.imageSmoothingEnabled = sc < HD;   // achicando la hoja suaviza; agrandándola va nearest, como el mundo
+      cx.imageSmoothingEnabled = sc < HD;   // achicando la hoja suaviza; agrandándola va nearest
       const cw = cv.width, ch = cv.height;
       const piso = ch - (ch - ALTO_REF * sc) / 2;
       const blit = (g, ox, oy) => {
