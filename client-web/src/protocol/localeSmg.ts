@@ -770,6 +770,42 @@ export function parseLocaleMsg(id: number, extra = '', r: LocaleResolvers = {}):
   return text;
 }
 
+/** Qué es cada pedazo de un mensaje armado: el chat los pinta de distinto color. `null` = texto del mensaje. */
+export type TipoDeParte = 'hechizo' | 'nombre' | 'objeto' | 'skill' | 'numero' | null;
+
+function tipoDelArg(word: string): TipoDeParte {
+  switch (word[0]) {
+    case '^': return 'hechizo';
+    case '~': case '$': return 'nombre';
+    case '°': return 'objeto';
+    case '*': return 'skill';
+    default: return /^-?\d+$/.test(word) ? 'numero' : 'nombre';   // sin sigilo: un número o un nombre
+  }
+}
+
+/**
+ * El mismo mensaje que `parseLocaleMsg`, pero en pedazos `[texto, tipo]`: cada `#n` es un pedazo con el tipo de su
+ * argumento (el hechizo, a quién, el daño, el objeto). Pegados dan el texto de `parseLocaleMsg`, salvo si un
+ * argumento trae él mismo un `#n` (`parseLocaleMsg` lo vuelve a reemplazar; acá queda tal cual).
+ */
+export function partesDelMensaje(id: number, extra = '', r: LocaleResolvers = {}): Array<[string, TipoDeParte]> {
+  const plantilla = LOCALE_SMG[id];
+  if (plantilla === undefined || !extra || extra.split('%').some((w) => w[0] === '=')) {
+    return [[parseLocaleMsg(id, extra, r), null]];
+  }
+  const crudas = extra.split('%');
+  const partes: Array<[string, TipoDeParte]> = [];
+  for (const pedazo of plantilla.split(/(#[1-4])/)) {
+    if (!pedazo) continue;
+    const m = /^#([1-4])$/.exec(pedazo);
+    if (!m) { partes.push([pedazo, null]); continue; }
+    const w = crudas[Number(m[1]) - 1] ?? '';
+    const texto = resolveArg(w, r);
+    if (texto) partes.push([texto, w ? tipoDelArg(w) : null]);
+  }
+  return partes;
+}
+
 /**
  * El texto del NÚMERO FLOTANTE de un `ChatOverHeadLocale` en modo 2 (daño, rojo) o 3 (cura, azul).
  * Las tres reglas son del cliente original (Cliente/Codigo/Protocol.bas:1348-1360) y ninguna se veía acá:

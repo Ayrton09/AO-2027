@@ -1298,7 +1298,7 @@
     // un proxy o un CDN adelante que no respete el no-cache. Bumpearlo no hace falta para actualizar.
     import { ByteQueueWriter, xorBuffer, DEFAULT_XOR_KEY } from './dist/src/codec/bytequeue.js?v=32';
     import { decodeServerStream } from './dist/src/protocol/serverPackets.js?v=36';
-    import { parseLocaleMsg, textoDelFlotante } from './dist/src/protocol/localeSmg.js?v=32';
+    import { parseLocaleMsg, partesDelMensaje, textoDelFlotante } from './dist/src/protocol/localeSmg.js?v=33';
     window.__errs = [];
     window.addEventListener('error', (e) => { window.__errs.push((e.message || '') + ' @ :' + (e.lineno || '') + ':' + (e.colno || '')); });
     window.addEventListener('unhandledrejection', (e) => { window.__errs.push('reject: ' + (e.reason && e.reason.message || e.reason)); });
@@ -3526,6 +3526,43 @@
       chatEl.scrollTop = chatEl.scrollHeight;
     }
     window.__log = log;   // sonda de verificación
+
+    // LO IMPORTANTE DE CADA LÍNEA, EN COLOR. Los mensajes con datos (el hechizo, a quién, el daño, lo que cayó) se
+    // pintan por pedazos sobre el color de la línea, para que no sea un renglón parejo que hay que leer entero.
+    const COLOR_PARTE = { hechizo: '#c9a0ff', nombre: '#ffd866', objeto: '#8ee68e', skill: '#6fc3ec' };
+    function colorDelNumero(texto) {
+      if (/restaur|curad|curó|te cura|ha(s)? ganado \S+ puntos de (vida|vitalidad|maná)/i.test(texto)) return '#6fdc6f';
+      if (/experiencia|skillpoints/i.test(texto)) return COLOR_NIVEL;
+      if (/monedas? de oro|\boro\b/i.test(texto)) return '#ffd700';
+      if (/puntos de (vida|energía|maná)|por \S+!?$|por \S+ puntos|apuñal|pegado/i.test(texto)) return '#ff9e4a';
+      return '#ffffff';
+    }
+    function pintarPartes(partes) {
+      const texto = partes.map((p) => p[0]).join('');
+      const num = colorDelNumero(texto);
+      return partes.map(([t, tipo]) => [t, tipo === 'numero' ? num : (tipo ? COLOR_PARTE[tipo] : null)]);
+    }
+    // Los mensajes que arma el servidor como texto (no de la tabla) y vale la pena resaltar. Nunca lo que escribe un
+    // jugador: el susurro (fuente 22) y el chat de amigos (24) llegan por el mismo paquete como "[Nombre] texto".
+    const CONSOLA_CON_PARTES = [
+      [/^(.+?)( dejó caer )(.+)(\.)$/, ['nombre', null, 'objeto', null]],
+      [/^(¡Has matado a )(.+)(!)$/, [null, 'nombre', null]],
+      [/^(¡)(.+?)( te ha matado!)$/, [null, 'nombre', null]],
+      [/^(Has ganado )(\d+)( puntos de experiencia\.)$/, [null, 'numero', null]],
+      [/^(Has apuñalado la criatura por )(\d+)(\.)$/, [null, 'numero', null]],
+      [/^(Has apuñalado a )(.+)( por )(\d+)(\.)$/, [null, 'nombre', null, 'numero', null]],
+      [/^(Te ha apuñalado )(.+)( por )(\d+)(\.)$/, [null, 'nombre', null, 'numero', null]],
+      [/^(Le has robado )(\d+)( monedas de oro a )(.+)$/, [null, 'numero', null, 'nombre']],
+      [/^(.+?)( te cura )(\d+)( puntos de vida\.)$/, ['nombre', null, 'numero', null]],
+    ];
+    function partesDeConsola(chat, fuente) {
+      if (fuente === 22 || fuente === 24 || chat[0] === '[') return null;
+      for (const [re, tipos] of CONSOLA_CON_PARTES) {
+        const m = re.exec(chat);
+        if (m) return pintarPartes(tipos.map((tipo, i) => [m[i + 1], tipo]).filter(([t]) => t));
+      }
+      return null;
+    }
     // EL /EST EN COLORES (el autor, 13/11: "que salgan en distintos colores para distinguir bien que dice todo"). El server
     // manda las doce líneas del original, todas con FONTTYPE_INFO, y eso no se toca (es lo que compara el oráculo): acá se
     // pinta cada etiqueta en dorado y cada valor con el color de lo que es. Sólo dentro de la ficha: de "Estadísticas de:"
@@ -5590,14 +5627,14 @@
             const PARTES = { 1: 'en la cabeza', 2: 'la pierna izquierda', 3: 'la pierna derecha',
                              4: 'el brazo derecho', 5: 'el brazo izquierdo', 6: 'en el torso' };
             const donde = PARTES[f.msgId];
-            log(donde ? `La criatura te ha pegado ${donde} por ${f.args}` : 'La criatura te atacó y falló',
-                FUENTES[2]);
+            log(donde ? pintarPartes([[`La criatura te ha pegado ${donde} por `, null], [String(f.args), 'numero']])
+                      : 'La criatura te atacó y falló');
             myHitAt = Date.now();
             break;
           }
           // Localized systemic message: resolve the id -> text (like the VB6 client's locale_smg_es.ind),
           // filling #1..#4 from the server's `args` word list (sigils resolve indices to names).
-          const t = parseLocaleMsg(f.msgId, f.args, {
+          const resolutores = {
             charName: (i) => chars.get(i)?.name,
             spellName,
             spellSelfText,
@@ -5612,10 +5649,11 @@
             // "has mejorado tu skill 15", que no le dice nada a nadie. SKILL_NAMES está en el orden del enum
             // eSkill (1..27), así que el índice va -1.
             skillName: (i) => SKILL_NAMES[i - 1],
-          });
+          };
+          const t = parseLocaleMsg(f.msgId, f.args, resolutores);
           if (/te (golpea|pega|prod)/i.test(t)) myHitAt = Date.now();
           if (f.msgId === 391) laborando = false;   // "Dejas de trabajar" al cortar la faena con otra accion
-          log(t, FUENTES[f.font]);
+          log(f.args ? pintarPartes(partesDelMensaje(f.msgId, f.args, resolutores)) : t, FUENTES[f.font]);
           // El fondo de la tienda tapa el chat: estos rechazos deben poder leerse junto a la compra.
           if (f.mode === 0 && [8, 25, 26, 77, 148, 388].includes(f.msgId)) avisarEnComercio(t);
           // La pista va DESPUÉS del mensaje del server, nunca en su lugar: la línea del original se lee igual
@@ -5740,7 +5778,9 @@
           { const m = /Tienes (\d+) monedas de oro en tu cuenta/.exec(f.chat); if (m) bankGold = +m[1]; }
           // Got hit (an NPC/player struck us) → brief red flash on our tile.
           if (/te (golpea|pega|prod)/i.test(f.chat)) myHitAt = Date.now();
-          log(lineaDeEst(f.chat) || f.chat, FUENTES[f.font]);
+          // Lo que se resalta por pedazos va con la línea en blanco: el color queda sólo en lo importante.
+          { const est = lineaDeEst(f.chat), partes = est ? null : partesDeConsola(f.chat, f.font);
+            log(est || partes || f.chat, partes ? null : FUENTES[f.font]); }
           // LA PARÁLISIS DE UNA CRIATURA sale por ACÁ, no por un id de locale. La primera versión de esta
           // pista colgaba del `LocaleMsg 136` ("¡Tu ataque paralizó a la criatura!") porque ese es el texto que
           // está en el catálogo — pero el servidor NO manda ese id en este camino: manda este ConsoleMsg. La

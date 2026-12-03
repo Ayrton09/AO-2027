@@ -2,6 +2,12 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.16 (en preparación)
+
+### Chat
+
+- Lo importante de cada mensaje se resalta en color sobre el texto blanco: el hechizo que usás, a quién atacás o matás, el daño, las curas, la experiencia, el oro y lo que deja caer una criatura.
+
 ## 1.1.15 (2026-12-03)
 
 ### Gráficos

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 // La API de TypeScript (createSourceFile) es la de la 5.9: la 7, que arma el cliente, no la trae.
 import ts from 'typescript-api';
 import { ByteQueueWriter, xorBuffer } from './dist/src/codec/bytequeue.js';
-import { parseLocaleMsg } from './dist/src/protocol/localeSmg.js';
+import { parseLocaleMsg, partesDelMensaje } from './dist/src/protocol/localeSmg.js';
 
 const html = readFileSync(process.argv[2] || new URL('./index.html', import.meta.url), 'utf8');
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
@@ -49,7 +49,8 @@ const ctx = vm.createContext({
   log: text => messages.push(text), buildHotbar() {},
   canvas: $('view'), loggedIn: true, capturandoTecla: null, chatbox: $('chatbox'), modalEl: $('modal'),
   modalCard: { querySelector: selector => $(selector.slice(1)) }, modalKind: null,
-  parseLocaleMsg, spellSelfText: () => '', itemName: id => `Objeto ${id}`, npcsIdx: null, SKILL_NAMES: [],
+  parseLocaleMsg, partesDelMensaje, pintarPartes: partes => partes, partesDeConsola: () => null,
+  spellSelfText: () => '', itemName: id => `Objeto ${id}`, npcsIdx: null, SKILL_NAMES: [],
   FUENTES: {}, PISTAS_DE_RECHAZO: {},
   accionDe: key => key === 'f' ? 'lanzar' : null, HEADINGS: {},
   closeModal() { $('modal').classList.values.delete('on'); },
