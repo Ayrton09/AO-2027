@@ -188,6 +188,75 @@ public sealed partial class Bot
     /// </summary>
     public const int TrabasPorViaje = 24;
 
+    /// <summary>
+    /// AL CRUZARSE CON ALGUIEN, CADA UNO POR SU DERECHA (<see cref="IrHastaAsync"/>). El camino sale de una búsqueda con el orden de
+    /// los vecinos fijo, así que dos que venían de frente por el mismo camino calculaban el mismo desvío, se corrían para el mismo
+    /// lado y se volvían a chocar una y otra vez (lo vio el tester, 03/12). Además de la baldosa del que tapa se evita la de su
+    /// izquierda: el desvío sale por la derecha, y el que viene de frente, con la misma regla, por la otra. Es una traba BLANDA:
+    /// vale sólo para calcular el camino siguiente, y si con ella no hay camino (un pasillo o un puente de dos de ancho) se
+    /// calcula sin ella, como antes.
+    /// </summary>
+    public static (byte X, byte Y)? IzquierdaDelQueTapa((byte X, byte Y) desde, (byte X, byte Y) tapa)
+    {
+        int dx = tapa.X - desde.X, dy = tapa.Y - desde.Y;
+        if (Math.Abs(dx) + Math.Abs(dy) != 1) return null;
+        int x = tapa.X + dy, y = tapa.Y - dx;   // girar el paso a la izquierda (la Y crece hacia abajo)
+        return x is >= 1 and <= 100 && y is >= 1 and <= 100 ? ((byte)x, (byte)y) : null;
+    }
+
+    /// <summary>
+    /// EL RUMBO DE UN PASO SUELTO (<see cref="UnPasoHaciaAsync"/>). Por el eje más largo; trabado en diagonal, por el otro eje. Y
+    /// trabado de frente contra una persona en línea recta, un paso a su derecha: ahí no hay otro eje y empujaba contra el otro
+    /// para siempre. Es la regla del viaje (<see cref="IzquierdaAEvitar"/>), así que el que viene de frente se corre para el otro
+    /// lado. El viaje (<paramref name="puedeSalir"/>) no la usa: recalcula su camino con la suya, que mira salidas y peligros.
+    /// </summary>
+    public static byte RumboDelPaso(int dx, int dy, bool trabado, bool puedeSalir, bool personaAdelante)
+    {
+        byte porElOtroEje = dx != 0 && dy != 0
+            ? SentidosDelBot.RumboHacia(Math.Abs(dx) > Math.Abs(dy) ? 0 : dx, Math.Abs(dx) > Math.Abs(dy) ? dy : 0)
+            : (byte)0;
+        if (trabado && porElOtroEje != 0) return porElOtroEje;
+        if (trabado && !puedeSalir && personaAdelante && DerechaDelPaso(dx, dy) is { } derecha) return derecha;
+        return SentidosDelBot.RumboHacia(dx, dy);
+    }
+
+    /// <summary>El rumbo de un paso a la derecha de un paso en línea recta (<see cref="RumboDelPaso"/>), o <c>null</c> si el paso
+    /// es en diagonal o nulo. Con la Y hacia abajo, yendo al este la derecha es el sur.</summary>
+    public static byte? DerechaDelPaso(int dx, int dy)
+    {
+        int sx = Math.Sign(dx), sy = Math.Sign(dy);
+        if (Math.Abs(sx) + Math.Abs(sy) != 1) return null;
+        return SentidosDelBot.RumboHacia(-sy, sx);
+    }
+
+    /// <summary>
+    /// El camino evitando además la traba BLANDA (<see cref="IzquierdaAEvitar"/>), si sale y no es más de
+    /// <see cref="RodeoPorLaDerecha"/> pasos más largo que el de siempre; si no, el de siempre. En un pasillo de dos de ancho la
+    /// blanda cierra el paso y el único camino con ella es dar la vuelta entera: ahí se pasa como antes. La blanda no queda en
+    /// <paramref name="trabas"/>: vale para este cálculo y nada más.
+    /// </summary>
+    public static IReadOnlyList<(byte X, byte Y)>? ConLaTrabaBlanda(HashSet<(byte X, byte Y)> trabas, (byte X, byte Y)? blanda,
+                                                                  (byte X, byte Y) meta, Func<IReadOnlyList<(byte X, byte Y)>?> calcular)
+    {
+        var deSiempre = calcular();
+        if (blanda is not { } b || b == meta || !trabas.Add(b)) return deSiempre;
+        IReadOnlyList<(byte X, byte Y)>? conElla;
+        try { conElla = calcular(); }
+        finally { trabas.Remove(b); }
+        return conElla is { Count: > 0 } && (deSiempre is not { Count: > 0 } || conElla.Count <= deSiempre.Count + RodeoPorLaDerecha)
+            ? conElla : deSiempre;
+    }
+
+    /// <summary>Cuántos pasos de más se aceptan para pasar por la derecha (<see cref="ConLaTrabaBlanda"/>).</summary>
+    public const int RodeoPorLaDerecha = 4;
+
+    /// <summary>La baldosa que se evita además de la del que tapa (<see cref="IzquierdaDelQueTapa"/>), o <c>null</c>: sólo si lo
+    /// que tapa es una persona, no escapando (lo que tapa ahí es lo que lo persigue) y nunca la meta del tramo.</summary>
+    public static (byte X, byte Y)? IzquierdaAEvitar((byte X, byte Y) desde, (byte X, byte Y) tapa, SentidosDelBot.Visible? quien,
+                                                    (byte X, byte Y) meta, bool escapando) =>
+        escapando || quien is not { EsNpc: false } ? null
+        : IzquierdaDelQueTapa(desde, tapa) is { } izquierda && izquierda != meta ? izquierda : null;
+
     /// <summary>¿Esta traba gasta un tramo del viaje? Escapando, sí; si no, sólo pasadas <see cref="TrabasPorViaje"/>.</summary>
     public static bool LaTrabaGastaElViaje(bool escapando, int trabasDelViaje) => escapando || trabasDelViaje > TrabasPorViaje;
 
@@ -8259,6 +8328,8 @@ public sealed partial class Bot
         // LO QUE TAPA EL PASO NO GASTA EL VIAJE: ver `TrabasPorViaje`.
         int trabasDelViaje = 0;
         bool trabadoPorAlguien = false;
+        // La izquierda del que tapó el último paso, para el camino que sigue: ver `IzquierdaAEvitar`.
+        (byte X, byte Y)? porLaDerecha = null;
         int peleasDelViaje = 0;
         bool abrioUnaPuerta = false;
         int cortesPorPeligro = 0;
@@ -8272,7 +8343,7 @@ public sealed partial class Bot
             if (!sentidos.Ubicado || (!deMuerto && !sentidos.Vivo)) return false;
             int mapa = sentidos.Mapa;
             var desde = sentidos.Posicion;
-            if (mapa != mapaDeLasTrabas) { trabas.Clear(); mapaDeLasTrabas = mapa; }
+            if (mapa != mapaDeLasTrabas) { trabas.Clear(); porLaDerecha = null; mapaDeLasTrabas = mapa; }
 
             // El destino puede estar en otro mapa: en ese caso el tramo termina en la puerta.
             bool esLaMeta = mapa == mapaDestino;
@@ -8332,13 +8403,20 @@ public sealed partial class Bot
             if (EsFabricanteMetalurgico && !deMuerto && !escapando)
                 trabas.UnionWith(ZonasQueEvitaElTransportista(desde, PeligrosDelViaje(sentidos)));
             if (esLaMeta && evitarEnLaMeta is not null) trabas.UnionWith(evitarEnLaMeta);
-            var camino = esLaMeta ? _entorno.Mapas.HayComoLlegar(mapa, desde, meta, tolerancia, trabas)
-                                   : porLaMasCercana is { Count: > 0 } ? porLaMasCercana
-                                   : _entorno.Mapas.Camino(mapa, desde, meta, trabas);
-            // Y SI LO QUE TAPA ES LA PUERTA, POR LA DE AL LADO: ver `Navegante.CaminoAUnaPuertaHermana`.
-            if ((camino is null || camino.Count == 0) && trabas.Count > 0 && !esLaMeta && porLaMasCercana is null
-                && _entorno.Mapas.CaminoAUnaPuertaHermana(mapa, desde, meta, trabas) is { Count: > 0 } porLaDeAlLado)
-                camino = porLaDeAlLado;
+            IReadOnlyList<(byte X, byte Y)>? CaminoDelTramo()
+            {
+                var c = esLaMeta ? _entorno.Mapas.HayComoLlegar(mapa, desde, meta, tolerancia, trabas)
+                                 : porLaMasCercana is { Count: > 0 } ? porLaMasCercana
+                                 : _entorno.Mapas.Camino(mapa, desde, meta, trabas);
+                // Y SI LO QUE TAPA ES LA PUERTA, POR LA DE AL LADO: ver `Navegante.CaminoAUnaPuertaHermana`.
+                if ((c is null || c.Count == 0) && trabas.Count > 0 && !esLaMeta && porLaMasCercana is null
+                    && _entorno.Mapas.CaminoAUnaPuertaHermana(mapa, desde, meta, trabas) is { Count: > 0 } porLaDeAlLado)
+                    c = porLaDeAlLado;
+                return c;
+            }
+            // CRUZÁNDOSE CON ALGUIEN, POR LA DERECHA si se puede (ver `IzquierdaAEvitar`); si no, como siempre.
+            var camino = ConLaTrabaBlanda(trabas, porLaDerecha, meta, CaminoDelTramo);
+            porLaDerecha = null;
             // Si esquivando no queda camino, lo que tapaba era el único paso: se espera a que se corra y se vuelve a
             // probar por donde se venía.
             // ESCAPANDO NO SE ESPERA: lo que tapa es lo que lo persigue, y esperar es quedarse quieto recibiendo. Se vuelve ya, y
@@ -8417,6 +8495,8 @@ public sealed partial class Bot
                         break;
                     }
                     trabas.Add(baldosa);
+                    // Y SI LO TAPA UNA PERSONA, SE PASA POR SU DERECHA: ver `IzquierdaAEvitar`.
+                    porLaDerecha = IzquierdaAEvitar((x, y), baldosa, sentidos.QuienEstaEn(baldosa), meta, escapando);
                     trabadoPorAlguien = true;
                     if (!LaTrabaGastaElViaje(escapando, ++trabasDelViaje)) tramos--;
                     break;
@@ -8452,7 +8532,9 @@ public sealed partial class Bot
         byte porElOtroEje = dx != 0 && dy != 0
             ? SentidosDelBot.RumboHacia(Math.Abs(dx) > Math.Abs(dy) ? 0 : dx, Math.Abs(dx) > Math.Abs(dy) ? dy : 0)
             : (byte)0;
-        byte rumbo = _pasoTrabado && porElOtroEje != 0 ? porElOtroEje : SentidosDelBot.RumboHacia(dx, dy);
+        bool personaAdelante = _pasoTrabado && !puedeSalir && sentidos.QuienEstaEn(
+            ((byte)(sentidos.Posicion.X + Math.Sign(dx)), (byte)(sentidos.Posicion.Y + Math.Sign(dy)))) is { EsNpc: false };
+        byte rumbo = RumboDelPaso(dx, dy, _pasoTrabado, puedeSalir, personaAdelante);
         // UN PASO SUELTO NO SACA DEL MAPA (ver `PasoSaleDelMapa`): si el rumbo pisa una salida se prueba el otro eje, y si
         // tampoco se puede, el paso no se da y cuenta como trabado. Sólo el viaje sale a propósito.
         if (!puedeSalir && PasoSaleDelMapa(_entorno.Datos.MapExits, sentidos.Mapa, sentidos.Posicion, rumbo))

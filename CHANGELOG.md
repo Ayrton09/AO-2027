@@ -8,6 +8,10 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 - Lo importante de cada mensaje se resalta en color sobre el texto blanco: el hechizo que usás, a quién atacás o matás, el daño, las curas, la experiencia, el oro y lo que deja caer una criatura.
 
+### Bots
+
+- Dos bots que se cruzan de frente se esquivan cada uno por su derecha, en vez de correrse para el mismo lado y seguir chocándose.
+
 ## 1.1.15 (2026-12-03)
 
 ### Gráficos
