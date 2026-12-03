@@ -63,6 +63,15 @@ public class DondeCaeLaCriaturaTests : IDisposable
     private List<WorldPos> DelAmo(Player amo) =>
         _world.Npcs.Where(n => n.OwnerCharIndex == amo.CharIndex).Select(n => n.Pos).ToList();
 
+    /// <summary>Lo mismo con el loop andando: las criaturas se leen en su hilo, porque desde afuera la lista puede cambiar en el
+    /// medio de recorrerla.</summary>
+    private async Task<List<WorldPos>> DelAmoEnElLoop(Player amo)
+    {
+        var lista = new TaskCompletionSource<List<WorldPos>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _loop.Enqueue(() => lista.SetResult(DelAmo(amo)));
+        return await lista.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
     private void PremisaDeLaOrilla()
     {
         Assert.True(_datos.IsPkMap(Orilla), "premisa: el mapa 17 dejó de ser inseguro");
@@ -191,9 +200,9 @@ public class DondeCaeLaCriaturaTests : IDisposable
 
             _dispatcher.HandleOne(sesion, Paquete(ClientPacketId.CastSpell, 1));
             _dispatcher.HandleOne(sesion, Paquete(ClientPacketId.WorkLeftClick, 70, 12, GameLimits.SkillMagia));
-            for (int i = 0; i < 250 && DelAmo(amo).Count < 3; i++) await Task.Delay(20);
+            for (int i = 0; i < 250 && (await DelAmoEnElLoop(amo)).Count < 3; i++) await Task.Delay(20);
 
-            var lobos = DelAmo(amo);
+            var lobos = await DelAmoEnElLoop(amo);
             Assert.Equal(3, lobos.Count);
             Assert.Equal(
                 new[] { new WorldPos(Orilla, 70, 11), new WorldPos(Orilla, 71, 11), new WorldPos(Orilla, 71, 12) },

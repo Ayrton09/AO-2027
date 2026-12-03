@@ -11,7 +11,17 @@ public sealed class LaColaConLimiteYRescateTests : IDisposable
     public void Dispose()
     {
         _almacen.Dispose();
-        if (Directory.Exists(_raiz)) Directory.Delete(_raiz, recursive: true);
+        // El temporal que bloquea un test (una carpeta en el lugar del .tmp) queda tomado un instante después de borrarlo,
+        // sobre todo con la máquina cargada: el borrado de la carpeta entera se reintenta un rato en vez de fallar el test.
+        for (int intento = 0; ; intento++)
+        {
+            try
+            {
+                if (Directory.Exists(_raiz)) Directory.Delete(_raiz, recursive: true);
+                return;
+            }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && intento < 200) { Thread.Sleep(10); }
+        }
     }
 
     [Fact]

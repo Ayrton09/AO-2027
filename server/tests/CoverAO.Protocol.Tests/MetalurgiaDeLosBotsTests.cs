@@ -256,170 +256,175 @@ public class MetalurgiaDeLosBotsTests
         }
     }
 
-    /// <summary>En pueblos con yunque, Subastador y banco: el Herrero hace ahí su mercado (ver `TieneYunque`).</summary>
-    [Theory]
-    [InlineData(1)]
-    [InlineData(34)]
-    public async Task El_minero_funde_vende_los_tres_metales_y_el_herrero_fabrica_y_vende_por_el_servidor(short mercado)
+    /// <summary>La vuelta entera por el servidor es la prueba más larga de la clase (más de dos minutos entre los dos pueblos):
+    /// va en una clase propia porque xUnit corre en paralelo por clase, y en serie con las demás estiraba la corrida.</summary>
+    public class PorElServidor
     {
-        var datos = GameData.Load();
-        string rutaMetas = Directory.CreateTempSubdirectory("coverao-meta-oficio-").FullName;
-        var metas = new MetasDeBots(rutaMetas);
-        using var almacen = AlmacenSqlite.EnMemoria();
-        using var db = new Persistence(almacen, new Leveling(Datos.LevelExp));
-        var mundo = new World(); var loop = new GameLoop();
-        var dispatcher = new PacketDispatcher(mundo, loop, db, datos, new Leveling(Datos.LevelExp));
-        using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(150));
-        var tareas = new List<Task>(); var transportes = new List<TransporteDeBot>();
-        var cerrado = new TaskCompletionSource().Task;
-        var subSpawn = Datos.MapSpawns[mercado].First(n => Datos.Npc(n.NpcIndex)?.NpcType == 16);
-        var bancoSpawn = Datos.MapSpawns[mercado].First(n => Datos.Npc(n.NpcIndex)?.NpcType == 4);
-        Npc PonerNpc(MapNpcSpawn sp, bool banco) {
-            var n = new Npc {CharIndex=mundo.AllocateCharIndex(),Template=Datos.Npc(sp.NpcIndex)!,
-                Pos=new WorldPos(mercado,(byte)sp.X,(byte)sp.Y),IsBanker=banco,IsSubastador=!banco};
-            mundo.AddNpc(n);return n;
-        }
-        var sub = PonerNpc(subSpawn,false); var banco = PonerNpc(bancoSpawn,true);
-        foreach(var sp in Datos.MapSpawns[mercado].Where(n=>Datos.Npc(n.NpcIndex)?.NpcType==4 && n!=bancoSpawn))
-            PonerNpc(sp,true);
-        WorldPopulator.PlaceObjects(mundo,datos); // también bloquea las puertas, como en el servidor real
-        (Bot b, SentidosDelBot s, Player p, TransporteDeBot t) Conectar(string nombre, byte clase) {
-            var (b,s,p)=Preparar(nombre,clase,mundo.AllocateCharIndex(),datos,metas);
-            p.Gold=200000;p.FactionStatus=Player.StatusCiudadano;
-            var cuenta=db.CreateAccount(p.Account,"clave_larga_de_prueba",esBot:true);
-            db.CreateCharacter(cuenta,p.Name,p.CharIndex,p.Race,p.Gender,p.Class,1,1);
-            db.SaveCharacter(p);
-            var t=new TransporteDeBot(nombre);t.Recibido+=s.Recibir;transportes.Add(t);
-            var sesion=new ClientSession(t,dispatcher){Player=p};p.Connection=sesion;mundo.Add(p);
-            s.Recibir(ServerMessages.UserIndexInServer(p.CharIndex));s.Recibir(ServerMessages.UpdateUserStats(p));
-            tareas.Add(sesion.ReceiveLoopAsync(fin.Token));return(b,s,p,t);
-        }
-        var minero=Conectar("Quim",14);var herrero=Conectar("Rufo",12);var comprador=Conectar("Ciro",3);
-        herrero.p.Inventory[10]=new InventorySlot{ObjIndex=2,Amount=1};
-        herrero.s.Recibir(ServerMessages.ChangeInventorySlot(10,2,1,false,0,1));
-        // EL MARTILLO, para la herrería en el yunque (ver `PonerseAlYunqueAsync`).
-        herrero.p.Inventory[11]=new InventorySlot{ObjIndex=Bot.MartilloDeHerrero,Amount=1};
-        herrero.s.Recibir(ServerMessages.ChangeInventorySlot(11,Bot.MartilloDeHerrero,1,false,0,1));
-        void Situar((Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a,WorldPos pos,Npc? n=null) {
-            a.p.Pos=pos;a.p.TargetNpc=n?.CharIndex??0;
-            a.s.Recibir(ServerMessages.ChangeMap(pos.Map));a.s.Recibir(ServerMessages.CharacterCreate(a.p));
-            if(n is not null)a.s.Recibir(ServerMessages.CharacterCreate(n));
-        }
-        async Task Llamar(string metodo,(Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a,bool conCerrada=true) {
-            var argumentos=conCerrada?new object[]{a.t,a.s,cerrado,fin.Token}:new object[]{a.t,a.s,fin.Token};
-            var tarea=(Task)Metodo(metodo).Invoke(a.b,argumentos)!;
-            await tarea.WaitAsync(TimeSpan.FromSeconds(30));
-            if(tarea is Task<bool> hizo)Assert.True(hizo.Result,metodo);
-        }
-        void EnElMercado((Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a) =>
-            Situar(a,new WorldPos(mercado,(byte)(sub.Pos.X+2),sub.Pos.Y),sub);
-        void Lista((Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a) => a.s.Recibir(ServerMessages.SubastasLista(false,
-            mundo.Subastas.Abiertas.Select(f=>new ServerMessages.FilaDeSubasta(f.Id,f.Objeto,f.Cantidad,(int)f.PrecioInicial,(int)f.PrecioFinal,f.Vendedor,3600,"")).ToArray()));
-        var primerasVentas=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var equipoPublicado=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        loop.OnTickHandler = _ => {
-            foreach(var p in mundo.Players)if(p.Laborando)dispatcher.TickTrabajo((ClientSession?)p.Connection,p,Environment.TickCount64);
-            if(mundo.Subastas.Abiertas.Count()==3 && metas.Leer("Quim")?.Progreso==3)
-                primerasVentas.TrySetResult(minero.p.Pos.Map);
-            if(mundo.Subastas.Abiertas.Any(f=>f.Vendedor=="Rufo" && f.Objeto==1333) && metas.Leer("Rufo")?.Progreso==1)
-                equipoPublicado.TrySetResult();
-        };
-        tareas.Add(loop.RunAsync(fin.Token));
-        try {
-            var nav = new Navegante(datos);
-            Assert.Null(nav.HayComoLlegar(1,(75,82),(78,75),2));
-            Assert.NotEmpty(nav.PuertasDelCamino(1,(75,82),[(78,75)],2)!);
-            Assert.NotNull(nav.DondeTrabajar(1,(75,82),20,false,i=>datos.Obj(i)?.IsForge==true,puertas:3));
-            Situar(minero,new WorldPos(1,75,82));
-            short[] crudos=[192,193,194], lingotes=[386,387,388], cantidades=[20,40,60];
-            for(byte i=0;i<3;i++) {
-                short bruto=(short)(cantidades[i]*Oficios.MineralesPorLingote(crudos[i]));
-                minero.p.Inventory[i+1]=new InventorySlot{ObjIndex=crudos[i],Amount=bruto};
-                minero.s.Recibir(ServerMessages.ChangeInventorySlot((byte)(i+1),crudos[i],bruto,false,0,1));
+        /// <summary>En pueblos con yunque, Subastador y banco: el Herrero hace ahí su mercado (ver `TieneYunque`).</summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(34)]
+        public async Task El_minero_funde_vende_los_tres_metales_y_el_herrero_fabrica_y_vende_por_el_servidor(short mercado)
+        {
+            var datos = GameData.Load();
+            string rutaMetas = Directory.CreateTempSubdirectory("coverao-meta-oficio-").FullName;
+            var metas = new MetasDeBots(rutaMetas);
+            using var almacen = AlmacenSqlite.EnMemoria();
+            using var db = new Persistence(almacen, new Leveling(Datos.LevelExp));
+            var mundo = new World(); var loop = new GameLoop();
+            var dispatcher = new PacketDispatcher(mundo, loop, db, datos, new Leveling(Datos.LevelExp));
+            using var fin = new CancellationTokenSource(TimeSpan.FromSeconds(150));
+            var tareas = new List<Task>(); var transportes = new List<TransporteDeBot>();
+            var cerrado = new TaskCompletionSource().Task;
+            var subSpawn = Datos.MapSpawns[mercado].First(n => Datos.Npc(n.NpcIndex)?.NpcType == 16);
+            var bancoSpawn = Datos.MapSpawns[mercado].First(n => Datos.Npc(n.NpcIndex)?.NpcType == 4);
+            Npc PonerNpc(MapNpcSpawn sp, bool banco) {
+                var n = new Npc {CharIndex=mundo.AllocateCharIndex(),Template=Datos.Npc(sp.NpcIndex)!,
+                    Pos=new WorldPos(mercado,(byte)sp.X,(byte)sp.Y),IsBanker=banco,IsSubastador=!banco};
+                mundo.AddNpc(n);return n;
             }
-            for(int i=0;i<3;i++) {
-                typeof(Bot).GetField("_proximaFundicion",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(minero.b,0L);
-                await Llamar("FundirAsync",minero);
-                Assert.Equal(cantidades[i],minero.p.Inventory.Where(v=>v.ObjIndex==lingotes[i]).Sum(v=>v.Amount));
+            var sub = PonerNpc(subSpawn,false); var banco = PonerNpc(bancoSpawn,true);
+            foreach(var sp in Datos.MapSpawns[mercado].Where(n=>Datos.Npc(n.NpcIndex)?.NpcType==4 && n!=bancoSpawn))
+                PonerNpc(sp,true);
+            WorldPopulator.PlaceObjects(mundo,datos); // también bloquea las puertas, como en el servidor real
+            (Bot b, SentidosDelBot s, Player p, TransporteDeBot t) Conectar(string nombre, byte clase) {
+                var (b,s,p)=Preparar(nombre,clase,mundo.AllocateCharIndex(),datos,metas);
+                p.Gold=200000;p.FactionStatus=Player.StatusCiudadano;
+                var cuenta=db.CreateAccount(p.Account,"clave_larga_de_prueba",esBot:true);
+                db.CreateCharacter(cuenta,p.Name,p.CharIndex,p.Race,p.Gender,p.Class,1,1);
+                db.SaveCharacter(p);
+                var t=new TransporteDeBot(nombre);t.Recibido+=s.Recibir;transportes.Add(t);
+                var sesion=new ClientSession(t,dispatcher){Player=p};p.Connection=sesion;mundo.Add(p);
+                s.Recibir(ServerMessages.UserIndexInServer(p.CharIndex));s.Recibir(ServerMessages.UpdateUserStats(p));
+                tareas.Add(sesion.ReceiveLoopAsync(fin.Token));return(b,s,p,t);
             }
-            Assert.DoesNotContain(minero.p.Inventory,v=>crudos.Contains(v.ObjIndex));
-            EnElMercado(minero);
-            if(mercado==34) {
-                // El mostrador de Nix queda detrás de una pared: atiende a tres baldosas, nunca a dos.
-                Assert.Null(nav.HayComoLlegar(34,(64,37),(sub.Pos.X,sub.Pos.Y),2));
-                Assert.NotNull(nav.HayComoLlegar(34,(64,37),(sub.Pos.X,sub.Pos.Y),3));
-                Situar(minero,new WorldPos(34,64,37),sub);
+            var minero=Conectar("Quim",14);var herrero=Conectar("Rufo",12);var comprador=Conectar("Ciro",3);
+            herrero.p.Inventory[10]=new InventorySlot{ObjIndex=2,Amount=1};
+            herrero.s.Recibir(ServerMessages.ChangeInventorySlot(10,2,1,false,0,1));
+            // EL MARTILLO, para la herrería en el yunque (ver `PonerseAlYunqueAsync`).
+            herrero.p.Inventory[11]=new InventorySlot{ObjIndex=Bot.MartilloDeHerrero,Amount=1};
+            herrero.s.Recibir(ServerMessages.ChangeInventorySlot(11,Bot.MartilloDeHerrero,1,false,0,1));
+            void Situar((Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a,WorldPos pos,Npc? n=null) {
+                a.p.Pos=pos;a.p.TargetNpc=n?.CharIndex??0;
+                a.s.Recibir(ServerMessages.ChangeMap(pos.Map));a.s.Recibir(ServerMessages.CharacterCreate(a.p));
+                if(n is not null)a.s.Recibir(ServerMessages.CharacterCreate(n));
             }
-            short[] provisiones=[24,43,38];
-            for(byte i=0;i<provisiones.Length;i++) {
-                minero.p.Inventory[i+10]=new InventorySlot{ObjIndex=provisiones[i],Amount=100};
-                minero.s.Recibir(ServerMessages.ChangeInventorySlot((byte)(i+10),provisiones[i],100,false,0,1));
+            async Task Llamar(string metodo,(Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a,bool conCerrada=true) {
+                var argumentos=conCerrada?new object[]{a.t,a.s,cerrado,fin.Token}:new object[]{a.t,a.s,fin.Token};
+                var tarea=(Task)Metodo(metodo).Invoke(a.b,argumentos)!;
+                await tarea.WaitAsync(TimeSpan.FromSeconds(30));
+                if(tarea is Task<bool> hizo)Assert.True(hizo.Result,metodo);
             }
-            // Con provisiones suficientes entrega los lingotes aunque todavía pueda mejorar su equipo.
-            // Ejecuta la decisión normal: antes se iba de compras a otra ciudad con toda la carga encima.
-            using(var venta=CancellationTokenSource.CreateLinkedTokenSource(fin.Token)) {
-                var conducta=(Task)Metodo("ComportarseAsync").Invoke(minero.b,[minero.t,minero.s,cerrado,venta.Token])!;
-                try { Assert.Equal(mercado,await primerasVentas.Task.WaitAsync(TimeSpan.FromSeconds(30))); }
-                catch(TimeoutException ex) {
-                    throw new Exception($"El minero no publicó: tarea={conducta.Status}, identidad={minero.s.Identidad}, posición={minero.p.Pos}, ventas={mundo.Subastas.Abiertas.Count()}, vivo={minero.s.Vivo}, ubicado={minero.s.Ubicado}, oro={minero.s.Oro}",ex);
+            void EnElMercado((Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a) =>
+                Situar(a,new WorldPos(mercado,(byte)(sub.Pos.X+2),sub.Pos.Y),sub);
+            void Lista((Bot b,SentidosDelBot s,Player p,TransporteDeBot t) a) => a.s.Recibir(ServerMessages.SubastasLista(false,
+                mundo.Subastas.Abiertas.Select(f=>new ServerMessages.FilaDeSubasta(f.Id,f.Objeto,f.Cantidad,(int)f.PrecioInicial,(int)f.PrecioFinal,f.Vendedor,3600,"")).ToArray()));
+            var primerasVentas=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var equipoPublicado=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            loop.OnTickHandler = _ => {
+                foreach(var p in mundo.Players)if(p.Laborando)dispatcher.TickTrabajo((ClientSession?)p.Connection,p,Environment.TickCount64);
+                if(mundo.Subastas.Abiertas.Count()==3 && metas.Leer("Quim")?.Progreso==3)
+                    primerasVentas.TrySetResult(minero.p.Pos.Map);
+                if(mundo.Subastas.Abiertas.Any(f=>f.Vendedor=="Rufo" && f.Objeto==1333) && metas.Leer("Rufo")?.Progreso==1)
+                    equipoPublicado.TrySetResult();
+            };
+            tareas.Add(loop.RunAsync(fin.Token));
+            try {
+                var nav = new Navegante(datos);
+                Assert.Null(nav.HayComoLlegar(1,(75,82),(78,75),2));
+                Assert.NotEmpty(nav.PuertasDelCamino(1,(75,82),[(78,75)],2)!);
+                Assert.NotNull(nav.DondeTrabajar(1,(75,82),20,false,i=>datos.Obj(i)?.IsForge==true,puertas:3));
+                Situar(minero,new WorldPos(1,75,82));
+                short[] crudos=[192,193,194], lingotes=[386,387,388], cantidades=[20,40,60];
+                for(byte i=0;i<3;i++) {
+                    short bruto=(short)(cantidades[i]*Oficios.MineralesPorLingote(crudos[i]));
+                    minero.p.Inventory[i+1]=new InventorySlot{ObjIndex=crudos[i],Amount=bruto};
+                    minero.s.Recibir(ServerMessages.ChangeInventorySlot((byte)(i+1),crudos[i],bruto,false,0,1));
                 }
-                finally {
-                    venta.Cancel();
-                    try { await conducta; } catch(OperationCanceledException) { }
+                for(int i=0;i<3;i++) {
+                    typeof(Bot).GetField("_proximaFundicion",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(minero.b,0L);
+                    await Llamar("FundirAsync",minero);
+                    Assert.Equal(cantidades[i],minero.p.Inventory.Where(v=>v.ObjIndex==lingotes[i]).Sum(v=>v.Amount));
                 }
-            }
-            Assert.Equal(3,mundo.Subastas.Abiertas.Count());
-            if(mercado==34) {
-                Situar(minero,new WorldPos(34,64,37));
-                Assert.True(await (Task<bool>)Metodo("AbrirElBancoAsync").Invoke(minero.b,
-                    [minero.t,minero.s,cerrado,fin.Token,null])!);
-                Assert.Equal(29,mundo.NpcByIndex(minero.p.TargetNpc)!.Pos.X);
-                Assert.Equal(0,minero.s.Banco);
-            }
-            // Un pedido ya elegido de Nudillos de Oro: completa sus tres materiales antes de cambiar de receta.
-            typeof(Bot).GetField("_recetaDeHerreria",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(herrero.b,(short?)1333);
-            typeof(Bot).GetField("_proximaFabricacion",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(herrero.b,long.MaxValue);
-            for(int i=0;i<3;i++) {
-                EnElMercado(herrero);Lista(herrero);await Llamar("ComprarEnLaSubastaAsync",herrero,false);
-                Situar(herrero,new WorldPos(mercado,(byte)(banco.Pos.X+1),banco.Pos.Y),banco);
-                await Llamar("RetirarLoDeLaSubastaAsync",herrero);
-            }
-            Assert.Empty(mundo.Subastas.Abiertas);
-            for(int i=0;i<3;i++)Assert.Equal(cantidades[i],herrero.p.Inventory.Where(v=>v.ObjIndex==lingotes[i]).Sum(v=>v.Amount));
-            EnElMercado(herrero);
-            for(byte i=0;i<provisiones.Length;i++) {
-                herrero.p.Inventory[i+12]=new InventorySlot{ObjIndex=provisiones[i],Amount=100};
-                herrero.s.Recibir(ServerMessages.ChangeInventorySlot((byte)(i+12),provisiones[i],100,false,0,1));
-            }
-            typeof(Bot).GetField("_proximoMercadoDelOficio",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(herrero.b,Environment.TickCount64+120_000);
-            using(var fabricar=CancellationTokenSource.CreateLinkedTokenSource(fin.Token)) {
-                var conducta=(Task)Metodo("ComportarseAsync").Invoke(herrero.b,[herrero.t,herrero.s,cerrado,fabricar.Token])!;
-                try { await equipoPublicado.Task.WaitAsync(TimeSpan.FromSeconds(45)); }
-                finally {
-                    fabricar.Cancel();
-                    try { await conducta; } catch(OperationCanceledException) { }
+                Assert.DoesNotContain(minero.p.Inventory,v=>crudos.Contains(v.ObjIndex));
+                EnElMercado(minero);
+                if(mercado==34) {
+                    // El mostrador de Nix queda detrás de una pared: atiende a tres baldosas, nunca a dos.
+                    Assert.Null(nav.HayComoLlegar(34,(64,37),(sub.Pos.X,sub.Pos.Y),2));
+                    Assert.NotNull(nav.HayComoLlegar(34,(64,37),(sub.Pos.X,sub.Pos.Y),3));
+                    Situar(minero,new WorldPos(34,64,37),sub);
                 }
+                short[] provisiones=[24,43,38];
+                for(byte i=0;i<provisiones.Length;i++) {
+                    minero.p.Inventory[i+10]=new InventorySlot{ObjIndex=provisiones[i],Amount=100};
+                    minero.s.Recibir(ServerMessages.ChangeInventorySlot((byte)(i+10),provisiones[i],100,false,0,1));
+                }
+                // Con provisiones suficientes entrega los lingotes aunque todavía pueda mejorar su equipo.
+                // Ejecuta la decisión normal: antes se iba de compras a otra ciudad con toda la carga encima.
+                using(var venta=CancellationTokenSource.CreateLinkedTokenSource(fin.Token)) {
+                    var conducta=(Task)Metodo("ComportarseAsync").Invoke(minero.b,[minero.t,minero.s,cerrado,venta.Token])!;
+                    try { Assert.Equal(mercado,await primerasVentas.Task.WaitAsync(TimeSpan.FromSeconds(30))); }
+                    catch(TimeoutException ex) {
+                        throw new Exception($"El minero no publicó: tarea={conducta.Status}, identidad={minero.s.Identidad}, posición={minero.p.Pos}, ventas={mundo.Subastas.Abiertas.Count()}, vivo={minero.s.Vivo}, ubicado={minero.s.Ubicado}, oro={minero.s.Oro}",ex);
+                    }
+                    finally {
+                        venta.Cancel();
+                        try { await conducta; } catch(OperationCanceledException) { }
+                    }
+                }
+                Assert.Equal(3,mundo.Subastas.Abiertas.Count());
+                if(mercado==34) {
+                    Situar(minero,new WorldPos(34,64,37));
+                    Assert.True(await (Task<bool>)Metodo("AbrirElBancoAsync").Invoke(minero.b,
+                        [minero.t,minero.s,cerrado,fin.Token,null])!);
+                    Assert.Equal(29,mundo.NpcByIndex(minero.p.TargetNpc)!.Pos.X);
+                    Assert.Equal(0,minero.s.Banco);
+                }
+                // Un pedido ya elegido de Nudillos de Oro: completa sus tres materiales antes de cambiar de receta.
+                typeof(Bot).GetField("_recetaDeHerreria",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(herrero.b,(short?)1333);
+                typeof(Bot).GetField("_proximaFabricacion",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(herrero.b,long.MaxValue);
+                for(int i=0;i<3;i++) {
+                    EnElMercado(herrero);Lista(herrero);await Llamar("ComprarEnLaSubastaAsync",herrero,false);
+                    Situar(herrero,new WorldPos(mercado,(byte)(banco.Pos.X+1),banco.Pos.Y),banco);
+                    await Llamar("RetirarLoDeLaSubastaAsync",herrero);
+                }
+                Assert.Empty(mundo.Subastas.Abiertas);
+                for(int i=0;i<3;i++)Assert.Equal(cantidades[i],herrero.p.Inventory.Where(v=>v.ObjIndex==lingotes[i]).Sum(v=>v.Amount));
+                EnElMercado(herrero);
+                for(byte i=0;i<provisiones.Length;i++) {
+                    herrero.p.Inventory[i+12]=new InventorySlot{ObjIndex=provisiones[i],Amount=100};
+                    herrero.s.Recibir(ServerMessages.ChangeInventorySlot((byte)(i+12),provisiones[i],100,false,0,1));
+                }
+                typeof(Bot).GetField("_proximoMercadoDelOficio",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(herrero.b,Environment.TickCount64+120_000);
+                using(var fabricar=CancellationTokenSource.CreateLinkedTokenSource(fin.Token)) {
+                    var conducta=(Task)Metodo("ComportarseAsync").Invoke(herrero.b,[herrero.t,herrero.s,cerrado,fabricar.Token])!;
+                    try { await equipoPublicado.Task.WaitAsync(TimeSpan.FromSeconds(45)); }
+                    finally {
+                        fabricar.Cancel();
+                        try { await conducta; } catch(OperationCanceledException) { }
+                    }
+                }
+                Assert.DoesNotContain(herrero.p.Inventory,v=>lingotes.Contains(v.ObjIndex));
+                Assert.Equal(1333,Assert.Single(mundo.Subastas.Abiertas).Objeto);
+                EnElMercado(comprador);Lista(comprador);await Llamar("ComprarEnLaSubastaAsync",comprador,false);
+                Assert.Empty(mundo.Subastas.Abiertas);
+                Assert.Contains(comprador.p.BankInventory,v=>v.ObjIndex==1333&&v.Amount==1);
+                Assert.True(minero.p.Bank>0);Assert.True(herrero.p.Bank>0);
+                db.EsperarEscriturasPendientes();
+                var guardado=db.LoadCharacter(comprador.p.Name,comprador.p.CharIndex,comprador.p.Account);
+                Assert.NotNull(guardado);
+                Assert.Contains(guardado.BankInventory,v=>v.ObjIndex==1333&&v.Amount==1);
+                Assert.Equal(comprador.p.Gold,guardado.Gold);
+                var reabiertas = new MetasDeBots(rutaMetas);
+                Assert.Equal(new MetaDeBot(RumboDeBot.Abastecer, 6, 3), reabiertas.Leer("Quim"));
+                Assert.Equal(new MetaDeBot(RumboDeBot.Abastecer, 6, 1), reabiertas.Leer("Rufo"));
             }
-            Assert.DoesNotContain(herrero.p.Inventory,v=>lingotes.Contains(v.ObjIndex));
-            Assert.Equal(1333,Assert.Single(mundo.Subastas.Abiertas).Objeto);
-            EnElMercado(comprador);Lista(comprador);await Llamar("ComprarEnLaSubastaAsync",comprador,false);
-            Assert.Empty(mundo.Subastas.Abiertas);
-            Assert.Contains(comprador.p.BankInventory,v=>v.ObjIndex==1333&&v.Amount==1);
-            Assert.True(minero.p.Bank>0);Assert.True(herrero.p.Bank>0);
-            db.EsperarEscriturasPendientes();
-            var guardado=db.LoadCharacter(comprador.p.Name,comprador.p.CharIndex,comprador.p.Account);
-            Assert.NotNull(guardado);
-            Assert.Contains(guardado.BankInventory,v=>v.ObjIndex==1333&&v.Amount==1);
-            Assert.Equal(comprador.p.Gold,guardado.Gold);
-            var reabiertas = new MetasDeBots(rutaMetas);
-            Assert.Equal(new MetaDeBot(RumboDeBot.Abastecer, 6, 3), reabiertas.Leer("Quim"));
-            Assert.Equal(new MetaDeBot(RumboDeBot.Abastecer, 6, 1), reabiertas.Leer("Rufo"));
-        }
-        finally {
-            fin.Cancel();foreach(var t in transportes)t.Terminar();loop.Stop();
-            try{await Task.WhenAll(tareas);}catch(OperationCanceledException){}
-            File.Delete(Path.Combine(rutaMetas, "bots-metas.json"));
-            Directory.Delete(rutaMetas);
+            finally {
+                fin.Cancel();foreach(var t in transportes)t.Terminar();loop.Stop();
+                try{await Task.WhenAll(tareas);}catch(OperationCanceledException){}
+                File.Delete(Path.Combine(rutaMetas, "bots-metas.json"));
+                Directory.Delete(rutaMetas);
+            }
         }
     }
 
