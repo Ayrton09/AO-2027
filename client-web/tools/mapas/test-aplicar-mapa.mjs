@@ -16,8 +16,10 @@ import assert from 'node:assert/strict';
 import { RAIZ, aplicar, catalogosDe, leerTablaOrdenada, escribirTablaOrdenada, validar } from './aplicar-mapa.mjs';
 
 const TABLAS = ['MapTerrain.json', 'MapExits.json', 'MapTriggers.json', 'MapObjects.json', 'MapSpawns.json', 'MapInfo.json'];
-const MAPAS = [1, 2, 15, 152, 200, 300];   // ciudad (con criaturas que el cliente no tiene), el sendero, el desierto del fixture, otros
-const CLIENTE_ATRASADO = 1;   // la data le sumó criaturas (los Hechiceros) que el mapN.json del cliente no lista
+const MAPAS = [1, 2, 15, 151, 152, 200, 300];   // ciudades, el sendero, el desierto del fixture, otros
+// La data le sumó criaturas (los Hechiceros) que el mapN.json del cliente no lista. Era Ullathorpe hasta que entraron los
+// mapas del tester (03/12), que lo pusieron al día; Arghâl sigue atrasado.
+const CLIENTE_ATRASADO = 151;
 
 let fallas = 0;
 const prueba = (nombre, fn) => {

@@ -26,8 +26,8 @@ public class DatosDelEditorTests
         Assert.True(r.GetProperty("objetos").GetArrayLength() > 100);
         Assert.True(r.GetProperty("triggers").GetArrayLength() > 1000);
         var criaturas = r.GetProperty("criaturas").EnumerateArray().Select((c) => (c[0].GetInt32(), c[1].GetInt32(), c[2].GetInt32())).ToList();
-        Assert.Contains((49, 33, 51), criaturas);   // los Hechiceros que se agregaron en la data
-        Assert.Contains((55, 33, 63), criaturas);
+        Assert.Contains((61, 76, 51), criaturas);   // los Hechiceros que se agregaron en la data (en su casa desde el 03/12)
+        Assert.Contains((59, 76, 63), criaturas);
         Assert.Equal(Datos.MapSpawns[1].Count, criaturas.Count);
     }
 

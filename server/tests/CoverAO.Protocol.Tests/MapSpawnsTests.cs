@@ -63,7 +63,7 @@ public class MapSpawnsTests
         var data = LoadOrSkip();
         Assert.True(data.MapObjects.ContainsKey(1), "map 1 debería traer sus objetos");
         var objs = data.MapObjects[1];
-        Assert.Equal(176, objs.Count);                       // los de Servidor/Maps/mapa1.csm
+        Assert.Equal(177, objs.Count);                       // los 176 de Servidor/Maps/mapa1.csm y el cartel de la casa de los magos (03/12)
 
         var puertas = objs.Where(o => data.Obj(o.ObjIndex) is { IsDoor: true }).ToList();
         Assert.Equal(17, puertas.Count);

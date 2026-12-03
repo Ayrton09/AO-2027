@@ -41,7 +41,7 @@ public class TriggerInteriorTests
             }
         Assert.Equal(1222, interiores);
         Assert.Equal(52, antipiquete);
-        Assert.Equal(38, mayorValor);        // el valor más alto del mapa 1: con el filtro viejo esto era 0
+        Assert.Equal(40, mayorValor);        // el más alto: el 40 de donde están los magos (03/12; el .csm llega a 38). Con el filtro viejo era 0
     }
 
     /// <summary>En un interior de Ullathorpe no se monta; en un tile de antipiquete del mismo mapa, sí.</summary>
