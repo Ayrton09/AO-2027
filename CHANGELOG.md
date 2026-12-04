@@ -2,6 +2,12 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.17 (2026-12-04)
+
+### Servidores
+
+- Nueva opción `EditorDeMapas` en el `Server.ini`: con 0 el servidor no le da a nadie los datos de sus mapas que usa el editor: qué objeto hay en cada baldosa, los triggers y dónde nace cada criatura. Lo que el juego dibuja se sigue viendo igual. Viene en 1, como hasta ahora.
+
 ## 1.1.16 (2026-12-04)
 
 ### Chat

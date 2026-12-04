@@ -184,7 +184,7 @@ if (!fixtureMode)
     try
     {
         mapasPropios = MapasPropios.Preparar(GameData.FindDataDir(), MapasPropios.Carpetas(AppContext.BaseDirectory),
-            Path.Combine(AppContext.BaseDirectory, "data", "mundo-con-mapas"), Console.Out);
+            Path.Combine(AppContext.BaseDirectory, "data", "mundo-con-mapas"), Console.Out, conCriaturas: serverIni.EditorDeMapas);
     }
     catch (Exception ex)
     {
@@ -937,7 +937,7 @@ if (habraWeb)
         soloEscritorio: soloEscritorio, descargaEscritorio: serverIni.DescargaEscritorio,
         compilacion: Actualizador.IdInstalado(AppContext.BaseDirectory) ?? "",
         volverAlHogar: serverIni.VolverAlHogarAlMorir, nombre: serverIni.NombreDelServidor,
-        editor: new CoverAO.Server.Net.DatosDelEditor(gameData.SourceDir, mapasPropios?.Numeros),
+        editor: CoverAO.Server.Net.DatosDelEditor.SiSeContestan(serverIni.EditorDeMapas, gameData.SourceDir, mapasPropios?.Numeros),
         mapasPropios: mapasPropios?.Cliente,
         ranking: paginaPublica is null ? null : paginaPublica.RankingJson).RunAsync(cts.Token);
 }

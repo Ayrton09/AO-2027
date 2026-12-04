@@ -153,6 +153,7 @@ inservibles. Los cambios se aplican al reiniciar. Plantilla comentada:
 | `VolverAlHogarAlMorir` | al morir, el aviso de muerte ofrece **volver como fantasma al hogar** (la última ciudad elegida con el sacerdote, el `/HOGAR`), como la runa estando muerto. No vale preso, ni si el hogar es el dungeon de novatos y ya no lo sos. **0 = como el original**; **el ejemplo lo trae en 1** |
 | `DestinoDeLosPortales` | cada **portal dice a dónde lleva**: un cartel arriba con el nombre del mapa y el texto al clickearlo ("Teleport a Nix"). En el original se llaman "Teleport" a secas. **Viene en 1**; con 0, como el original |
 | `LluviaBajoTecho` | si **llueve también bajo techo y en las cuevas**. **Viene en 0**: la lluvia se corta en las cuevas y se desvanece al entrar bajo techo; con 1 llueve en todos lados, como el original |
+| `EditorDeMapas` | si el server contesta los **datos con que el editor de mapas abre los mapas del juego**: qué objeto hay en cada baldosa y cuántos, los triggers, dónde nace cada criatura y la ficha de cada mapa. No piden cuenta, así que con mapas propios o la data cambiada cualquiera los puede leer. **Viene en 1**; con 0 el editor sigue abriendo archivos y creando mapas nuevos, pero no abre los del juego. Lo que el juego dibuja (gráficos, bloqueos, salidas, lo que está bajo techo) se sigue viendo igual, porque el cliente lo necesita. Se lee al arrancar. |
 | `VidaMinimaDeJefe` | desde cuánta **vida máxima** una criatura hostil que da experiencia es un **jefe**: el cliente muestra su vida en una **barra grande arriba de la pantalla** mientras está a la vista. **Viene en 50000** (los dragones grandes, los gólems, los yetis, el Guardián y otros 16); con 0 no hay barra y el servidor no manda el paquete, que el original no tiene |
 | `MinutosEntreTesoros` | cada cuántos minutos aparece un **tesoro escondido**: un cofre en un lugar al azar de un mapa de campo, al lado de donde nacen las criaturas. El server avisa a todos en qué mapa está y el primero que le hace doble clic se lo lleva. `0` = sin tesoros. Viene en **120** |
 | `MinutosDelTesoro` | cuántos minutos dura el tesoro sin que nadie lo abra antes de perderse. Viene en **60** |
@@ -281,6 +282,8 @@ El editor de mapas de la app exporta un archivo `.json` por mapa. Para usarlo en
 1. Creá la carpeta `mapas` al lado del ejecutable (en Docker, `data/mapas`).
 2. Copiá ahí los archivos tal como los exportó el editor, sin cambiarles nada. El nombre no importa.
 3. Reiniciá el servidor.
+
+Si no querés que cualquiera pueda leer qué objeto hay en cada baldosa, los triggers y dónde nace cada criatura de tus mapas, poné `EditorDeMapas=0` en el `Server.ini`. Los mapas se siguen viendo en el juego, y lo que el juego dibuja (gráficos, bloqueos, salidas) sigue a la vista.
 
 Al arrancar, el servidor revisa cada archivo y dice cuáles usa:
 

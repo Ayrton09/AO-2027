@@ -91,11 +91,14 @@ public class LasFaccionesDelMundoTests : IDisposable
     private bool Dijo(Transporte t, Npc npc, string texto) => t.Recibio(ServerMessages.ChatOverHead(texto, npc.CharIndex));
 
     /// <summary>Lo que se le manda a la sesión llega al transporte por su cola de envío: se espera a que aparezca (con tope).</summary>
-    private static async Task<bool> DijoEsperando(Transporte t, Npc npc, string texto)
+    private static Task<bool> DijoEsperando(Transporte t, Npc npc, string texto) =>
+        LlegoEsperando(() => t.Recibio(ServerMessages.ChatOverHead(texto, npc.CharIndex)));
+
+    /// <summary>Lo mismo para cualquier cosa que tenga que aparecer en el transporte.</summary>
+    private static async Task<bool> LlegoEsperando(Func<bool> llego)
     {
-        var paquete = ServerMessages.ChatOverHead(texto, npc.CharIndex);
-        for (int i = 0; i < 150 && !t.Recibio(paquete); i++) await Task.Delay(20);
-        return t.Recibio(paquete);
+        for (int i = 0; i < 150 && !llego(); i++) await Task.Delay(20);
+        return llego();
     }
 
     public static IEnumerable<object[]> Progresiones => new[]
@@ -170,8 +173,8 @@ public class LasFaccionesDelMundoTests : IDisposable
         await DobleClic(s, jerek);
 
         // Sólo ASCII: el texto viaja en la página de códigos del protocolo, no en UTF-8.
-        Assert.Contains(t.De(ServerPacketId.ChatOverHead), x => x.AsSpan().IndexOf("para recibir tu pr"u8) >= 0
-                                                             || x.AsSpan().IndexOf("tengo trabajo para darte"u8) >= 0);
+        Assert.True(await LlegoEsperando(() => t.De(ServerPacketId.ChatOverHead).Any(x => x.AsSpan().IndexOf("para recibir tu pr"u8) >= 0
+                                                             || x.AsSpan().IndexOf("tengo trabajo para darte"u8) >= 0)));
         Assert.False(Dijo(t, jerek, "Ya perteneces a las tropas reales, ve a combatir enemigos."));
     }
 
@@ -184,7 +187,8 @@ public class LasFaccionesDelMundoTests : IDisposable
 
         await DobleClic(s, jerek);
 
-        Assert.True(t.Recibio(ServerMessages.LocaleMsg(8)));
+        Assert.True(await LlegoEsperando(() => t.Recibio(ServerMessages.LocaleMsg(8))),
+            "no llegó el 'estás muy lejos'; llegó: " + string.Join(" ", t.Recibidos.Select(x => Convert.ToHexString(x))));
         Assert.Equal(Player.StatusCiudadano, p.FactionStatus);
     }
 

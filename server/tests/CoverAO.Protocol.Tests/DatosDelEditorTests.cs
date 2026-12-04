@@ -16,6 +16,34 @@ public class DatosDelEditorTests
     private static readonly GameData Datos = GameData.Load();
 
     [Fact]
+    public void Con_EditorDeMapas_en_0_el_server_no_los_contesta()
+    {
+        static ServerIni Ini(string texto = "") => ServerIni.Desde(IniFile.Parse("[INIT]\n" + texto), "test.ini");
+        Assert.True(Ini().EditorDeMapas);
+        Assert.False(Ini("EditorDeMapas=0\n").EditorDeMapas);
+        Assert.Contains("EditorDeMapas", ServerIni.ClavesConocidas);
+        Assert.NotNull(DatosDelEditor.SiSeContestan(Ini().EditorDeMapas, Datos.SourceDir)!.Indice());
+        Assert.Null(DatosDelEditor.SiSeContestan(Ini("EditorDeMapas=0\n").EditorDeMapas, Datos.SourceDir));
+    }
+
+    /// <summary>La clave llega a los dos lugares que sirven esos datos: sin esto en <c>Program.cs</c> no apaga nada.</summary>
+    [Fact]
+    public void El_arranque_le_pasa_la_clave_al_editor_y_a_los_mapas_propios()
+    {
+        string? programa = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null && programa is null; dir = dir.Parent)
+        {
+            var cand = Path.Combine(dir.FullName, "server", "src", "CoverAO.Server", "Program.cs");
+            if (File.Exists(cand)) programa = File.ReadAllText(cand);
+        }
+        Assert.NotNull(programa);
+        Assert.Contains("DatosDelEditor.SiSeContestan(serverIni.EditorDeMapas,", programa);
+        Assert.DoesNotContain("new CoverAO.Server.Net.DatosDelEditor(", programa);
+        Assert.DoesNotContain("new DatosDelEditor(", programa);
+        Assert.Matches(@"MapasPropios\.Preparar\([^;]*conCriaturas: serverIni\.EditorDeMapas\)", programa);
+    }
+
+    [Fact]
     public void El_mapa_trae_objetos_triggers_criaturas_y_ficha()
     {
         var editor = new DatosDelEditor(Datos.SourceDir);

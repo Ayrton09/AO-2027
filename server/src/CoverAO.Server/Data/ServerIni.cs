@@ -165,6 +165,17 @@ public sealed class ServerIni
     public bool LluviaBajoTecho { get; private set; }
 
     /// <summary>
+    /// REGLA DE LA CASA, <c>EditorDeMapas</c> (default <b>1</b>): si el server contesta los datos que usa el editor de mapas
+    /// para abrir los mapas del juego (<c>api/editor/</c>, ver <see cref="Net.DatosDelEditor"/>): qué objeto hay en cada
+    /// baldosa y cuántos, todos los triggers, dónde nace cada criatura y la ficha de cada mapa. No piden cuenta, así que con
+    /// mapas propios o la data cambiada cualquiera los puede leer. Con 0 no se contestan, y el dibujo de los mapas propios
+    /// (<c>api/mapas/</c>) sale sin las criaturas (<see cref="MapasPropios.Preparar"/>): el editor sigue abriendo archivos y
+    /// creando mapas nuevos, pero no abre los del juego. Lo que el juego dibuja sigue a la vista de cualquiera, porque el
+    /// cliente lo necesita: los gráficos de cada baldosa, los bloqueos, las salidas y lo que está bajo techo. Se lee al arrancar.
+    /// </summary>
+    public bool EditorDeMapas { get; private set; } = true;
+
+    /// <summary>
     /// REGLA DE LA CASA — <c>VidaMinimaDeJefe</c> (default <b>50000</b>): desde cuánta vida máxima una criatura hostil que da
     /// experiencia es un JEFE, y el cliente web muestra su vida en una barra grande arriba de la pantalla mientras está a la
     /// vista. Con 50.000 son 16: los dragones grandes y el Rey Dragón, Garveloth, los gólems, los yetis, el Guardián, el
@@ -288,7 +299,7 @@ public sealed class ServerIni
         "MinutosGuardarUsuarios", "MsEntreConsultas", "VolverAlHogarAlMorir", "MsEntreMensajes", "NavegacionParaCruzar", "Oro",
         "MinutosDeFogata", "OrigenesPermitidos", "ProxyDeConfianza", "OroAlSubirNivel", "OroQueSeCaeAlMorir", "VidaInicial", "PaginaPublica", "PasesDeRinkel", "PasajesPorFaccion", "PersistirSuelo",
         "SoloEscritorio", "DescargaEscritorio", "BuscarActualizaciones",
-        "LluviaBajoTecho", "PorcentajeLluvia",
+        "LluviaBajoTecho", "PorcentajeLluvia", "EditorDeMapas",
         "ModoEspectador", "PrestamoDelBanco", "PuedeCrearPersonajes", "PuertoWebSocketPublico", "QuitarEquipoNovato", "RafagaDeConsultas",
         "RafagaDeMensajes", "RafagaDePaquetes", "ServerSoloGMs", "StartPort", "VidaMinimaDeJefe",
         "MinutosEntreTesoros", "MinutosDelTesoro", "OroDelTesoroMinimo", "OroDelTesoroMaximo", "ProbabilidadObjetoDelTesoro",
@@ -1518,6 +1529,7 @@ public sealed class ServerIni
         cfg.DestinoDeLosPortales = ini.GetInt("INIT", "DestinoDeLosPortales", 1) != 0;
         cfg.VolverAlHogarAlMorir = ini.GetInt("INIT", "VolverAlHogarAlMorir", 0) != 0;
         cfg.LluviaBajoTecho = ini.GetInt("INIT", "LluviaBajoTecho", 0) != 0;
+        cfg.EditorDeMapas = ini.GetInt("INIT", "EditorDeMapas", 1) != 0;
         // 0 apaga; un negativo también (no hay jefes "de menos vida que ninguna").
         cfg.VidaMinimaDeJefe = Math.Max(0, ini.GetInt("INIT", "VidaMinimaDeJefe", 50_000));
         cfg.MinutosEntreTesoros = Math.Clamp(ini.GetInt("INIT", "MinutosEntreTesoros", 120), 0, 10_080);

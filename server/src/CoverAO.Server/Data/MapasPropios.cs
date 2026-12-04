@@ -50,7 +50,10 @@ public sealed class MapasPropios
 
     /// <summary>Arma la data con los mapas propios. Devuelve null si no hay ninguno que se pueda usar: el server carga la data
     /// de siempre.</summary>
-    public static MapasPropios? Preparar(string? dirData, IEnumerable<string> carpetas, string destino, TextWriter log)
+    /// <param name="conCriaturas">Si el dibujo del cliente lleva dónde nace cada criatura (<c>[INIT] EditorDeMapas</c>). El
+    /// juego no lo usa: lo lee el visor de mapas. Sin eso, las criaturas van sólo a la tabla del server.</param>
+    public static MapasPropios? Preparar(string? dirData, IEnumerable<string> carpetas, string destino, TextWriter log,
+                                         bool conCriaturas = true)
     {
         var archivos = carpetas.Where(Directory.Exists)
             .SelectMany((c) => Directory.GetFiles(c, "*.json").Order(StringComparer.OrdinalIgnoreCase))
@@ -102,7 +105,7 @@ public sealed class MapasPropios
                     continue;
                 }
                 var copias = tablas.ToDictionary((t) => t.Key, (t) => (JsonObject)t.Value.DeepClone());
-                var dibujo = Aplicar(m!, k, copias, cat);
+                var dibujo = Aplicar(m!, k, copias, cat, conCriaturas);
                 foreach (var (t, obj) in copias) tablas[t] = obj;
                 cliente[numero] = dibujo;
                 log.WriteLine($"Mapa propio: {numero} ({m!["info"]?["name"]?.GetValue<string>()}) desde mapas/{nombre}.");
@@ -257,7 +260,7 @@ public sealed class MapasPropios
     // ── APLICAR ────────────────────────────────────────────────────────────────────────────────────────────────
     /// <summary>Pone el mapa en las tablas y devuelve su <c>mapN.json</c> del cliente. Lo mismo que <c>aplicar</c> de
     /// aplicar-mapa.mjs.</summary>
-    internal static byte[] Aplicar(JsonObject m, string k, Dictionary<string, JsonObject> tablas, Catalogos cat)
+    internal static byte[] Aplicar(JsonObject m, string k, Dictionary<string, JsonObject> tablas, Catalogos cat, bool conCriaturas = true)
     {
         int V(JsonNode? e, int i) => Entero(((JsonArray)e!)[i])!.Value;
         JsonArray Copia(string clave) => (JsonArray)Lista(m, clave).DeepClone();
@@ -273,7 +276,7 @@ public sealed class MapasPropios
                 .Select((o) => (JsonNode)new JsonArray(V(o, 0), V(o, 1), cat.GrhDe[V(o, 2)])).ToArray()),
             ["bajoTecho"] = new JsonArray(triggers.Where((t) => EsBajoTecho(V(t, 2))).Select((t) => (JsonNode)new JsonArray(V(t, 0), V(t, 1))).ToArray()),
             ["luces"] = Copia("luces"), ["particulas"] = Copia("particulas"),
-            ["npcs"] = Copia("npcs"), ["exits"] = Copia("exits"), ["blocked"] = Copia("blocked"),
+            ["npcs"] = conCriaturas ? Copia("npcs") : new JsonArray(), ["exits"] = Copia("exits"), ["blocked"] = Copia("blocked"),
             ["name"] = info["name"]!.GetValue<string>(),
             ["zone"] = info["zone"]?.DeepClone(),
             ["baseLight"] = Entero(info["baseLight"]) ?? 0,

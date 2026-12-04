@@ -89,6 +89,12 @@ DestinoDeLosPortales=1
 ; Al morir, el aviso ofrece volver como fantasma al hogar (la ultima ciudad elegida con el sacerdote),
 ; como la runa estando muerto (1), o no (0, como el original).
 VolverAlHogarAlMorir=1
+; El server contesta los datos con que el editor de mapas abre los mapas del juego (1) o no (0):
+; que objeto hay en cada baldosa y cuantos, los triggers, donde nace cada criatura y la ficha del mapa.
+; No piden cuenta: con mapas propios o la data cambiada, cualquiera los puede leer.
+; Con 0 el editor sigue abriendo archivos y creando mapas nuevos, pero no abre los del juego.
+; Lo que el juego dibuja (graficos, bloqueos, salidas) se sigue viendo igual. Se lee al arrancar.
+EditorDeMapas=1
 ; Si llueve tambien bajo techo y en las cuevas (1, como el original) o no (0).
 LluviaBajoTecho=0
 ; Desde cuanta vida maxima una criatura hostil es un JEFE y muestra su vida en una barra

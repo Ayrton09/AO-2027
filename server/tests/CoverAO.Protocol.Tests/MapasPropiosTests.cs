@@ -101,6 +101,20 @@ public class MapasPropiosTests : IDisposable
     }
 
     [Fact]
+    public void Con_EditorDeMapas_en_0_el_dibujo_sale_sin_las_criaturas_y_el_server_las_tiene()
+    {
+        var m = ComoLoExporta(34);
+        m["npcs"]!.AsArray().Add(new JsonArray(75, 75, 51));
+        Poner("mapa-34-Nix.json", m);
+        var r = MapasPropios.Preparar(Datos.SourceDir, new[] { Carpeta }, Destino, TextWriter.Null, conCriaturas: false);
+        Assert.NotNull(r);
+        var c = JsonNode.Parse(r!.Cliente[34])!.AsObject();
+        Assert.Empty(c["npcs"]!.AsArray());
+        Assert.NotEmpty(c["blocked"]!.AsArray());   // lo que el juego dibuja sigue estando
+        Assert.Contains(GameData.Load(null, r.DirDeLaData).MapSpawns[34], (s) => s.X == 75 && s.Y == 75 && s.NpcIndex == 51);
+    }
+
+    [Fact]
     public void Un_cambio_llega_a_las_tablas_y_al_dibujo()
     {
         var m = ComoLoExporta(34);

@@ -10,8 +10,9 @@ namespace CoverAO.Server.Net;
 /// (<c>MapObjects</c>, <c>MapTriggers</c>, <c>MapSpawns</c>, <c>MapInfo</c>) tal como están en disco, que es lo mismo que escribe la herramienta
 /// que aplica un mapa editado (<c>client-web/tools/mapas/aplicar-mapa.mjs</c>): así lo que se abre es lo que se va a guardar.
 ///
-/// <para>Es de sólo lectura y es la misma data que está en el repositorio público, así que no pide permiso. Se lee la
-/// primera vez que alguien abre el editor y queda en memoria (son unos pocos MB).</para>
+/// <para>Es de sólo lectura y no pide permiso: con la data que vino con el server es la misma del repositorio público. Con
+/// mapas propios o la data cambiada ya no lo es, y el que no quiera mostrarla lo apaga con <c>[INIT] EditorDeMapas=0</c>
+/// (<see cref="SiSeContestan"/>). Se lee la primera vez que alguien abre el editor y queda en memoria (son unos pocos MB).</para>
 /// </summary>
 public sealed class DatosDelEditor
 {
@@ -28,6 +29,11 @@ public sealed class DatosDelEditor
         _dir = carpetaDeLaData;
         _propios = propios ?? Array.Empty<int>();
     }
+
+    /// <summary>Los datos del editor si el server los contesta (<c>[INIT] EditorDeMapas</c>), o null: sin ellos
+    /// <c>api/editor/</c> responde 404.</summary>
+    public static DatosDelEditor? SiSeContestan(bool editorDeMapas, string? carpetaDeLaData, IReadOnlyList<int>? propios = null) =>
+        editorDeMapas ? new DatosDelEditor(carpetaDeLaData, propios) : null;
 
     /// <summary>Los objetos, los triggers y la ficha del mapa <paramref name="numero"/>, o null si el mapa no existe.</summary>
     public string? Mapa(int numero)
