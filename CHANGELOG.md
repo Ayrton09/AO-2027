@@ -17,6 +17,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 - Los que pelean con magia caminan entre un hechizo y el siguiente: el Mago se aleja mientras vuelve el hechizo, el que persigue se arrima y el Clérigo, el Paladín y el Asesino se ponen al lado del que dejaron quieto. Antes se quedaban parados después de cada hechizo.
 - El renegado con el hogar entre guardias que lo atacan no pide que lo revivan ahí: vuelve a revivir a la ciudad neutral y se cambia el hogar.
 - En el mapa donde los deja la runa no la usan para salir de un encierro: caían en el mismo lugar y la volvían a usar sin parar.
+- El que se quedó sin plata ni pociones y no tiene nada flojo cerca, como en la isla de Tiama, caza igual lo que cazaría con pociones: antes se quedaba parado en la ciudad sin poder salir de ahí.
 
 ## 1.1.18 (2026-12-05)
 

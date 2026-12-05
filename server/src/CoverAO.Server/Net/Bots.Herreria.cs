@@ -47,7 +47,7 @@ public sealed partial class Bot
     {
         if (!EsFabricanteMetalurgico && !evitaLoDelHueco) return new(PeligrosALaVista(s));
         int vida = s.VidaMaxima, nivel = s.Nivel;
-        bool pociones = PocionesDeVida(s) >= PocionesParaPelear;
+        bool pociones = SeAnimaComoConPociones(s);
         bool antidoto = AntidotosDe(s) > 0;
         return s.DondeEstan(f => EsPeligroso(f, vida, nivel, pociones, antidoto)
             || EsDelHueco(f, vida, nivel, pociones, antidoto));

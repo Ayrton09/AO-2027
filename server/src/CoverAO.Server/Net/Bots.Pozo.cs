@@ -47,6 +47,51 @@ public sealed partial class Bot
             .ToList();
     }
 
+    /// <summary>
+    /// ¿ELIGE PRESA Y PELIGRO COMO SI TUVIERA POCIONES? Si las tiene, o si es el arruinado sin nada flojo al alcance
+    /// (<see cref="ArruinadoSinNadaFlojo"/>). Lo que lo hace huir con la vida en rojo (<see cref="AsustaConLaVidaEnRojo"/>,
+    /// <see cref="ComoHuye"/>) y el entrenamiento siguen mirando las pociones de verdad.
+    /// </summary>
+    private bool SeAnimaComoConPociones(SentidosDelBot s) => PocionesDeVida(s) >= PocionesParaPelear || ArruinadoSinNadaFlojo(s);
+
+    /// <summary>
+    /// EL ARRUINADO SIN NADA FLOJO AL ALCANCE CAZA IGUAL (decisión del autor, 05/12): sin plata (<see cref="PlataDelPozo"/>), sin pociones y
+    /// sin una presa de las de siempre a <see cref="Navegante.TopeDeMapas"/> mapas, toma como presa lo que con pociones lo sería. Salió de
+    /// los Ladrones de Tiama de la base del tester: en la isla sólo nacen el Lobo Invernal (225 de vida, pega 15-40) y el Huargo de Nieve
+    /// (pega 110-120), y sin pociones los dos son peligrosos; con 0 a 5 monedas y el préstamo ya pedido no tenían presa, comida, pociones
+    /// ni con qué pagar el pasaje (corrida `isla1`: sin pociones, ninguna presa en los diez mapas de la isla). Con la regla, en `isla2`
+    /// (15 minutos a x50) la copia de Tania cazó lobos en el 222 con 9 pociones y pasó de 5 a 121 mil monedas; la de Tadeo, con 3 de
+    /// Combate sin armas y sin arma, no los lastimó. Morir no le cuesta nada: no tiene oro ni equipo. Se mira una vez por minuto y mapa.
+    /// </summary>
+    public static bool SinPlataNiPociones(int pociones, int plata) => pociones < PocionesParaPelear && plata < PlataDelPozo;
+
+    /// <summary>
+    /// ¿HAY ALGUNA PRESA DE LAS DE SIEMPRE (la cuenta sin pociones) en un mapa al que se llega, a <see cref="Navegante.TopeDeMapas"/>? Mira
+    /// sólo que exista en algún lado, no los filtros del coto (el cupo, cruzar con peligro, <see cref="SeCazaAhi"/>): el que tiene una
+    /// detrás de un mapa peligroso o en un coto lleno no cuenta como arruinado sin nada flojo.
+    /// </summary>
+    public static bool HayPresaFloja(Navegante mapas, int mapa, (byte X, byte Y) desde, Func<int, bool> esPresaSinPociones,
+                                     Func<int, bool>? pisable) =>
+        mapas.DondeHay(mapa, desde, esPresaSinPociones, null, pisable) is not null;
+
+    private bool ArruinadoSinNadaFlojo(SentidosDelBot s)
+    {
+        if (!SinPlataNiPociones(PocionesDeVida(s), PlataDe(s))) return false;
+        long ahora = Environment.TickCount64;
+        if (_arruinadoMiradoEn == s.Mapa && ahora < _arruinadoHasta) return _arruinadoSinNadaFlojo;
+        int vida = s.VidaMaxima, nivel = s.Nivel;
+        bool curaVeneno = AntidotosDe(s) > 0;
+        _arruinadoSinNadaFlojo = !HayPresaFloja(_entorno.Mapas, s.Mapa, s.Posicion, f => EsPresa((short)f, vida, nivel, false, curaVeneno),
+                                                Pisable(s));
+        _arruinadoMiradoEn = s.Mapa;
+        _arruinadoHasta = ahora + 60_000;
+        return _arruinadoSinNadaFlojo;
+    }
+
+    private bool _arruinadoSinNadaFlojo;
+    private int _arruinadoMiradoEn = -1;
+    private long _arruinadoHasta;
+
     private bool FaltaComida(SentidosDelBot s) => s.Suma(ComidaPropia) < ComidaMinima;
     private bool FaltaBebida(SentidosDelBot s) => s.Suma(BebidaPropia) < BebidaMinima;
 
