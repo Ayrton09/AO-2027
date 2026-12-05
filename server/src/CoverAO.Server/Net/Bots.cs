@@ -886,8 +886,9 @@ public sealed partial class Bot
                 _pagaPrimeroProvisiones = false;
                 // Y EL MAPA DONDE CAYÓ QUEDA ANOTADO: ver `MuertesPorMapa`.
                 AnotarLaMuerte(sentidos);
-                // NO ENTRE GUARDIAS QUE VAN POR ÉL: revivía al lado del sacerdote y lo volvían a matar (ver `HogarEntreGuardias`).
-                if (Environment.TickCount64 >= proximaResurreccion && !HayGuardiaQueLoAtaca(sentidos.Mapa))
+                // NO ENTRE GUARDIAS QUE VAN POR ÉL, si la vuelta lo lleva a otro lado: revivía al lado del sacerdote y lo volvían a matar
+                // (ver `HogarEntreGuardias`). Si la vuelta también es entre guardias (`VolverALaNeutral=0`), revive igual: no hay otra salida.
+                if (Environment.TickCount64 >= proximaResurreccion && !(HayGuardiaQueLoAtaca(sentidos.Mapa) && !HogarEntreGuardias()))
                 {
                     proximaResurreccion = Environment.TickCount64 + PruebaRevivirMs;
                     PedirResurreccion(transporte, sentidos);
@@ -5159,8 +5160,6 @@ public sealed partial class Bot
     {
         if (++_viajesAlTemploFallidos < ViajesAntesDeVolverAlHogar) return;
         _viajesAlTemploFallidos = 0;
-        // Con el hogar entre guardias, ahí no: ver `HogarEntreGuardias`.
-        if (HogarEntreGuardias()) return;
         transporte.Mandar(Paquete(ClientPacketId.RegresarHogar, _ => { }));
     }
 
@@ -5202,7 +5201,7 @@ public sealed partial class Bot
         }
         // Sin el bando todavía (el `MiniStats` no llegó), nada: sin bando ningún mercader le vende.
         if (_volvioAlHogarDeMuerto || _miBando == 0 || Environment.TickCount64 < _proximoRegresoAlHogar
-            || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0 || HogarEntreGuardias()) return false;
+            || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0) return false;
         _volvioAlHogarDeMuerto = true;
         if (!_hayPuebloDesde.TryGetValue(sentidos.Mapa, out bool hay))
             _hayPuebloDesde[sentidos.Mapa] = hay = HayPuebloQueLeVendaDesde(_entorno.Mapas, _entorno.Datos, _entorno.Ini, _miBando,
@@ -5240,9 +5239,9 @@ public sealed partial class Bot
         if (!_entorno.Datos.IsPkMap(sentidos.Mapa))
         {
             // SALVO EN EL MAPA DONDE LO DEJA LA RUNA, donde no lo saca de ningún lado. En la base del tester del 05/12 (1.1.18) tres
-            // Ladrones de Tiama sin plata ni arma, sin coto, la usaban cada pocos segundos: en una corrida de 15 minutos con ellos, Lira
-            // (Tadeo) la usó 12 veces y Petra (Tania) 8, siempre desde el 218 y para caer en el 218.
-            if (_entorno.HogarDe(Nombre) is not { } hogar || Cities.SpawnTile(hogar).Map != sentidos.Mapa)
+            // Ladrones de Tiama sin plata ni arma, sin coto, la usaban cada pocos segundos: en una corrida de 15 minutos con ellos
+            // (`tiama1`, sobre la 1.1.18), Lira (Tadeo) la usó 43 veces y Petra (Tania) 31, siempre desde el 218 y para caer en el 218.
+            if (CiudadDeLaRuna() is not { } ciudad || Cities.SpawnTile(ciudad).Map != sentidos.Mapa)
                 UsarLaRuna(transporte, sentidos);
             return false;
         }
@@ -5280,7 +5279,7 @@ public sealed partial class Bot
     private WorldPos? DondeLoDejaLaRuna(SentidosDelBot sentidos, int nivel)
     {
         if (sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) == 0) return null;
-        if (_entorno.HogarDe(Nombre) is not { } hogar) return null;
+        if (CiudadDeLaRuna() is not { } hogar) return null;
         var casa = Cities.SpawnTile(hogar);
         if (nivel >= GameLimits.NewbieMaxLevel
             && string.Equals(_entorno.Datos.MapZone(casa.Map)?.Trim(), "NEWBIE", StringComparison.OrdinalIgnoreCase)) return null;

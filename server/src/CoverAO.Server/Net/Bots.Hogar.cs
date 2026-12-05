@@ -89,9 +89,14 @@ public sealed partial class Bot
 
     /// <summary>¿Adonde lo llevan la runa y la vuelta del muerto hay guardias que van por él? Con la regla de la casa
     /// <c>VolverALaNeutral</c> el servidor lo lleva a una neutral (<see cref="PacketDispatcher.CiudadDeLaVuelta"/>), y entonces no.</summary>
-    private bool HogarEntreGuardias() =>
-        _miBando != 0 && _entorno.HogarDe(Nombre) is { } hogar
-        && HogarEntreGuardias(PacketDispatcher.CiudadDeLaVuelta(hogar, _miBando, _miNivel, _entorno.Datos, _entorno.Ini), HayGuardiaQueLoAtaca);
+    private bool HogarEntreGuardias() => _miBando != 0 && HogarEntreGuardias(CiudadDeLaRuna(), HayGuardiaQueLoAtaca);
+
+    /// <summary>La ciudad adonde lo llevan la runa y la vuelta del muerto: su hogar, o la neutral de
+    /// <see cref="PacketDispatcher.CiudadDeLaVuelta"/>. Sin el bando todavía, el hogar.</summary>
+    private byte? CiudadDeLaRuna() =>
+        _entorno.HogarDe(Nombre) is not { } hogar ? null
+        : _miBando == 0 ? hogar
+        : PacketDispatcher.CiudadDeLaVuelta(hogar, _miBando, _miNivel, _entorno.Datos, _entorno.Ini);
 
     /// <summary>¿El hogar que tiene puesto está entre guardias que van por él? Aunque la vuelta lo lleve a otra ciudad, ése lo
     /// cambia (<see cref="PonerElHogarAsync"/>) y, muerto, vuelve enseguida (<see cref="VuelveAlHogarDeMuerto"/>).</summary>

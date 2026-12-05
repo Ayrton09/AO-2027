@@ -210,8 +210,8 @@ GuardiasImperialesAtacanA=Renegado, Republicano, Caos, Milicia
 GuardiasRepublicanosAtacanA=Renegado, Ciudadano, Caos, Armada
 GuardiasDelCaosAtacanA=Ciudadano, Republicano, Armada, Milicia
 ; 1 = la runa y el /HOGAR del muerto que te llevarian a una ciudad cuyos guardias
-; te atacan (el renegado con el hogar en Ullathorpe) te llevan a la ciudad neutral
-; mas cercana. 0 = como el original: a tu hogar.
+; te atacan (el renegado con el hogar en Ullathorpe) te llevan a una ciudad neutral
+; (Rinkel desde Ullathorpe o Illiandor). 0 = como el original: a tu hogar.
 VolverALaNeutral=1
 
 ; --- Bots --------------------------------------------------------------------

@@ -6,7 +6,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 ### Juego
 
-- El que tiene el hogar en una ciudad cuyos guardias lo atacan, como el renegado que lo eligió en Ullathorpe siendo ciudadano, vuelve con la runa, o de muerto con el /HOGAR, a la ciudad neutral más cercana, con un aviso. Antes revivía entre los guardias que lo mataban.
+- El que tiene el hogar en una ciudad cuyos guardias lo atacan, como el renegado que lo eligió en Ullathorpe siendo ciudadano, vuelve con la runa, o de muerto con el /HOGAR, a una ciudad neutral de su misma tierra, o a Rinkel si no hay ninguna, con un aviso. Desde Ullathorpe o Illiandor es Rinkel. Antes revivía entre los guardias que lo mataban.
 
 ### Servidores
 

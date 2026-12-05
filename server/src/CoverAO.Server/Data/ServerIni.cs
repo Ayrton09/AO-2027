@@ -948,7 +948,7 @@ public sealed class ServerIni
 
     /// <summary>
     /// REGLA DE LA CASA — <c>VolverALaNeutral</c> (default <b>1</b>, PRENDIDA; decisión del autor del 05/12): la runa y el
-    /// <c>/HOGAR</c> del muerto que llevarían a una ciudad cuyos guardias lo atacan lo llevan a la ciudad neutral más cercana. El
+    /// <c>/HOGAR</c> del muerto que llevarían a una ciudad cuyos guardias lo atacan lo llevan a una neutral (la de la tierra del hogar, Rinkel primero, o Rinkel). El
     /// hogar se elige con el bando de ese momento, y el que después se hace renegado matando lo conserva (el original sólo lo pasa a
     /// Rinkel al renunciar a la ciudadanía): volvía a revivir entre los guardias que lo mataban. En la base del tester de la 1.1.18,
     /// tres renegados con el hogar en Ullathorpe o Illiandor sumaban 1.309 muertes. Con 0, como el original. Ver
