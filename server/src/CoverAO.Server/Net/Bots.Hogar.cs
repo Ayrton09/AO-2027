@@ -87,7 +87,15 @@ public sealed partial class Bot
     public static bool HogarEntreGuardias(byte? ciudad, Func<int, bool> hayGuardiaQueLoAtaca) =>
         ciudad is { } c && (hayGuardiaQueLoAtaca(Cities.SpawnTile(c).Map) || hayGuardiaQueLoAtaca(Cities.DeadTile(c).Map));
 
-    private bool HogarEntreGuardias() => HogarEntreGuardias(_entorno.HogarDe(Nombre), HayGuardiaQueLoAtaca);
+    /// <summary>¿Adonde lo llevan la runa y la vuelta del muerto hay guardias que van por él? Con la regla de la casa
+    /// <c>VolverALaNeutral</c> el servidor lo lleva a una neutral (<see cref="PacketDispatcher.CiudadDeLaVuelta"/>), y entonces no.</summary>
+    private bool HogarEntreGuardias() =>
+        _miBando != 0 && _entorno.HogarDe(Nombre) is { } hogar
+        && HogarEntreGuardias(PacketDispatcher.CiudadDeLaVuelta(hogar, _miBando, _miNivel, _entorno.Datos, _entorno.Ini), HayGuardiaQueLoAtaca);
+
+    /// <summary>¿El hogar que tiene puesto está entre guardias que van por él? Aunque la vuelta lo lleve a otra ciudad, ése lo
+    /// cambia (<see cref="PonerElHogarAsync"/>) y, muerto, vuelve enseguida (<see cref="VuelveAlHogarDeMuerto"/>).</summary>
+    private bool HogarPuestoEntreGuardias() => _miBando != 0 && HogarEntreGuardias(_entorno.HogarDe(Nombre), HayGuardiaQueLoAtaca);
 
     /// <summary>¿Tiene una runa que lo lleve a casa sin dejarlo entre guardias? Ver <see cref="HogarEntreGuardias"/>.</summary>
     private bool TieneRunaQueSirve(SentidosDelBot sentidos) =>

@@ -293,7 +293,7 @@ public sealed class ServerIni
         "GolpeParalizanteDado", "GolpeParalizanteDadoGladiadorBardo",
         "GolpeParalizanteVueltas", "GolpeParalizanteVueltasPvP", "HipocamposEnMarAbierto",
         "GuardiasAtacan", "GuardiasAtacanNewbies", "GuardiasDelCaosAtacanA", "GuardiasImperialesAtacanA",
-        "GuardiasPersiguen", "GuardiasRepublicanosAtacanA",
+        "GuardiasPersiguen", "GuardiasRepublicanosAtacanA", "VolverALaNeutral",
         "IdleLimit", "LimiteConexionesPorIp", "LogDias", "MaxPaquetesPorSegundo", "TrampasParaBanear", "TrampasParaEchar",
 "CuentasNuevasPorIp", "DestinoDeLosPortales", "MaxPersonajesPorIp", "MaxUsers", "MetamorfosisDelDruida", "MinutosBackup", "MinutosDeClima", "MinutosDelDia",
         "MinutosGuardarUsuarios", "MsEntreConsultas", "VolverAlHogarAlMorir", "MsEntreMensajes", "NavegacionParaCruzar", "Oro",
@@ -946,6 +946,16 @@ public sealed class ServerIni
     /// Republicano"— no caminan nunca.</summary>
     public bool GuardiasPersiguen { get; private set; } = true;
 
+    /// <summary>
+    /// REGLA DE LA CASA — <c>VolverALaNeutral</c> (default <b>1</b>, PRENDIDA; decisión del autor del 05/12): la runa y el
+    /// <c>/HOGAR</c> del muerto que llevarían a una ciudad cuyos guardias lo atacan lo llevan a la ciudad neutral más cercana. El
+    /// hogar se elige con el bando de ese momento, y el que después se hace renegado matando lo conserva (el original sólo lo pasa a
+    /// Rinkel al renunciar a la ciudadanía): volvía a revivir entre los guardias que lo mataban. En la base del tester de la 1.1.18,
+    /// tres renegados con el hogar en Ullathorpe o Illiandor sumaban 1.309 muertes. Con 0, como el original. Ver
+    /// <see cref="Net.PacketDispatcher.CiudadDeLaVuelta"/>.
+    /// </summary>
+    public bool VolverALaNeutral { get; private set; } = true;
+
     /// <summary><c>GuardiasAtacanNewbies</c> (default <b>0</b>): con 0 los guardias no le hacen nada a un newbie
     /// (hasta nivel <see cref="GameLimits.NewbieMaxLevel"/>) aunque sea del bando enemigo. Todo personaje nace
     /// Ciudadano (o Republicano si nace en Illiandor), así que sin esto el recién llegado que entra a la ciudad del
@@ -1547,6 +1557,7 @@ public sealed class ServerIni
         cfg.ObjetosDelTesoro = ObjetosConPeso(ini.GetString("INIT", "ObjetosDelTesoro"));
         cfg.SegundosDelCofreAbierto = Math.Clamp(ini.GetInt("INIT", "SegundosDelCofreAbierto", 60), 5, 3600);
         cfg.GuardiasPersiguen = ini.GetInt("INIT", "GuardiasPersiguen", 1) != 0;
+        cfg.VolverALaNeutral = ini.GetInt("INIT", "VolverALaNeutral", 1) != 0;
         cfg.GuardiasAtacanNewbies = ini.GetInt("INIT", "GuardiasAtacanNewbies", 0) != 0;
         var desconocidas = new List<string>();
         cfg.EnemigosDeLosGuardias = new Dictionary<int, IReadOnlySet<byte>>

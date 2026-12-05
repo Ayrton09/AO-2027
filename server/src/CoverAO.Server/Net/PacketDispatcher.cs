@@ -10651,7 +10651,7 @@ public sealed partial class PacketDispatcher
             if (modo == 2)
             {
                 if (!_ini.VolverAlHogarAlMorir) return;
-                if (DondeVuelveElMuerto(p, _data) is { } destino) WarpUserChar(p, destino, fx: true);
+                if (DondeVuelveElMuerto(p, _data, _ini) is { } destino) { AvisarLaVuelta(session, p); WarpUserChar(p, destino, fx: true); }
                 else if (!p.IsAlive)
                     session.Send(ServerMessages.ConsoleMsg("No tenés un hogar al que volver: elegí uno con el sacerdote de una ciudad (/HOGAR).", FuenteInfo));
                 return;
@@ -10672,11 +10672,42 @@ public sealed partial class PacketDispatcher
     /// <summary>A DÓNDE VUELVE EL MUERTO QUE LO PIDE (regla de la casa <c>VolverAlHogarAlMorir</c>): a la baldosa de los muertos de su
     /// hogar, la misma que la runa (`Cities.DeadTile`). Null si está vivo, si está preso, o si el hogar es el dungeon de novatos y ya no
     /// es novato: de la cuna no se sale graduado.</summary>
-    public static WorldPos? DondeVuelveElMuerto(Player p, GameData data)
+    public static WorldPos? DondeVuelveElMuerto(Player p, GameData data, Data.ServerIni? ini = null)
     {
         if (p.IsAlive || p.JailMinutesLeft > 0) return null;
-        var destino = Cities.DeadTile(p.HomeCity);
+        var destino = Cities.DeadTile(CiudadDeLaVuelta(p.HomeCity, (byte)p.FactionStatus, p.Level, data, ini));
         return EsCunaVedada(p, destino, data) ? null : destino;
+    }
+
+    /// <summary>
+    /// LA CIUDAD A LA QUE LLEVAN LA RUNA Y EL /HOGAR DEL MUERTO (regla de la casa <see cref="Data.ServerIni.VolverALaNeutral"/>): la del
+    /// hogar, salvo que sus guardias vayan por él; entonces la neutral que lo reciba sin guardias que vayan por él, primero las de la
+    /// tierra del hogar (ver <see cref="GameData.MismaTierra"/>) y, entre ésas o si no hay ninguna, Rinkel, el hogar del renegado en el
+    /// original (VB6 Protocol.bas:15566). Desde Ullathorpe y desde Illiandor es Rinkel. Con la regla apagada, el hogar.
+    /// </summary>
+    public static byte CiudadDeLaVuelta(byte hogar, byte faccion, int nivel, GameData data, Data.ServerIni? ini)
+    {
+        if (!(ini?.VolverALaNeutral ?? true)) return hogar;
+        bool VanPorEl(byte ciudad) => HayGuardiaQueVaPor(Cities.SpawnTile(ciudad).Map) || HayGuardiaQueVaPor(Cities.DeadTile(ciudad).Map);
+        bool HayGuardiaQueVaPor(int mapa) => data.MapSpawns.TryGetValue(mapa, out var nacen)
+            && nacen.Any(sp => NpcSystem.GuardiaVaPor(data.Npc((short)sp.NpcIndex), faccion, nivel, data, ini));
+        if (!VanPorEl(hogar)) return hogar;
+        int mapaDelHogar = Cities.SpawnTile(hogar).Map;
+        return HogarDelMapa.Values.Where(h => h.Bando == BandoDelHogar.Neutral).Select(h => h.Ciudad).Distinct()
+            .Where(c => !VanPorEl(c))
+            .OrderByDescending(c => data.MismaTierra(Cities.SpawnTile(c).Map, mapaDelHogar))
+            .ThenByDescending(c => c == Cities.Rinkel)
+            .ThenBy(c => c)
+            .Select(c => (byte?)c).FirstOrDefault() ?? hogar;
+    }
+
+    /// <summary>El aviso de la vuelta desviada (<see cref="CiudadDeLaVuelta"/>): los guardias de su hogar van por él.</summary>
+    private void AvisarLaVuelta(ClientSession session, Player p)
+    {
+        byte ciudad = CiudadDeLaVuelta(p.HomeCity, (byte)p.FactionStatus, p.Level, _data, _ini);
+        if (ciudad == p.HomeCity) return;
+        session.Send(ServerMessages.ConsoleMsg(
+            $"Los guardias de tu hogar te atacan: vas a {_data.MapName(Cities.SpawnTile(ciudad).Map).Trim()}.", FuenteInfo));
     }
 
     /// <summary>El hogar al dejar la cuna (VB6 Modulo_UsUaRiOs.bas:580-595): ciudadano a Nix, republicano a Illiandor, cualquier otro a
@@ -10797,7 +10828,7 @@ public sealed partial class PacketDispatcher
             if (p is null || p.IsAlive) return;  // VB6 HandleRegresarHogar: solo con Muerto=1
             // Al tile Dead de la ciudad-hogar elegida (SeleccionarHogar -> p.HomeCity); Ullathorpe por defecto. Diferencia con
             // el original: al preso no lo saca de la cárcel, ni lleva a la cuna al graduado (ver DondeVuelveElMuerto).
-            if (DondeVuelveElMuerto(p, _data) is { } destino) WarpUserChar(p, destino, fx: true);   // sin mensaje de llegada, como el VB6
+            if (DondeVuelveElMuerto(p, _data, _ini) is { } destino) { AvisarLaVuelta(session, p); WarpUserChar(p, destino, fx: true); }   // sin mensaje de llegada, como el VB6
         });
     }
 
@@ -13388,7 +13419,9 @@ public sealed partial class PacketDispatcher
                 // Diferencias con el original: el preso no sale de la cárcel con la runa, y el que ya no es novato no vuelve a
                 // la zona de novatos aunque siga siendo su hogar (las dos cosas ya las frenan el regreso del muerto y Walk).
                 if (p.JailMinutesLeft > 0) { session.Send(ServerMessages.LocaleMsg(146, p.JailMinutesLeft.ToString())); return; }
-                var destino = p.IsAlive ? Cities.SpawnTile(p.HomeCity) : Cities.DeadTile(p.HomeCity);
+                // Y SI LOS GUARDIAS DE SU HOGAR VAN POR ÉL, A LA NEUTRAL: ver `CiudadDeLaVuelta`.
+                byte ciudad = CiudadDeLaVuelta(p.HomeCity, (byte)p.FactionStatus, p.Level, _data, _ini);
+                var destino = p.IsAlive ? Cities.SpawnTile(ciudad) : Cities.DeadTile(ciudad);
                 // CON EL HOGAR EN LA CUNA PASADO EL NOVATO, LA MUDANZA DEL ORIGINAL (`HogarAlDejarLaCuna`, la de subir a 16 adentro del
                 // dungeon): el que subía afuera conservaba la cuna, y como acá la runa no vuelve a la zona de novatos quedaba sin salida.
                 // DECIDIDO POR EL AUTOR (23/11): medido con Aldo, ciudadano de nivel 17 varado en la zona de la Avanzada, que a pie no se
@@ -13396,9 +13429,12 @@ public sealed partial class PacketDispatcher
                 if (EsCunaVedada(p, destino, _data))
                 {
                     p.HomeCity = HogarAlDejarLaCuna(p);
-                    destino = p.IsAlive ? Cities.SpawnTile(p.HomeCity) : Cities.DeadTile(p.HomeCity);
+                    ciudad = CiudadDeLaVuelta(p.HomeCity, (byte)p.FactionStatus, p.Level, _data, _ini);
+                    destino = p.IsAlive ? Cities.SpawnTile(ciudad) : Cities.DeadTile(ciudad);
                     session.Send(ServerMessages.LocaleMsg(304));
                 }
+                if (ciudad != p.HomeCity && (p.IsAlive ? _data.IsArena(p.Pos.Map, p.Pos.X, p.Pos.Y) || !_data.IsPkMap(p.Pos.Map) : true))
+                    AvisarLaVuelta(session, p);
                 if (!p.IsAlive) { WarpUserChar(p, destino, fx: true); return; }
                 bool puedeVolver = _data.IsArena(p.Pos.Map, p.Pos.X, p.Pos.Y) || !_data.IsPkMap(p.Pos.Map);
                 if (!puedeVolver) { session.Send(ServerMessages.LocaleMsg(468)); return; }

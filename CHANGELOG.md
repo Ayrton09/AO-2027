@@ -4,10 +4,18 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 ## 1.1.19 (2026-12-05)
 
+### Juego
+
+- El que tiene el hogar en una ciudad cuyos guardias lo atacan, como el renegado que lo eligió en Ullathorpe siendo ciudadano, vuelve con la runa, o de muerto con el /HOGAR, a la ciudad neutral más cercana, con un aviso. Antes revivía entre los guardias que lo mataban.
+
+### Servidores
+
+- Nueva opción `VolverALaNeutral` en el `Server.ini` para lo de arriba. Viene en 1; con 0 la vuelta es al hogar, como en el original.
+
 ### Bots
 
 - Los que pelean con magia caminan entre un hechizo y el siguiente: el Mago se aleja mientras vuelve el hechizo, el que persigue se arrima y el Clérigo, el Paladín y el Asesino se ponen al lado del que dejaron quieto. Antes se quedaban parados después de cada hechizo.
-- El renegado con el hogar en una ciudad cuyos guardias lo atacan ya no vuelve ahí con la runa ni de muerto, ni pide que lo revivan entre esos guardias: va a revivir a la ciudad neutral más cercana y se cambia el hogar ahí.
+- El renegado con el hogar entre guardias que lo atacan no pide que lo revivan ahí: vuelve a revivir a la ciudad neutral y se cambia el hogar.
 - En el mapa donde los deja la runa no la usan para salir de un encierro: caían en el mismo lugar y la volvían a usar sin parar.
 
 ## 1.1.18 (2026-12-05)

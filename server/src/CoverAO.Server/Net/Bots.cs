@@ -3969,7 +3969,7 @@ public sealed partial class Bot
 
         // CON EL HOGAR ENTRE GUARDIAS, PRIMERO UNA CIUDAD QUE PUEDA SER SU HOGAR, la neutral más cercana para el renegado: ahí lo cambia
         // (ver `HogarEntreGuardias`). Si no hay ninguna a mano, el sacerdote sin guardias más cercano, como siempre.
-        if (((HogarEntreGuardias()
+        if (((HogarPuestoEntreGuardias()
                  ? _entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, f => EsSacerdote((short)f),
                                            m => PacketDispatcher.PuedeSerHogarDe(m, _miBando) && LeVendenAca(m), Pisable(sentidos))
                  : null)
@@ -5190,6 +5190,16 @@ public sealed partial class Bot
     private bool VuelveAlHogarDeMuerto(TransporteDeBot transporte, SentidosDelBot sentidos)
     {
         if (sentidos.Vivo) { _volvioAlHogarDeMuerto = false; return false; }
+        // CON EL HOGAR ENTRE GUARDIAS Y LA VUELTA A LA NEUTRAL, ENSEGUIDA: es donde revive sin que lo maten, y ahí se cambia el
+        // hogar. Ver `HogarEntreGuardias` y `PacketDispatcher.CiudadDeLaVuelta`.
+        if (!_volvioAlHogarDeMuerto && Environment.TickCount64 >= _proximoRegresoAlHogar && HogarPuestoEntreGuardias()
+            && !HogarEntreGuardias())
+        {
+            _volvioAlHogarDeMuerto = true;
+            _proximoRegresoAlHogar = Environment.TickCount64 + EsperaDeLaBovedaMs;
+            Console.WriteLine($"[bot {Nombre}] muerto en el {sentidos.Mapa} con el hogar entre guardias: vuelve a revivir a una neutral");
+            return transporte.Mandar(Paquete(ClientPacketId.RegresarHogar, _ => { }));
+        }
         // Sin el bando todavía (el `MiniStats` no llegó), nada: sin bando ningún mercader le vende.
         if (_volvioAlHogarDeMuerto || _miBando == 0 || Environment.TickCount64 < _proximoRegresoAlHogar
             || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0 || HogarEntreGuardias()) return false;
@@ -5627,7 +5637,7 @@ public sealed partial class Bot
         int mapa = sentidos.Mapa, nivel = sentidos.Nivel;
         // Mientras es novato el hogar no le hace falta: caza y compra alrededor de la cuna.
         // Y CON EL HOGAR ENTRE GUARDIAS, OTRA VEZ: ver `HogarEntreGuardias`.
-        if (!PorDejarDeSerNovato(nivel) || !(VuelveAPonerElHogar(_nivelDelHogar, nivel) || HogarEntreGuardias())
+        if (!PorDejarDeSerNovato(nivel) || !(VuelveAPonerElHogar(_nivelDelHogar, nivel) || HogarPuestoEntreGuardias())
             || Environment.TickCount64 < _proximoHogar) return false;
         if (!PacketDispatcher.PuedeSerHogarDe(mapa, _miBando) || !LeVendenAca(mapa)) return false;
         // EL QUE YA TIENE EL HOGAR DONDE LE VENDEN NO LO CAMBIA: si se mudó (ver `MudarseDeHogarAsync`), pasar por Rinkel no lo devuelve.
