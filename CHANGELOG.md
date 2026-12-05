@@ -2,6 +2,15 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.18 (2026-12-05)
+
+### Bots
+
+- Ya no levantan del piso lo que no vale nada y no les sirve, como los anillos que el mercader paga a cero: pasan menos tiempo agachados en los mapas peligrosos.
+- El bot que muere no vuelve enseguida a cazar al mapa inseguro donde lo mataron: lo deja diez minutos, o media hora si ya murió dos veces ahí.
+- Para ir a comprar las pociones de fuerza y agilidad cruzan los mapas con peligro como cuando van por hechizos, y el Alquimista cuenta como destino.
+- El Cazador con pocas flechas pasa por el Centro de Subastas más seguido a buscarlas.
+
 ## 1.1.17 (2026-12-04)
 
 ### Servidores

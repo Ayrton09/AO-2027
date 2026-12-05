@@ -884,6 +884,8 @@ public sealed partial class Bot
                 _proximaCompra = 0;
                 _plataQueNoAlcanzo = -1;
                 _pagaPrimeroProvisiones = false;
+                // Y EL MAPA DONDE CAYÓ QUEDA ANOTADO: ver `MuertesPorMapa`.
+                AnotarLaMuerte(sentidos);
                 if (Environment.TickCount64 >= proximaResurreccion)
                 {
                     proximaResurreccion = Environment.TickCount64 + PruebaRevivirMs;
@@ -892,6 +894,7 @@ public sealed partial class Bot
                 if (!await BuscarSacerdoteAsync(transporte, sentidos, cerrada, ct)) return;
                 continue;
             }
+            AnotarLaMuerte(sentidos);
 
             // CURARSE NO CONSUME EL TURNO. Antes esto era `if (...) continue;` y ahí estaba la trampa: un bot
             // al que una criatura le pega sin parar se cura, vuelve a empezar el ciclo, se cura otra vez — y
@@ -1937,8 +1940,9 @@ public sealed partial class Bot
         bool Sirve(int ficha)
         {
             if (_entorno.Datos.Npc(ficha) is not { StockItems: { Count: > 0 } stock } mercader) return false;
-            // CRUZANDO POR LOS HECHIZOS, SÓLO EL QUE LOS VENDE: ver `CruzaPorLosHechizos`.
-            if (soloLosHechizos) return stock.Any(s => ValeElViajePorElPergamino(sentidos, (short)s.ObjIndex, sobraParaEquipo));
+            // CRUZANDO POR LOS HECHIZOS, SÓLO EL QUE LOS VENDE, O EL QUE VENDE LAS DE ATRIBUTO SI VA POR ELLAS: ver `CruzaPorLosHechizos`.
+            if (soloLosHechizos) return stock.Any(s => ValeElViajePorElPergamino(sentidos, (short)s.ObjIndex, sobraParaEquipo))
+                                        || (vaPorAtributo && stock.Any(s => EsDeAtributo((short)s.ObjIndex)));
             // DESNUDO, AL QUE VENDE ROPA ANTES QUE A NADIE: ver `ElDesnudoVaPorLaRopa`.
             if (ElDesnudoVaPorLaRopa(desnudo, hayRopaAlAlcance)) return VendeRopa(ficha);
             if (primeroLasPociones) return stock.Any(s => EsPocionDeVida((short)s.ObjIndex));
@@ -2015,7 +2019,10 @@ public sealed partial class Bot
         // el viaje daba "desde acá no se llega" en el acto: 89 de 89 dentro de los cinco minutos de una huida.
         pisableParaComprar = SinHuidas(pisableParaComprar, sentidos.Mapa);
         // Y POR LOS HECHIZOS, SI NO HAY POR DÓNDE SIN PELIGRO, COMO CUANDO CAZA: ver `CruzaPorLosHechizos`.
-        bool cruzaPorLosHechizos = CruzaPorLosHechizos(vaPorHechizo, LeFaltaLoEsencial(), PocionesDeVida(sentidos));
+        // Y POR LAS DE ATRIBUTO, que también son para pelear. En las rondas 228, 230 y 232 Rufo y Kael, desde el 18, iban por hechizo y por
+        // atributo, cruzaban, y `Sirve` sólo aceptaba al que vendía hechizos: diez veces "sin mercader al que se llegue" con el Alquimista
+        // en el 20. Eso lo arregla `Sirve`; el viaje que va sólo por las de atributo también cruza, sin medir todavía.
+        bool cruzaPorLosHechizos = CruzaPorLosHechizos(vaPorHechizo || vaPorAtributo, LeFaltaLoEsencial(), PocionesDeVida(sentidos));
         // NO HAY NINGUNO A LA VISTA: se viaja. Se intenta DOS veces porque el primer destino se elige sin
         // conocer el mapa de llegada —desde otro mapa no se puede saber por dónde se va a entrar— y muchos
         // mercaderes están adentro de un edificio al que no se llega caminando: medido, en el mapa donde nacen
@@ -2044,7 +2051,7 @@ public sealed partial class Bot
                 {
                     soloLosHechizos = true;
                     pisableParaComprar = SinHuidas(Pisable(sentidos), sentidos.Mapa);
-                    Console.WriteLine($"[bot {Nombre}] cruza por los hechizos desde m{sentidos.Mapa}");
+                    Console.WriteLine($"[bot {Nombre}] cruza por {(vaPorHechizo ? "los hechizos" : "las de atributo")} desde m{sentidos.Mapa}");
                     intento--;
                     continue;
                 }
@@ -3329,7 +3336,24 @@ public sealed partial class Bot
     /// agachaba, no levantaba nada, y volvía a empezar. Medido: ocho bots con oro en CERO después de nueve
     /// minutos, porque ninguno llegó nunca a un botín de verdad.</para>
     /// </summary>
-    private bool SePuedeLevantar(short obj) => obj > 0 && SeLevantaDelPiso(_entorno.Datos.Obj(obj)) && !_loQueTiro.Contains(obj);
+    private bool SePuedeLevantar(short obj) => obj > 0 && SeLevantaDelPiso(_entorno.Datos.Obj(obj)) && !_loQueTiro.Contains(obj)
+                                               && !NoValeLaPenaLevantarlo(obj);
+
+    /// <summary>
+    /// LO QUE TIRARÍA PARA HACER LUGAR NI SE LEVANTA: lo que no vale nada y no le sirve (<see cref="EsParaTirar"/>, con su oficio y lo que
+    /// se podría poner a su nivel). Se levantaba igual y se tiraba recién con la mochila llena. En la base del tester del 28/11 Elmo
+    /// cargaba 3.422 Anillos del Bardo, que el mercader paga a cero; y cada agachada en un mapa inseguro es tiempo quieto al lado de lo
+    /// que mató: en las rondas 117 a 127, el 15 % de las muertes tenía como última acción levantar o tirar botín.
+    /// </summary>
+    private bool NoValeLaPenaLevantarlo(short obj) =>
+        _entorno.Datos.Obj(obj) is { } o
+        && EsParaTirar(o, obj == InsumoDeSuOficio || EsHerramientaDeSuOficio(obj) || EsInsumoMetalurgico(obj) || EsProduccionMetalurgica(obj),
+                       SeLoPodriaPoner(o, (short)Math.Max(1, _miNivel)));
+
+    /// <summary>¿Se lo podría poner a ese nivel? Lo de <see cref="QueSePone"/> y, para el que tira con arco, el arco, que
+    /// <see cref="QueSePone"/> deja afuera (el arma de ahí es la de golpe).</summary>
+    private bool SeLoPodriaPoner(ObjInfo o, short nivel) =>
+        (QueSePone.Any(esDeEso => esDeEso(o)) || (o.IsBow && TiraConArco(_clase))) && LoPuedeUsar(o, nivel);
 
     /// <summary>
     /// HACER LUGAR EN LA MOCHILA LLENA: tira una cosa que no vale nada y no le sirve (<see cref="EsParaTirar"/>), y no la vuelve a
@@ -3353,7 +3377,7 @@ public sealed partial class Bot
             short obj = sentidos.QueHayEn(ranura);
             if (sentidos.EstaPuesto(ranura) || _entorno.Datos.Obj(obj) is not { } o
                 || !EsParaTirar(o, obj == InsumoDeSuOficio || EsHerramientaDeSuOficio(obj) || EsInsumoMetalurgico(obj) || EsProduccionMetalurgica(obj),
-                                QueSePone.Any(esDeEso => esDeEso(o)) && LoPuedeUsar(o, sentidos.Nivel))) continue;
+                                SeLoPodriaPoner(o, sentidos.Nivel))) continue;
             _loQueTiro.Add(obj);
             transporte.Mandar(Paquete(ClientPacketId.Drop, w => w.WriteByte(ranura).WriteLong(short.MaxValue)));
             await Task.Delay(_rng.Next(400, 900), ct);
@@ -4648,7 +4672,8 @@ public sealed partial class Bot
         // NI DE DONDE YA SE FUE HUYENDO DOS VECES EN ESTE NIVEL: ver `HuidasDelNivel`.
         Func<int, bool> nunca = m => HayGuardiaQueLoAtaca(m) || NoSeGraduaAhi(nivel, _entorno.Datos.MapZone(m))
                                      || NoSeGraduaEntreGuardias(m, _miBando, nivel, _entorno.Datos, _entorno.Ini)
-                                     || !TieneComoVolverDesde(m, sentidos) || _huidasDelNivel.NoVuelve(m, nivel);
+                                     || !TieneComoVolverDesde(m, sentidos) || _huidasDelNivel.NoVuelve(m, nivel)
+                                     || NoCazaDondeLoMataron(m, ahora);
         Func<int, bool> seCazaAhi = m => SeCazaAhi(_entorno.Datos.IsPkMap(m), loQueNace(m), esPeligroso) && !nunca(m);
         // Y LLENO TAMBIÉN EL QUE YA TIENE TODOS LOS BOTS QUE LE CABEN: ver `CupoDeCazadores` y `SobranCazadores`.
         var otrosBots = new Dictionary<int, List<(int Nivel, string Nombre)>?>();
@@ -7066,6 +7091,64 @@ public sealed partial class Bot
     public const int HuidasQueLoDejanAfuera = 2;
 
     private readonly HuidasDelNivel _huidasDelNivel = new();
+
+    /// <summary>
+    /// DONDE LO MATARON NO VUELVE A CAZAR ENSEGUIDA. Después de una muerte el mapa queda afuera del coto <see cref="DespuesDeMorirMs"/>;
+    /// con <see cref="MuertesQueLoDejanAfuera"/> en el mismo mapa dentro de <see cref="VentanaDeMuertesMs"/>, por
+    /// <see cref="DespuesDeVariasMuertesMs"/>. Sólo el coto: cruzarlo de camino, sí.
+    ///
+    /// <para>Medido en los 74 logs de campo desde el 26/11: de 1.052 muertes, 962 en el corredor de la salida de Rinkel (98, 13, 18 y
+    /// 19) y 986 a manos de otro bot; de las 221 que llegaron a menos de diez minutos de la anterior del mismo bot, el 42 % fue en el
+    /// mismo mapa y el 82 % volvió a pasar por él. En la ronda 216 Hilda (nivel 22) murió en el 13 a manos de Aldo, revivió, compró y
+    /// volvió al 13, donde la mató Osmar unos siete minutos después. Antes, al revivir, el coto se elegía como si nada.</para>
+    /// </summary>
+    public sealed class MuertesPorMapa
+    {
+        private readonly Dictionary<int, List<long>> _cuando = new();
+
+        /// <summary>Murió en ese mapa.</summary>
+        public void Anotar(int mapa, long ahora)
+        {
+            if (!_cuando.TryGetValue(mapa, out var veces)) _cuando[mapa] = veces = new List<long>();
+            veces.RemoveAll(t => ahora - t > VentanaDeMuertesMs);
+            veces.Add(ahora);
+        }
+
+        /// <summary>¿Ese mapa sigue afuera del coto?</summary>
+        public bool NoVuelve(int mapa, long ahora)
+        {
+            if (!_cuando.TryGetValue(mapa, out var veces) || veces.Count == 0) return false;
+            long ultima = veces[^1];
+            int recientes = veces.Count(t => ultima - t <= VentanaDeMuertesMs);
+            return ahora - ultima < (recientes >= MuertesQueLoDejanAfuera ? DespuesDeVariasMuertesMs : DespuesDeMorirMs);
+        }
+    }
+
+    /// <summary>Ver <see cref="MuertesPorMapa"/>.</summary>
+    public const int DespuesDeMorirMs = 10 * 60_000, DespuesDeVariasMuertesMs = 30 * 60_000, VentanaDeMuertesMs = 30 * 60_000,
+                     MuertesQueLoDejanAfuera = 2;
+
+    private readonly MuertesPorMapa _muertesPorMapa = new();
+    private bool _muerteAnotada;
+
+    /// <summary>¿Una muerte en ese mapa lo saca del coto? Sólo en un mapa inseguro fuera de la cuna: ahí es donde lo matan otros (el 94 %
+    /// de las muertes medidas), y en la cuna el coto de su nivel es uno solo.</summary>
+    public static bool LaMuerteCuentaAhi(bool mapaInseguro, string? zona) =>
+        mapaInseguro && !string.Equals(zona?.Trim(), "NEWBIE", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Muerto, anota una vez el mapa donde cayó (ver <see cref="MuertesPorMapa"/>); vivo, se rearma para la próxima.</summary>
+    private void AnotarLaMuerte(SentidosDelBot s)
+    {
+        if (s.Vivo) { _muerteAnotada = false; return; }
+        if (_muerteAnotada) return;
+        _muerteAnotada = true;
+        if (!LaMuerteCuentaAhi(_entorno.Datos.IsPkMap(s.Mapa), _entorno.Datos.MapZone(s.Mapa))) return;
+        _muertesPorMapa.Anotar(s.Mapa, Environment.TickCount64);
+        Console.WriteLine($"[bot {Nombre}] murió en m{s.Mapa}: no caza ahí por un rato");
+    }
+
+    /// <summary>¿Ese mapa sigue afuera del coto por las muertes? Ver <see cref="MuertesPorMapa"/>.</summary>
+    private bool NoCazaDondeLoMataron(int mapa, long ahora) => _muertesPorMapa.NoVuelve(mapa, ahora);
 
     /// <summary>
     /// ¿LA HUIDA NO SIRVIÓ? Si después de alejarse la amenaza sigue adentro del radio de susto, sí: es la misma distancia que

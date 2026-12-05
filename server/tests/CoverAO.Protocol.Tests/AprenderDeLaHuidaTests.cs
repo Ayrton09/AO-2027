@@ -97,4 +97,81 @@ public class AprenderDeLaHuidaTests
         var otros = Bot.VecinosDelMenosPeligroso(d, 19, m => m != 98 && pisable(m), _ => 0).ToList();
         Assert.Contains(otros, v => !Bot.LaPuertaDeLaHuidaDaAUnBolsillo(mapas, d, 19, (22, 43), v, pisable));
     }
+
+    /// <summary>
+    /// DONDE LO MATARON NO VUELVE A CAZAR ENSEGUIDA (`Bot.MuertesPorMapa`): diez minutos después de una muerte, media hora con dos en el
+    /// mismo mapa dentro de la media hora. Los otros mapas no se tocan. Ronda 216: Hilda volvió al 13 y la mataron otra vez.
+    /// </summary>
+    [Fact]
+    public void Donde_lo_mataron_no_vuelve_a_cazar_por_un_rato()
+    {
+        const long t0 = 1_000_000;
+        var m = new Bot.MuertesPorMapa();
+        Assert.False(m.NoVuelve(13, t0));
+        m.Anotar(13, t0);
+        Assert.True(m.NoVuelve(13, t0 + Bot.DespuesDeMorirMs - 1));
+        Assert.False(m.NoVuelve(13, t0 + Bot.DespuesDeMorirMs));
+        Assert.False(m.NoVuelve(98, t0 + 1));
+        // La segunda dentro de la ventana: media hora.
+        long t1 = t0 + 15 * 60_000;
+        m.Anotar(13, t1);
+        Assert.True(m.NoVuelve(13, t1 + Bot.DespuesDeMorirMs + 1));
+        Assert.False(m.NoVuelve(13, t1 + Bot.DespuesDeVariasMuertesMs));
+        // Una muerte vieja, fuera de la ventana, no suma.
+        var n = new Bot.MuertesPorMapa();
+        n.Anotar(18, t0);
+        n.Anotar(18, t0 + Bot.VentanaDeMuertesMs + 1);
+        Assert.False(n.NoVuelve(18, t0 + Bot.VentanaDeMuertesMs + 1 + Bot.DespuesDeMorirMs));
+    }
+
+    /// <summary>
+    /// LA MUERTE SE ANOTA DESDE EL BOT (`AnotarLaMuerte`): una vez por muerte, en un mapa inseguro fuera de la cuna, y el coto la mira
+    /// (`NoCazaDondeLoMataron` adentro de `nunca`). En un mapa seguro o en la cuna no cuenta.
+    /// </summary>
+    [Fact]
+    public void El_bot_anota_donde_murio_y_el_coto_lo_mira()
+    {
+        var datos = GameData.Load();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var anotar = typeof(Bot).GetMethod("AnotarLaMuerte", flags)!;
+        var noCaza = typeof(Bot).GetMethod("NoCazaDondeLoMataron", flags)!;
+        var bot = new Bot("Hilda", null, new EntornoDeBots(null!, new ServerIni(), 0, 0, datos, new Navegante(datos), null!), 1);
+        int inseguro = Enumerable.Range(1, 900).First(m => datos.IsPkMap(m) && datos.MapZone(m)?.Trim().ToUpperInvariant() != "NEWBIE"
+                                                          && datos.MapSpawns.ContainsKey(m));
+        int seguro = Enumerable.Range(1, 900).First(m => !datos.IsPkMap(m) && datos.MapSpawns.ContainsKey(m));
+
+        SentidosDelBot Muerta(int mapa, int vida = 0)
+        {
+            var s = new SentidosDelBot { MiNombre = "Hilda" };
+            var yo = new Player { CharIndex = 500, Name = "Hilda", Account = "h", Pos = new WorldPos((short)mapa, 50, 50), Level = 22,
+                                  MaxHp = 300, Hp = (short)vida, MaxStamina = 300, Stamina = 300 };
+            s.Recibir(ServerMessages.UserIndexInServer(500));
+            s.Recibir(ServerMessages.ChangeMap((short)mapa));
+            s.Recibir(ServerMessages.CharacterCreate(yo));
+            s.Recibir(ServerMessages.UpdateUserStats(yo));
+            return s;
+        }
+        bool NoCaza(int m) => (bool)noCaza.Invoke(bot, new object[] { m, Environment.TickCount64 })!;
+
+        var enElSeguro = Muerta(seguro);
+        Assert.False(enElSeguro.Vivo);
+        anotar.Invoke(bot, new object[] { enElSeguro });
+        Assert.False(NoCaza(seguro));
+
+        // Revive y muere en el inseguro: ahí no vuelve.
+        var viva = Muerta(seguro, vida: 300);
+        Assert.True(viva.Vivo);
+        anotar.Invoke(bot, new object[] { viva });
+        anotar.Invoke(bot, new object[] { Muerta(inseguro) });
+        Assert.True(NoCaza(inseguro));
+
+        Assert.True(Bot.LaMuerteCuentaAhi(true, "CAMPO"));
+        Assert.False(Bot.LaMuerteCuentaAhi(true, "NEWBIE"));
+        Assert.False(Bot.LaMuerteCuentaAhi(false, null));
+
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !Directory.Exists(Path.Combine(d.FullName, "docs"))) d = d.Parent;
+        string bots = File.ReadAllText(Path.Combine(d!.FullName, "server", "src", "CoverAO.Server", "Net", "Bots.cs"));
+        Assert.Contains("|| NoCazaDondeLoMataron(m, ahora);", bots);
+    }
 }

@@ -36,6 +36,16 @@ public sealed partial class Bot
     /// <summary>Cada cuánto, como mucho, pasa a mirar qué hay para comprar.</summary>
     public const int MirarLaSubastaMs = 20 * 60_000;
 
+    /// <summary>
+    /// EL CAZADOR CON POCAS FLECHAS MIRA MÁS SEGUIDO: cada diez minutos en vez de veinte. Medido en la ronda 161: Gonzo miró a los 5 y a
+    /// los 10 minutos, Osmar publicó 200 Flechas +1 después, y la siguiente mirada caía pasada la corrida. Desde la ronda 180 Gonzo sí
+    /// compró flechas de Osmar en algunas corridas (también en la 184 y la 185): esto acorta la espera, no la abre.
+    /// </summary>
+    public const int MirarLaSubastaPorFlechasMs = 10 * 60_000;
+
+    /// <summary>Cada cuánto vuelve a mirar: <see cref="MirarLaSubastaPorFlechasMs"/> si va por flechas, si no <see cref="MirarLaSubastaMs"/>.</summary>
+    public static int EsperaParaMirarLaSubasta(bool porFlechas) => porFlechas ? MirarLaSubastaPorFlechasMs : MirarLaSubastaMs;
+
     /// <summary>Con menos que esto para el equipo no pasa a mirar.</summary>
     public const int PlataParaMirarLaSubasta = 500;
 
@@ -174,7 +184,7 @@ public sealed partial class Bot
         bool mira = (_clase == ClaseHerrero || BuscaMejorasEnSubasta || CazadorBuscaFlechas(sentidos) || CarpinteroBuscaLena(sentidos) || SastreBuscaPieles(sentidos))
             && Environment.TickCount64 >= _proximaMiradaALaSubasta && PlataParaLaSubasta(sentidos) >= PlataParaMirarLaSubasta;
         if ((!vende && !mira) || SubastadorDe(sentidos.Mapa) is not { } nace) return false;
-        if (mira) _proximaMiradaALaSubasta = Environment.TickCount64 + MirarLaSubastaMs;
+        if (mira) _proximaMiradaALaSubasta = Environment.TickCount64 + EsperaParaMirarLaSubasta(CazadorBuscaFlechas(sentidos));
         bool publico = false, compro = false;
         try
         {

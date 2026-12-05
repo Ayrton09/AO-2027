@@ -15,7 +15,7 @@ namespace CoverAO.Protocol.Tests;
 /// </summary>
 public class ElSenorDelDosCientosOchoTests
 {
-    private const short SenorDeLasSombras = 534, Escorpion = 529, Botin = 737, MiIndice = 500;
+    private const short SenorDeLasSombras = 534, Escorpion = 529, Botin = 414, MiIndice = 500;   // Piel de Lobo: botín que vale (el Anillo del Bardo, a cero, ni se levanta)
     private const int Mapa = 208;
 
     private static readonly Lazy<(GameData Datos, Navegante Mapas)> Mundo = new(() =>

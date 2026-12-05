@@ -111,4 +111,14 @@ public sealed class FlechasDelCarpinteroTests
         var busca = typeof(Bot).GetMethod("CazadorBuscaFlechas", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Assert.Equal(va, (bool)busca.Invoke(bot, new object[] { s })!);
     }
+
+    /// <summary>El Cazador con pocas flechas vuelve a mirar la subasta a los diez minutos, no a los veinte (ronda 161: Gonzo y Osmar no
+    /// coincidían).</summary>
+    [Fact]
+    public void El_cazador_que_va_por_flechas_mira_la_subasta_mas_seguido()
+    {
+        Assert.Equal(10 * 60_000, Bot.EsperaParaMirarLaSubasta(porFlechas: true));
+        Assert.Equal(Bot.MirarLaSubastaMs, Bot.EsperaParaMirarLaSubasta(porFlechas: false));
+        Assert.True(Bot.EsperaParaMirarLaSubasta(true) < Bot.EsperaParaMirarLaSubasta(false));
+    }
 }

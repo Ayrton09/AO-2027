@@ -387,6 +387,25 @@ public class MochilaDelBotTests : IDisposable
         Assert.False(Bot.EsParaTirar(Obj("Montura", 44, 0), false, false));
     }
 
+    /// <summary>
+    /// LO QUE TIRARÍA PARA HACER LUGAR NI SE LEVANTA (`NoValeLaPenaLevantarlo`): los Anillos del Bardo del botín, que el mercader paga a
+    /// cero (Elmo cargaba 3.422 en la base del tester del 28/11). Lo que vale, el oro y la comida, sí.
+    /// </summary>
+    [Fact]
+    public void Del_piso_no_se_levanta_lo_que_no_vale_nada_y_no_le_sirve()
+    {
+        var levantar = typeof(Bot).GetMethod("SePuedeLevantar", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var bot = new Bot("Elmo", null, new EntornoDeBots(null!, new ServerIni(), 0, 0, _datos, new Navegante(_datos), null!), 1);
+        bool SeLevanta(ObjInfo o) => (bool)levantar.Invoke(bot, new object[] { o.Index })!;
+
+        var anillo = _datos.Objects.Values.First(o => o.Name.StartsWith("Anillo del Bardo") && o.Value <= 0 && o.IsPickable);
+        Assert.True(Bot.EsParaTirar(anillo, false, false));
+        Assert.False(SeLevanta(anillo));
+        Assert.True(SeLevanta(_datos.Objects.Values.First(o => o.IsGold && o.IsPickable)));
+        Assert.True(SeLevanta(_datos.Objects.Values.First(o => o.IsFood && o.IsPickable && !o.IsNewbie)));
+        Assert.True(SeLevanta(_datos.Objects.Values.First(o => o.Value > 0 && o.IsPickable && !o.IsDoor && !o.IsNewbie)));
+    }
+
     /// <summary>Cuántas horas duran esos puntos, con el desgaste del servidor: baja
     /// <see cref="Survival.DecayStep"/> cada tantas vueltas de <see cref="GameLoop.TickMs"/>.</summary>
     private static double Horas(int puntos, int vueltas) =>
