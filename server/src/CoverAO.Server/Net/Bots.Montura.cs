@@ -138,7 +138,7 @@ public sealed partial class Bot
                                            cerrada, ct);
         Console.WriteLine($"[bot {Nombre}] {(compro ? "compró" : "no pudo comprar")} la montura {montura.Name} en m{sentidos.Mapa}");
         // DE VUELTA, CON LA RUNA: lo deja en su hogar, del lado donde caza.
-        if (compro) Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna);
+        if (compro) UsarLaRuna(transporte, sentidos);
         return true;
     }
 

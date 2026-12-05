@@ -886,7 +886,8 @@ public sealed partial class Bot
                 _pagaPrimeroProvisiones = false;
                 // Y EL MAPA DONDE CAYÓ QUEDA ANOTADO: ver `MuertesPorMapa`.
                 AnotarLaMuerte(sentidos);
-                if (Environment.TickCount64 >= proximaResurreccion)
+                // NO ENTRE GUARDIAS QUE VAN POR ÉL: revivía al lado del sacerdote y lo volvían a matar (ver `HogarEntreGuardias`).
+                if (Environment.TickCount64 >= proximaResurreccion && !HayGuardiaQueLoAtaca(sentidos.Mapa))
                 {
                     proximaResurreccion = Environment.TickCount64 + PruebaRevivirMs;
                     PedirResurreccion(transporte, sentidos);
@@ -972,7 +973,7 @@ public sealed partial class Bot
                         _proximoPedidoAlSacerdote = Environment.TickCount64 + _rng.Next(EsperaSanarFallidoMinMs, EsperaSanarFallidoMaxMs);
                     continue;
                 }
-                if (huida == Huida.Runa && Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna))
+                if (huida == Huida.Runa && UsarLaRuna(transporte, sentidos))
                 {
                     // En casa, al sacerdote sin esperar la vuelta de la sanación. Y una runa por vez: la llegada puede tener criaturas
                     // cerca, y rebotar de runa en runa no cura.
@@ -2007,7 +2008,7 @@ public sealed partial class Bot
         // Rinkel desde el 13, que queda a cinco mapas por el desierto; una de ellas llevaba 94 pociones.
         var pisableParaComprar = Pisable(sentidos);
         if (sentidos.Nivel > GameLimits.NewbieMaxLevel && !_runaNoSirveParaComprar
-            && sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0)
+            && TieneRunaQueSirve(sentidos))
         {
             var pisable = pisableParaComprar;
             var sinPeligro = PasaSinPeligro(sentidos, NingunMapa);
@@ -2119,7 +2120,7 @@ public sealed partial class Bot
                     if (leFaltaLoEsencial || porElPiquete
                             ? await VolverACasaAsync(transporte, sentidos, leFaltaLoEsencial ? LoEsencial : Sirve, cerrada, ct)
                                           : _acompana is null && !_entorno.Datos.IsPkMap(sentidos.Mapa)
-                                            && Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna))
+                                            && UsarLaRuna(transporte, sentidos))
                     {
                         // Y SI LA RUNA LO DEJÓ DONDE LE VENDEN, COMPRA AHÍ MISMO, como el rescate. Con el descanso de la compra
                         // (`Fracaso`) salía a cazar recién llegado y el descanso vencía a mitad del viaje, ya afuera. Medido en
@@ -2132,7 +2133,7 @@ public sealed partial class Bot
                 // Y SI LE FALTA LO ESENCIAL, NO HAY PUEBLO POR DONDE NO HAY PELIGRO Y LA RUNA NO LO LLEVA A DONDE LE VENDEN, ESTÁ
                 // VARADO: ver `RescatarseAsync`.
                 if (leFaltaLoEsencial && conMercader is null && intento == 0
-                    && (_runaNoSirveParaComprar || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) == 0)
+                    && (_runaNoSirveParaComprar || !TieneRunaQueSirve(sentidos))
                     && await RescatarseAsync(transporte, sentidos, LoEsencial, cerrada, ct))
                 { llegoAlPueblo = true; continue; }
                 Fracaso("sin mercader al que se llegue"); return intento > 0;
@@ -3966,8 +3967,14 @@ public sealed partial class Bot
         // Si lo ve, usa su posición actual y el navegante para rodear paredes. El spawn sólo orienta cuando
         // todavía no hay un sacerdote visible; llegar a su radio no confirma que haya alguien que lo atienda.
 
-        if (_entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, f => EsSacerdote((short)f), m => !HayGuardiaQueLoAtaca(m),
-                                    Pisable(sentidos)) is { } templo)
+        // CON EL HOGAR ENTRE GUARDIAS, PRIMERO UNA CIUDAD QUE PUEDA SER SU HOGAR, la neutral más cercana para el renegado: ahí lo cambia
+        // (ver `HogarEntreGuardias`). Si no hay ninguna a mano, el sacerdote sin guardias más cercano, como siempre.
+        if (((HogarEntreGuardias()
+                 ? _entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, f => EsSacerdote((short)f),
+                                           m => PacketDispatcher.PuedeSerHogarDe(m, _miBando) && LeVendenAca(m), Pisable(sentidos))
+                 : null)
+             ?? _entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, f => EsSacerdote((short)f), m => !HayGuardiaQueLoAtaca(m),
+                                        Pisable(sentidos))) is { } templo)
         {
             if (await IrHastaAsync(transporte, sentidos, templo.Mapa, templo.X, templo.Y, cerrada, ct,
                                    RadioDelAltar, deMuerto: true))
@@ -4330,7 +4337,7 @@ public sealed partial class Bot
     /// </summary>
     private bool TieneComoVolverDesde(int mapa, SentidosDelBot sentidos)
     {
-        bool conRuna = !_runaNoSirveParaComprar && sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0;
+        bool conRuna = !_runaNoSirveParaComprar && TieneRunaQueSirve(sentidos);
         // EN EL ÚLTIMO NIVEL DE NOVATO, LA VUELTA DEL QUE YA NO LO ES: ver `NivelParaLaVuelta`.
         int nivel = NivelParaLaVuelta(sentidos.Nivel);
         if (_comoVolver.TryGetValue((mapa, nivel, conRuna), out bool sabido)) return sabido;
@@ -5152,6 +5159,8 @@ public sealed partial class Bot
     {
         if (++_viajesAlTemploFallidos < ViajesAntesDeVolverAlHogar) return;
         _viajesAlTemploFallidos = 0;
+        // Con el hogar entre guardias, ahí no: ver `HogarEntreGuardias`.
+        if (HogarEntreGuardias()) return;
         transporte.Mandar(Paquete(ClientPacketId.RegresarHogar, _ => { }));
     }
 
@@ -5183,7 +5192,7 @@ public sealed partial class Bot
         if (sentidos.Vivo) { _volvioAlHogarDeMuerto = false; return false; }
         // Sin el bando todavía (el `MiniStats` no llegó), nada: sin bando ningún mercader le vende.
         if (_volvioAlHogarDeMuerto || _miBando == 0 || Environment.TickCount64 < _proximoRegresoAlHogar
-            || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0) return false;
+            || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0 || HogarEntreGuardias()) return false;
         _volvioAlHogarDeMuerto = true;
         if (!_hayPuebloDesde.TryGetValue(sentidos.Mapa, out bool hay))
             _hayPuebloDesde[sentidos.Mapa] = hay = HayPuebloQueLeVendaDesde(_entorno.Mapas, _entorno.Datos, _entorno.Ini, _miBando,
@@ -5220,7 +5229,11 @@ public sealed partial class Bot
         _cotosFallidos = 0;
         if (!_entorno.Datos.IsPkMap(sentidos.Mapa))
         {
-            Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna);
+            // SALVO EN EL MAPA DONDE LO DEJA LA RUNA, donde no lo saca de ningún lado. En la base del tester del 05/12 (1.1.18) tres
+            // Ladrones de Tiama sin plata ni arma, sin coto, la usaban cada pocos segundos: en una corrida de 15 minutos con ellos, Lira
+            // (Tadeo) la usó 12 veces y Petra (Tania) 8, siempre desde el 218 y para caer en el 218.
+            if (_entorno.HogarDe(Nombre) is not { } hogar || Cities.SpawnTile(hogar).Map != sentidos.Mapa)
+                UsarLaRuna(transporte, sentidos);
             return false;
         }
         return await IrAlMapaSeguroAsync(transporte, sentidos, cerrada, ct);
@@ -5282,7 +5295,7 @@ public sealed partial class Bot
         }
         int antes = sentidos.Mapa;
         var dondeEstaba = sentidos.Posicion;
-        if (!Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna)) return false;
+        if (!UsarLaRuna(transporte, sentidos)) return false;
         for (int i = 0; i < 12 && sentidos.Mapa == antes && sentidos.Posicion == dondeEstaba; i++) await Task.Delay(250, ct);
         _salto = (antes, Environment.TickCount64);
         return true;
@@ -5346,7 +5359,7 @@ public sealed partial class Bot
     private async Task<bool> VolverACasaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Func<int, bool> sirve, Task cerrada,
                                              CancellationToken ct)
     {
-        if (_runaNoSirveParaComprar || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) == 0) return false;
+        if (_runaNoSirveParaComprar || !TieneRunaQueSirve(sentidos)) return false;
         if (_entorno.Datos.IsPkMap(sentidos.Mapa))
         {
             if (!await IrAlMapaSeguroAsync(transporte, sentidos, cerrada, ct, sirve)) return false;
@@ -5360,7 +5373,7 @@ public sealed partial class Bot
         }
         int antes = sentidos.Mapa;
         var dondeEstaba = sentidos.Posicion;
-        if (!Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna)) return false;
+        if (!UsarLaRuna(transporte, sentidos)) return false;
         for (int i = 0; i < 12 && sentidos.Mapa == antes && sentidos.Posicion == dondeEstaba; i++) await Task.Delay(250, ct);
         _runaDejoEn = sentidos.Mapa;
         // Y SI DONDE LO DEJA NO LE VENDEN, la runa no le sirve para comprar hasta que cambie de hogar. Medido en `tardeM2`
@@ -5613,7 +5626,9 @@ public sealed partial class Bot
     {
         int mapa = sentidos.Mapa, nivel = sentidos.Nivel;
         // Mientras es novato el hogar no le hace falta: caza y compra alrededor de la cuna.
-        if (!PorDejarDeSerNovato(nivel) || !VuelveAPonerElHogar(_nivelDelHogar, nivel) || Environment.TickCount64 < _proximoHogar) return false;
+        // Y CON EL HOGAR ENTRE GUARDIAS, OTRA VEZ: ver `HogarEntreGuardias`.
+        if (!PorDejarDeSerNovato(nivel) || !(VuelveAPonerElHogar(_nivelDelHogar, nivel) || HogarEntreGuardias())
+            || Environment.TickCount64 < _proximoHogar) return false;
         if (!PacketDispatcher.PuedeSerHogarDe(mapa, _miBando) || !LeVendenAca(mapa)) return false;
         // EL QUE YA TIENE EL HOGAR DONDE LE VENDEN NO LO CAMBIA: si se mudó (ver `MudarseDeHogarAsync`), pasar por Rinkel no lo devuelve.
         if (_nivelDelHogar == 0 && YaTieneElHogarDondeLeVenden()) { _nivelDelHogar = nivel; return false; }
@@ -6822,7 +6837,7 @@ public sealed partial class Bot
         if (_curasSinCamino >= CotosFallidosAntesDeLaRuna && !_entorno.Datos.IsPkMap(sentidos.Mapa))
         {
             _curasSinCamino = 0;
-            if (Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna))
+            if (UsarLaRuna(transporte, sentidos))
             {
                 await Task.Delay(_rng.Next(PocionMinMs, PocionMaxMs), ct);
                 return true;
@@ -6874,7 +6889,7 @@ public sealed partial class Bot
         // sin pociones con la vida entre 7 y 30 % en el mapa 62, desde donde no se llega a pie a ningún sacerdote, esperando ahí hasta
         // que un Águila los terminaba. Sólo fuera de un mapa pk, donde la runa no lleva.
         if (++_sanacionesSinCamino >= CotosFallidosAntesDeLaRuna && !_entorno.Datos.IsPkMap(sentidos.Mapa)
-            && Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna))
+            && UsarLaRuna(transporte, sentidos))
         {
             _sanacionesSinCamino = 0;
             await Task.Delay(_rng.Next(PocionMinMs, PocionMaxMs), ct);
@@ -7668,8 +7683,12 @@ public sealed partial class Bot
             if (aGente && pasos > 1 && Math.Abs(dx) <= AlcanceHechizoX && Math.Abs(dy) <= AlcanceHechizoY
                 && !SigueQuieta(_quieta, presa, quien.X, quien.Y, Environment.TickCount64) && QuietarA(transporte, sentidos, quien))
             {
-                await Task.Delay(_rng.Next(GolpeMinMs, GolpeMaxMs), ct);
-                _quieta = (presa, QuietaHasta(Environment.TickCount64, cobro: sentidos.ManaEnPuntos < manaAntes), quien.X, quien.Y);
+                // La espera del hechizo se camina (ver `EsperarElHechizoCaminandoAsync`), y para eso la da por quieta desde que lo lanzó:
+                // si se movió, `SigueQuieta` ya no la cuenta, y si al final el servidor no cobró, se reintenta como siempre.
+                _quieta = (presa, QuietaHasta(Environment.TickCount64, cobro: true), quien.X, quien.Y);
+                await EsperarElHechizoCaminandoAsync(transporte, sentidos, presa, aGente, _rng.Next(GolpeMinMs, GolpeMaxMs), ct, cortaSi);
+                if (sentidos.ManaEnPuntos >= manaAntes)
+                    _quieta = (presa, QuietaHasta(Environment.TickCount64, cobro: false), quien.X, quien.Y);
                 continue;
             }
             // EL CLÉRIGO SE ARRIMA A LA QUE QUIETÓ Y PEGA: lanza sólo después de pegar, en el combo. Ver `SeArrimaConElCombo`.
@@ -7685,7 +7704,8 @@ public sealed partial class Bot
                 int espera = _rng.Next(GolpeMinMs, GolpeMaxMs);
                 if (golpeDelCombo is { } golpe) espera = Math.Max(0, espera - (int)(Environment.TickCount64 - golpe));
                 golpeDelCombo = null;
-                await Task.Delay(espera, ct);
+                // Y LA ESPERA SE CAMINA: ver `EsperarElHechizoCaminandoAsync`.
+                await EsperarElHechizoCaminandoAsync(transporte, sentidos, presa, aGente, espera, ct, cortaSi);
                 lanzadosEnVano = sentidos.ManaEnPuntos < manaAntes ? 0 : lanzadosEnVano + 1;
                 // LO QUE SACÓ EL HECHIZO, aparte del golpe: ver `HechizoMedido`.
                 var (_, _, sacoElHechizo) = sentidos.TomarLoQuePego();

@@ -153,8 +153,7 @@ public sealed partial class Bot
     private async Task<bool> MagoTomaDistanciaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, short presa,
                                                     SentidosDelBot.Visible quien, int pasos, CancellationToken ct, Func<bool>? cortaSi)
     {
-        if (_clase != GameLimits.ClaseMago || !sentidos.UsaMana || pasos >= DistanciaDelMago
-            || (quien.EsNpc && !SeAlejaDeLaCriatura(_entorno.Datos.Npc(quien.FichaNpc), sentidos.VidaMaxima)))
+        if (pasos >= DistanciaDelMago || !MagoSeAlejaDe(sentidos, quien))
         { _magoSeAlejo = false; return false; }
         long ahora = Environment.TickCount64;
         if (!SigueQuieta(_quieta, presa, quien.X, quien.Y, ahora))
@@ -206,5 +205,66 @@ public sealed partial class Bot
             donde = paso;
         }
         return sentidos.Posicion != desde;
+    }
+
+    /// <summary>Lo que hace en la espera entre un hechizo y el siguiente: ver <see cref="EsperarElHechizoCaminandoAsync"/>.</summary>
+    public enum MovidaEnLaEspera { Quieto, SeAleja, SeArrima }
+
+    /// <summary>
+    /// ¿SE MUEVE MIENTRAS VUELVE EL HECHIZO? Si la presa se salió del alcance, se le arrima; si es de las que el Mago no deja que lo
+    /// alcancen (<paramref name="seAleja"/>) y está a menos de <see cref="DistanciaDelMago"/>, se aleja; y el que pega en el combo
+    /// (<paramref name="seArrimaParaPegar"/>) se le pone al lado. Si no, espera quieto.
+    /// </summary>
+    public static MovidaEnLaEspera QueHaceEnLaEspera(bool seAleja, bool seArrimaParaPegar, int dx, int dy)
+    {
+        int pasos = Math.Abs(dx) + Math.Abs(dy);
+        if (Math.Abs(dx) > AlcanceHechizoX || Math.Abs(dy) > AlcanceHechizoY) return MovidaEnLaEspera.SeArrima;
+        if (seAleja && pasos < DistanciaDelMago) return MovidaEnLaEspera.SeAleja;
+        return seArrimaParaPegar && pasos > 1 ? MovidaEnLaEspera.SeArrima : MovidaEnLaEspera.Quieto;
+    }
+
+    /// <summary>¿El Mago se aleja de ésta? Las personas siempre; de las criaturas, las que lo lastiman (<see cref="SeAlejaDeLaCriatura"/>).</summary>
+    private bool MagoSeAlejaDe(SentidosDelBot sentidos, SentidosDelBot.Visible quien) =>
+        _clase == GameLimits.ClaseMago && sentidos.UsaMana
+        && (!quien.EsNpc || SeAlejaDeLaCriatura(_entorno.Datos.Npc(quien.FichaNpc), sentidos.VidaMaxima));
+
+    /// <summary>
+    /// TIRA Y SE MUEVE (pedido del tester, 05/12): "se frenan, tienen que poder tirar los hechizos mientras se mueven, todas las clases
+    /// que tiran hechizos". Después de lanzar esperaba quieto lo de un golpe (<see cref="GolpeMinMs"/> a <see cref="GolpeMaxMs"/>), y el
+    /// Mago que se alejaba gastaba otra vuelta entera en los pasos: lanzaba, se quedaba, caminaba, lanzaba. Caminar no traba el hechizo
+    /// (el servidor sólo mide <c>IntervaloLanzaHechizo</c> entre uno y otro), así que esa espera se camina, con lo de
+    /// <see cref="QueHaceEnLaEspera"/>, y el resto se espera. <paramref name="espera"/> es lo que esperaba quieto.
+    /// </summary>
+    private async Task EsperarElHechizoCaminandoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, short presa, bool aGente,
+                                                      int espera, CancellationToken ct, Func<bool>? cortaSi)
+    {
+        long fin = Environment.TickCount64 + espera;
+        bool rodeando = false;
+        while (Environment.TickCount64 + CorriendoMaxMs < fin && sentidos.Vivo && !sentidos.Paralizado && !ct.IsCancellationRequested
+               && cortaSi?.Invoke() != true && sentidos.Donde(presa) is { } quien)
+        {
+            var (x, y) = sentidos.Posicion;
+            int dx = quien.X - x, dy = quien.Y - y;
+            bool quieta = SigueQuieta(_quieta, presa, quien.X, quien.Y, Environment.TickCount64);
+            bool paraPegar = aGente && SeArrimaConElCombo(_clase, ConArmaQuePega(sentidos), Math.Abs(dx) + Math.Abs(dy), quieta);
+            var movida = QueHaceEnLaEspera(MagoSeAlejaDe(sentidos, quien), paraPegar, dx, dy);
+            if (movida == MovidaEnLaEspera.Quieto) break;
+            if (movida == MovidaEnLaEspera.SeAleja)
+            {
+                // Ya alejado, la vuelta siguiente lanza sin volver a caminar: ver `_magoSeAlejo`.
+                _magoSeAlejo = await AlejarseDeLaPresaAsync(transporte, sentidos, quien, ct, cortaSi);
+                break;
+            }
+            // Arrimarse, con los mismos cuidados que la persecución de la pelea.
+            if (aGente ? _entorno.Datos.IsSafeZone(sentidos.Mapa, quien.X, quien.Y) : Math.Abs(dx) + Math.Abs(dy) > RadioDeCaza) break;
+            if (PasoDeCaza(_entorno.Mapas, sentidos.Mapa, (x, y), (quien.X, quien.Y), _pasoTrabado, rodeando,
+                           sentidos.BaldosasOcupadas()) is not { } paso
+                || EntraALaVistaDelPeligro((x, y), paso.Paso, PeligrosALaVista(sentidos))) break;
+            rodeando = paso.Rodeando;
+            if (await UnPasoHaciaAsync(transporte, sentidos, paso.Paso.X - x, paso.Paso.Y - y, ct, cortaSi: cortaSi) != Paso.Dado
+                || _pasoTrabado) break;
+        }
+        long falta = fin - Environment.TickCount64;
+        if (falta > 0) await Task.Delay((int)falta, ct);
     }
 }

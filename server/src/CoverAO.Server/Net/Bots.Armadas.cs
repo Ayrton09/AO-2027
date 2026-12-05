@@ -190,7 +190,7 @@ public sealed partial class Bot
     /// </summary>
     private async Task<bool> ALaCasaParaElEjercitoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
-        if (_runaAlEjercito || sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) == 0) return false;
+        if (_runaAlEjercito || !TieneRunaQueSirve(sentidos)) return false;
         if (_entorno.Datos.IsPkMap(sentidos.Mapa))
         {
             if (!await IrAlMapaSeguroAsync(transporte, sentidos, cerrada, ct)) return false;
@@ -200,7 +200,7 @@ public sealed partial class Bot
         _runaAlEjercito = true;
         int antes = sentidos.Mapa;
         var dondeEstaba = sentidos.Posicion;
-        if (!Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna)) return false;
+        if (!UsarLaRuna(transporte, sentidos)) return false;
         for (int i = 0; i < 12 && sentidos.Mapa == antes && sentidos.Posicion == dondeEstaba; i++) await Task.Delay(250, ct);
         _proximoViajeAlEjercito = Environment.TickCount64 + ReintentoDelEjercitoMs;
         return true;

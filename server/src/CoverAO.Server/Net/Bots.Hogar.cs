@@ -76,6 +76,27 @@ public sealed partial class Bot
         _entorno.HogarDe(Nombre) is { } ciudad && ciudad is not (Cities.Nix or Cities.Illiandor)
         && CiudadesParaElHogar().Any(c => c.Ciudad == ciudad);
 
+    /// <summary>
+    /// EL HOGAR ENTRE GUARDIAS QUE VAN POR ÉL (base del tester del 05/12, 1.1.18). El hogar se pide con el bando de ese momento, y el
+    /// que lo puso en Ullathorpe o en Illiandor y después se hizo renegado queda con la runa y la vuelta del muerto apuntando a una
+    /// ciudad cuyos guardias lo matan. En esa base, Nora (Cazadora renegada, hogar en Ullathorpe) tenía 823 muertes, Fiona (Clériga,
+    /// mismo hogar) 291 y Raisa (hogar en Illiandor) 195: Fiona revivía al lado del sacerdote de Ullathorpe (51,31), entre el Bardo
+    /// (46,33) y el Paladín (53,33) de la guardia. Con el hogar así no usa la runa ni vuelve al hogar de muerto, revive en una ciudad
+    /// que pueda ser su hogar (las neutrales, para el renegado) y ahí lo cambia (<see cref="PonerElHogarAsync"/>).
+    /// </summary>
+    public static bool HogarEntreGuardias(byte? ciudad, Func<int, bool> hayGuardiaQueLoAtaca) =>
+        ciudad is { } c && (hayGuardiaQueLoAtaca(Cities.SpawnTile(c).Map) || hayGuardiaQueLoAtaca(Cities.DeadTile(c).Map));
+
+    private bool HogarEntreGuardias() => HogarEntreGuardias(_entorno.HogarDe(Nombre), HayGuardiaQueLoAtaca);
+
+    /// <summary>¿Tiene una runa que lo lleve a casa sin dejarlo entre guardias? Ver <see cref="HogarEntreGuardias"/>.</summary>
+    private bool TieneRunaQueSirve(SentidosDelBot sentidos) =>
+        sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0 && !HogarEntreGuardias();
+
+    /// <summary>Usar la runa, salvo con el hogar entre guardias (<see cref="HogarEntreGuardias"/>).</summary>
+    private bool UsarLaRuna(TransporteDeBot transporte, SentidosDelBot sentidos) =>
+        !HogarEntreGuardias() && Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna);
+
     /// <summary>Los otros bots conectados, por la ciudad de su hogar.</summary>
     private Dictionary<byte, int> HogaresDeLosOtros()
     {
