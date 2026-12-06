@@ -1823,7 +1823,7 @@ public sealed partial class Bot
         bool vaPorBebida = faltaBebida && !enApuro;
         // Y EL ARMA, SI HAY QUIEN LE VENDA UNA QUE SIRVA: ver `PrimeroElArma`. Alcanza con el MAPA, como con el pergamino
         // (ver `HayDondeComprarElPergamino`): los herreros están adentro de edificios.
-        double sobraParaElArma = PlataParaElEquipo(sentidos);
+        double sobraParaElArma = PlataParaElArma(sentidos);
         bool VendeElArma(int ficha) =>
             _entorno.Datos.Npc(ficha) is { StockItems: { Count: > 0 } suStock }
             && suStock.Any(s => ArmaQueLeSirve(sentidos, (short)s.ObjIndex, sobraParaElArma));
@@ -2598,10 +2598,10 @@ public sealed partial class Bot
         // se compra aunque esté enfrente. Y al revés con el hambre.
         if (!(SinNadaQueTomar(sentidos) && !sentidos.ConHambre))
             compro |= await ReponerAsync(transporte, sentidos, ComidaPropia, ComidaQueSeLleva(sentidos.Nivel), ct,
-                                         ReservaPara(sentidos, comida: false, bebida: true));
+                                         ReservaPara(sentidos, comida: false, bebida: true) + LoQueSeGuardaParaElArma(sentidos));
         if (!(SinNadaQueComer(sentidos) && !sentidos.ConSed))
             compro |= await ReponerAsync(transporte, sentidos, BebidaPropia, BebidaQueSeLleva(sentidos.Nivel), ct,
-                                         ReservaPara(sentidos, comida: true, bebida: false));
+                                         ReservaPara(sentidos, comida: true, bebida: false) + LoQueSeGuardaParaElArma(sentidos));
         // La paga del mandado repone primero lo que permite volver a recuperar energía.
         if (_pagaPrimeroProvisiones) return compro;
         // LA ROPA DEL CAMINO, ANTES QUE LAS POCIONES: ver `LeFaltaLaRopaDelCamino` y `PlataParaLaRopa`.
@@ -2613,7 +2613,7 @@ public sealed partial class Bot
         // tiene 21 puestos —uno en la cuna y otro en el 62, que es donde los bots cazan— mientras que criaturas
         // venenosas hay 709 repartidas en 93 mapas. Ver `CuraElVeneno`.
         compro |= await ReponerAsync(transporte, sentidos, AntidotoPropio, AntidotosQueQuiere, ct,
-                                     ReservaPara(sentidos, comida: true, bebida: true));
+                                     ReservaPara(sentidos, comida: true, bebida: true) + LoQueSeGuardaParaElArma(sentidos));
         // LA VERDE Y LA AMARILLA DEL GUERRERO, en el mismo Alquimista: ver `TomarLasDeAtributoAsync`.
         compro |= await ReponerLasDeAtributoAsync(transporte, sentidos, ct);
         // Y LA BOTELLA PARA EL AGUA DEL RÍO: ver `ComprarLaBotellaAsync`.
@@ -6218,6 +6218,77 @@ public sealed partial class Bot
         !TiraConArco(_clase) && _entorno.Datos.Obj(obj) is { } o && EsArma(o) && LoPuedeUsar(o, sentidos.Nivel) && !_noSeLoPone.Contains(obj)
         && LoPuedePagar(o.Value, plata);
 
+    /// <summary>
+    /// ¿EL ARMA ES ESENCIAL? Para el que pelea con lo que tiene en la mano: no tira con arco ni pelea con hechizos
+    /// (<see cref="PeleaConHechizos"/>; el Clérigo, el Bardo, el Paladín y el Asesino, que usan maná y pegan con el arma, sí), ya no es novato (como <see cref="LaRopaEsEsencial"/>: el novato pelea con la suya), no tiene
+    /// ningún arma ni nudillos propios y hay a la venta alguna que le sirve. Entonces el arma más barata va como la ropa del desnudo:
+    /// el banco no la guarda para vestirse (<see cref="LoQueSePuedeRetirar"/>), las pociones, los antídotos y la comida le dejan su
+    /// precio (<see cref="LoQueSeGuardaParaElArma"/>) y en el mostrador, si con lo que sobra para el equipo no le alcanza para ninguna,
+    /// se paga la más barata sin apartar lo de las pociones (<see cref="ComprarElArmaDelCaminoAsync"/>).
+    ///
+    /// <para>Medido con la base del tester (1.1.18) en `sinarma1` (06/12): Lira, con el personaje de Tadeo (Ladrón de nivel 20, Armas 50 y
+    /// Wrestling 3, sin arma), 0 monedas encima y 65 en la bóveda, contaba 0 para comprar: las 65 eran la reserva para volver a
+    /// vestirse, y lo del arma salía de lo que sobraba después de las pociones. El Herrero de Tiama vende la Daga a 20. A mano limpia
+    /// apenas lastimaba a los Lobos Invernales de la isla: en 15 minutos ganó 497 de experiencia y no compró nada. Con esto, en
+    /// `sinarma4`, compró la Daga y ganó 24.393.</para>
+    /// </summary>
+    public static bool ElArmaEsEsencial(bool tiraConArco, bool peleaConHechizos, bool tieneConQuePegar, int nivel, int armaMasBarata) =>
+        !tiraConArco && !peleaConHechizos && !tieneConQuePegar && nivel > GameLimits.NewbieMaxLevel && armaMasBarata < int.MaxValue;
+
+    /// <summary>¿Pelea con hechizos y no con el arma? El Mago, el Druida y el Nigromante.</summary>
+    public static bool PeleaConHechizos(byte clase) =>
+        clase is GameLimits.ClaseMago or GameLimits.ClaseDruida or GameLimits.ClaseNigromante;
+
+    private bool ArmaEsEsencial(SentidosDelBot sentidos) =>
+        ElArmaEsEsencial(TiraConArco(_clase), PeleaConHechizos(_clase),
+                         LoMejorQueTiene(sentidos, EsArma) > 0 || LoMejorQueTiene(sentidos, o => o.IsKnuckles) > 0,
+                         sentidos.Nivel, ElArmaMasBarata(sentidos));
+
+    /// <summary>
+    /// LO QUE LA COMIDA, LA BEBIDA, LAS POCIONES Y LOS ANTÍDOTOS LE DEJAN AL ARMA ESENCIAL (<see cref="ElArmaEsEsencial"/>): el precio
+    /// de la más barata más lo que su compra no toca (<paramref name="colchon"/>: las monedas de apuro y la herramienta, como en
+    /// <see cref="PlataParaLaRopa"/>), si con eso todavía le alcanza para lo mínimo de comer y tomar (<paramref name="reservaDeLaPanza"/>).
+    /// Si no le alcanza para las dos cosas, primero come: sin comer ni tomar no recupera energía, y sin energía tampoco pega.
+    ///
+    /// <para>Medido en `sinarma3` (06/12): con sólo las pociones guardando el precio, Lira retiró las 65 y el Alquimista se llevó 41 en
+    /// pociones y antídotos; con las 24 que quedaron, después de apartar el colchón no le alcanzaba para la Daga de 20.</para>
+    /// </summary>
+    public static int LoQueSeGuardaParaElArma(bool esencial, int armaMasBarata, int plata, int reservaDeLaPanza, int colchon) =>
+        esencial && armaMasBarata < int.MaxValue && plata - armaMasBarata - colchon >= reservaDeLaPanza ? armaMasBarata + colchon : 0;
+
+    private int LoQueSeGuardaParaElArma(SentidosDelBot sentidos) =>
+        ArmaEsEsencial(sentidos)
+            ? LoQueSeGuardaParaElArma(true, ElArmaMasBarata(sentidos), PlataDe(sentidos), ReservaPara(sentidos, comida: true, bebida: true),
+                                      MonedasDeApuro + CuestaLaHerramienta(sentidos))
+            : 0;
+
+    /// <summary>Lo que cuesta el arma más barata que puede usar entre las que vende algún mercader del mundo (int.MaxValue si ninguna),
+    /// como <see cref="LaRopaMasBarata"/>. Las de valor 0 no cuentan: son las del Vendedor Battle, que no se pagan con oro. Se vuelve a
+    /// calcular al subir de nivel y cuando el servidor le rechaza una (<c>_noSeLoPone</c>).</summary>
+    private int ElArmaMasBarata(SentidosDelBot sentidos)
+    {
+        if (_armaMasBarata is { } ya && ya.Nivel == sentidos.Nivel && ya.Rechazadas == _noSeLoPone.Count) return ya.Precio;
+        int precio = int.MaxValue;
+        foreach (var npc in _entorno.Datos.Npcs.Values)
+            if (npc.StockItems is { Count: > 0 } stock)
+                foreach (var s in stock)
+                    if (ArmaQueLeSirve(sentidos, (short)s.ObjIndex, double.MaxValue) && _entorno.Datos.Obj((short)s.ObjIndex) is { Value: > 0 } o)
+                        precio = Math.Min(precio, o.Value);
+        _armaMasBarata = (sentidos.Nivel, _noSeLoPone.Count, precio);
+        return precio;
+    }
+
+    private (int Nivel, int Rechazadas, int Precio)? _armaMasBarata;
+
+    /// <summary>Con cuánto sale a buscar el arma del camino: lo que sobra para el equipo, y si el arma es esencial (<see cref="ElArmaEsEsencial"/>)
+    /// y con eso no le alcanza para la más barata, lo que sobra después de comer y tomar, como la ropa (<see cref="PlataParaLaRopa"/>).
+    /// Con esa plata sólo se compra la más barata: ver <see cref="ComprarElArmaDelCaminoAsync"/>.</summary>
+    private int PlataParaElArma(SentidosDelBot sentidos)
+    {
+        int equipo = PlataParaElEquipo(sentidos);
+        return ArmaEsEsencial(sentidos) && equipo < ElArmaMasBarata(sentidos) ? Math.Max(equipo, PlataParaLaRopa(sentidos)) : equipo;
+    }
+
     /// <summary>COMPRARSE LA ROPA DEL CAMINO: de las de la vitrina que le sirven y puede pagar, la que más defiende, y si ninguna
     /// defiende, cualquiera. Ponérsela es cosa de <see cref="Equiparse"/>, que al desnudo le pone lo que haya.</summary>
     private async Task<bool> ComprarLaRopaDelCaminoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, CancellationToken ct)
@@ -6243,14 +6314,18 @@ public sealed partial class Bot
         _entorno.Datos.Obj(obj) is { IsArmor: true, IsNewbie: false } o && LoPuedeUsar(o, sentidos.Nivel)
         && !_noSeLoPone.Contains(obj) && LoPuedePagar(o.Value, plata);
 
-    /// <summary>COMPRARSE EL ARMA DEL CAMINO: de las de la vitrina que le sirven y puede pagar, la que más pega. Ponérsela es
-    /// cosa de <see cref="Equiparse"/>.</summary>
+    /// <summary>COMPRARSE EL ARMA DEL CAMINO: de las de la vitrina que le sirven y puede pagar con lo que sobra para el equipo, la que más
+    /// pega; y si el arma es esencial (<see cref="ElArmaEsEsencial"/>) y con eso no alcanza para ninguna, la más barata con la plata de
+    /// las pociones, como la ropa (<see cref="ComprarLaRopaDelCaminoAsync"/>). Ponérsela es cosa de <see cref="Equiparse"/>.</summary>
     private async Task<bool> ComprarElArmaDelCaminoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, CancellationToken ct)
     {
+        if (!sentidos.Comerciando) return false;
         double plata = PlataParaElEquipo(sentidos);
-        if (plata <= 0 || !sentidos.Comerciando) return false;
+        double justa = ArmaEsEsencial(sentidos) ? PlataParaLaRopa(sentidos) : 0;
         int Pega(short obj) => ArmaQueLeSirve(sentidos, obj, plata) && _entorno.Datos.Obj(obj) is { } o ? Math.Max(1, ValorDeCombate(o)) : 0;
-        if (sentidos.LoMejorDeLaVitrina(Pega, plata) is not { } oferta) return false;
+        int Barata(short obj) => ArmaQueLeSirve(sentidos, obj, justa) && _entorno.Datos.Obj(obj) is { Value: > 0 } o ? int.MaxValue - o.Value : 0;
+        if (((plata > 0 ? sentidos.LoMejorDeLaVitrina(Pega, plata) : null)
+             ?? (justa > 0 ? sentidos.LoMejorDeLaVitrina(Barata, justa) : null)) is not { } oferta) return false;
         int teniaAntes = sentidos.CuantoTiene(obj => obj == oferta.Obj);
         transporte.Mandar(Paquete(ClientPacketId.CommerceBuy, w => w.WriteByte(oferta.Ranura).WriteInteger(1)));
         await Task.Delay(_rng.Next(600, 1_400), ct);
@@ -6360,7 +6435,8 @@ public sealed partial class Bot
     /// <see cref="ConLaRopaGuardada"/>).</summary>
     private int ReservaDeLasPociones(SentidosDelBot sentidos) =>
         ConLaRopaGuardada(ReservaPara(sentidos, comida: true, bebida: true),
-                          LeFaltaLaRopaDelCamino(sentidos.Nivel, TieneRopaPropia(sentidos)), LaRopaMasBarata(sentidos));
+                          LeFaltaLaRopaDelCamino(sentidos.Nivel, TieneRopaPropia(sentidos)), LaRopaMasBarata(sentidos))
+        + LoQueSeGuardaParaElArma(sentidos);
 
     /// <summary>
     /// LAS POCIONES GUARDAN LO DE LA ROPA MÁS BARATA cuando le falta la ropa del camino. Comprar la ropa antes que las pociones

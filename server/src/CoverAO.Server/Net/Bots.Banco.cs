@@ -39,11 +39,12 @@ public sealed partial class Bot
     /// <summary>La plata con la que decide: la de encima más la de la bóveda; en el mostrador, sólo la de encima.</summary>
     private int PlataDe(SentidosDelBot sentidos) => _enElMostrador ? sentidos.Oro : sentidos.Oro + LoQueSePuedeRetirar(sentidos);
 
-    /// <summary>Lo de la bóveda con lo que se puede comprar: todo menos la reserva para vestirse (<see cref="LoQueRetira"/>); 0 si no lo
-    /// sabe.</summary>
+    /// <summary>Lo de la bóveda con lo que se puede comprar: todo menos la reserva para vestirse (<see cref="LoQueRetira"/>), que no se
+    /// guarda si la ropa o el arma son esenciales (<see cref="ElArmaEsEsencial"/>); 0 si no lo sabe.</summary>
     private int LoQueSePuedeRetirar(SentidosDelBot sentidos) =>
         sentidos.Banco <= 0 ? 0
-        : LoQueRetira(sentidos.Banco, LaRopaEsEsencial(sentidos.Nivel, TieneRopaPropia(sentidos)), ReservaParaVestirse(sentidos));
+        : LoQueRetira(sentidos.Banco, LaRopaEsEsencial(sentidos.Nivel, TieneRopaPropia(sentidos)) || ArmaEsEsencial(sentidos),
+                      ReservaParaVestirse(sentidos));
 
     /// <summary>La reserva para vestirse de este bot (<see cref="LoQueAlcanzaParaVestirse"/>); 0 si no hay ropa a la venta que le sirva.</summary>
     private int ReservaParaVestirse(SentidosDelBot sentidos)

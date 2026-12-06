@@ -53,7 +53,7 @@ public sealed partial class Bot
     private async Task<bool> ReponerLasDeAtributoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, CancellationToken ct)
     {
         if (!UsaPocionesDeAtributo(_clase) || !PeleaConGente(sentidos.Nivel)) return false;
-        int reserva = ReservaPara(sentidos, comida: true, bebida: true);
+        int reserva = ReservaPara(sentidos, comida: true, bebida: true) + LoQueSeGuardaParaElArma(sentidos);
         bool compro = UsaLaVerde(_clase) && await ReponerAsync(transporte, sentidos, FuerzaPropia, PocionesDeAtributoQueLleva, ct, reserva);
         compro |= UsaLaAmarilla(_clase) && await ReponerAsync(transporte, sentidos, AgilidadPropia, PocionesDeAtributoQueLleva, ct, reserva);
         return compro;
