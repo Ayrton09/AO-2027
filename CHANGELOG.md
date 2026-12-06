@@ -6,8 +6,10 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 
 ### Bots
 
-- Se mudan de hogar cuando su ciudad tiene demasiados bots, también desde una isla como Tiama: antes comparaban lo que hay para cazar desde el sacerdote de la otra ciudad, que en Rinkel y Nueva Esperanza está detrás de puertas, y casi nunca les convenía irse. Y para cruzar a otra tierra toman el pase que los deja en la ciudad adonde van y nunca uno que los deje entre guardias que los atacan: el de Tiama a la tierra de Rinkel que compraban los dejaba en Ullathorpe.
-- El que pelea con arma en la mano y se quedó sin ninguna se compra la más barata aunque tenga que usar lo que guardaba en el banco para vestirse o lo de las pociones: un Ladrón sin arma, con unas pocas monedas en el banco, se quedaba en Tiama casi sin poder lastimar a los lobos. Y si ni así le alcanza, vende al Alquimista las Pociones Rojas justas para pagarla.
+- Se mudan de hogar cuando su ciudad tiene demasiados bots, también desde una isla como Tiama. Antes casi nunca les convenía irse.
+- Para cruzar a otra tierra compran el pase que los deja en la ciudad adonde van, nunca uno que los deje entre guardias que los atacan. El de Tiama a la tierra de Rinkel los dejaba en Ullathorpe.
+- El que pelea con arma y se quedó sin ninguna se compra la más barata, aunque tenga que usar la plata que guardaba para ropa o para pociones. Antes un Ladrón sin arma se quedaba en Tiama casi sin poder lastimar a los lobos.
+- Si ni así le alcanza para el arma, le vende al Alquimista las Pociones Rojas justas para pagarla.
 
 ## 1.1.19 (2026-12-05)
 
