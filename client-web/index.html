@@ -1917,8 +1917,10 @@
     // Los gráficos clásicos son las hojas del original, a ×1. Hasta el 29/11 eran un Scale2x a ×4 que no se veía:
     // a 1080p el mundo se dibuja a ×2 y de cada cuatro píxeles se tiraban tres, a cambio de dieciséis veces la
     // memoria y seis veces el tirón al entrar a un mapa (medido en Ullathorpe: 8 MB y 30 ms contra 121 MB y 185 ms).
-    // Un juego de gráficos nuevo puede venir a otra escala: alcanza con cambiar este número. Ver client-web/tools/hd/.
+    // Ésta es la escala de los CLÁSICOS. Los modernos (Opciones → Video → Gráficos) traen la suya en su índice, y cada hoja la
+    // lleva en `hoja._hd`: los recortes usan ésa (`escalaDe`). Ver client-web/tools/hd/.
     const HD = 1;
+    const escalaDe = (hoja) => (hoja && hoja._hd) || HD;
     // El destino se REDONDEA a art-píxel entero. Sin esto cada sprite caía en coordenadas fraccionarias
     // (12,37 px) y el navegador lo resampleaba: los bordes sangran, aparecen costuras de 1 px entre baldosas
     // vecinas y los objetos grandes —una puerta, una pared— parecen "salirse" de su lugar al caminar. El
@@ -1931,8 +1933,9 @@
     // el borde cae en el centro del último píxel propio y no toma nada de afuera.
     function dGrh(c2, sheet, g, dx, dy, dw, dh) {
       sheet._uso = _marcaDeMapa;   // la última vez que se dibujó, para saber cuál soltar (ver `soltarHojasQueNadieUsa`)
-      const m = c2.imageSmoothingEnabled && g.w * HD > 1 && g.h * HD > 1 ? 0.5 : 0;
-      c2.drawImage(sheet, g.x * HD + m, g.y * HD + m, g.w * HD - 2 * m, g.h * HD - 2 * m, Math.round(dx), Math.round(dy), dw, dh);
+      const k = escalaDe(sheet);
+      const m = c2.imageSmoothingEnabled && g.w * k > 1 && g.h * k > 1 ? 0.5 : 0;
+      c2.drawImage(sheet, g.x * k + m, g.y * k + m, g.w * k - 2 * m, g.h * k - 2 * m, Math.round(dx), Math.round(dy), dw, dh);
     }
     // Render un GrhIndex estático, escalado+centrado, dentro de un <canvas> chico del DOM (inventario/hotbar).
     // Devuelve false si la hoja aún no cargó (y dispara la carga) → el refresco posterior lo vuelve a pintar.
@@ -1944,7 +1947,7 @@
       const g = grhIndex && staticGrh(grhIndex); if (!g) return false;
       const sheet = sheets[g.file]; if (!sheet) { loadSheet(g.file); return false; }
       const s = Math.min(cv.width / g.w, cv.height / g.h) * ICON_FILL, w = g.w * s, h = g.h * s;
-      cx.imageSmoothingEnabled = s < HD; cx.globalAlpha = alpha;   // suavizado sólo si el ícono ACHICA la hoja; si la agranda, nítido
+      cx.imageSmoothingEnabled = s < escalaDe(sheet); cx.globalAlpha = alpha;   // suavizado sólo si el ícono ACHICA la hoja; si la agranda, nítido
       dGrh(cx, sheet, g, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
       cx.globalAlpha = 1; return true;
     }
@@ -2470,11 +2473,41 @@
       delete loading[n];
       pedirDibujo(); scheduleIconRefresh();   // re-pinta íconos DOM (inventario/hotbar) que usaban esta hoja
     }
+    // GRÁFICOS CLÁSICOS O MODERNOS (Opciones → Video → Gráficos). Los clásicos son las hojas del original (`assets/graficos/`);
+    // los modernos, un juego remasterizado aparte (`assets/graficos-modernos/`) con su índice: qué hojas hay y a qué escala (2 =
+    // el doble de ancho y de alto). Con los modernos elegidos, la hoja que no tiene versión moderna se ve clásica, así que se
+    // pueden ir sumando de a poco. Sin índice, o vacío, la opción ni aparece. Se cambia desde el menú, no en vivo: hay un solo
+    // juego de hojas cargado a la vez.
+    let graficos = leerPref('ao_graficos') === 'modernos' ? 'modernos' : 'clasicos';
+    let indiceModerno = {};
+    const hayGraficosModernos = () => Object.keys(indiceModerno).length > 0;
+    fetch('./assets/graficos-modernos/indice.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(i => {
+      indiceModerno = i && typeof i === 'object' ? i : {};
+      // Lo que se cargó mientras llegaba el índice vino clásico: con los modernos elegidos, se vuelve a pedir.
+      if (graficos === 'modernos' && hayGraficosModernos()) soltarTodasLasHojas();
+    });
+    /// Al cambiar de gráficos se sueltan todas las hojas y se vuelven a pedir a medida que se dibujan. La generación descarta la
+    /// hoja del juego anterior que llegue tarde.
+    let _generacionDeHojas = 0;
+    function soltarTodasLasHojas() {
+      _generacionDeHojas++;
+      for (const n of Object.keys(sheets)) { if (sheets[n].close) sheets[n].close(); delete sheets[n]; }
+      for (const n of Object.keys(loading)) delete loading[n];
+      // Y lo que se calculó con las hojas del juego anterior: la silueta, la bajada de la cabeza y los sprites teñidos.
+      failedSheets.clear(); siluetas.clear(); cuellos.clear(); tinteCache.clear();
+      pedirDibujo(); scheduleIconRefresh();
+    }
     function loadSheet(n) {
       if (sheets[n] || loading[n] || failedSheets.has(n)) return;
       loading[n] = true;
+      pedirHoja(n, graficos === 'modernos' ? Number(indiceModerno[n]) || 0 : 0);
+    }
+    function pedirHoja(n, escalaModerna) {
+      const generacion = _generacionDeHojas;
       const img = new Image();
       img.onload = () => {
+        if (generacion !== _generacionDeHojas) return;
+        img._hd = escalaModerna || HD;
         // Las hojas HD son PNG con el colorkey de AO (negro→transparente) ya horneado en el alpha por el
         // pipeline (tools/hd/). El <img> es fuente válida de drawImage; no hace falta el pase getImageData.
         //
@@ -2487,11 +2520,16 @@
         // de video andaba mejor que esto; SIN placa —Chrome rasterizando por software— el cuadro pasaba de 2,5-7,6
         // ms a 25-75, porque un bitmap ya materializado le saca a Skia el atajo de decodificar a la escala en que
         // se dibuja. El ahorro de memoria se consiguió recortando los `.png` en el pipeline, que no toca esto.
-        const guardar = () => guardarHoja(n, img, img.naturalWidth * img.naturalHeight * 4);
+        // La generación se mira también al terminar de decodificar: un cambio de gráficos puede caer en el medio.
+        const guardar = () => { if (generacion === _generacionDeHojas) guardarHoja(n, img, img.naturalWidth * img.naturalHeight * 4); };
         if (img.decode) img.decode().then(guardar).catch(guardar); else guardar();
       };
-      img.onerror = () => { delete loading[n]; failedSheets.add(n); };  // hoja inexistente (p.ej. 896): no dejar loading colgado ni reintentar en loop
-      img.src = `./assets/graficos/${n}.png`;
+      img.onerror = () => {
+        if (generacion !== _generacionDeHojas) return;
+        if (escalaModerna) return pedirHoja(n, 0);   // la moderna no está: la clásica
+        delete loading[n]; failedSheets.add(n);      // hoja inexistente (p.ej. 896): no dejar loading colgado ni reintentar en loop
+      };
+      img.src = escalaModerna ? `./assets/graficos-modernos/${n}.png` : `./assets/graficos/${n}.png`;
     }
     // Resolve a GrhIndex (dereferencing an animation to its first frame) to a static sprite region.
     function staticGrh(grhIndex) {
@@ -3284,7 +3322,7 @@
       if (s !== undefined) return s;
       const hoja = sheets[g.file];
       if (!hoja) { loadSheet(g.file); return null; }
-      const W = g.w * HD, H = g.h * HD;
+      const k = escalaDe(hoja), W = g.w * k, H = g.h * k;
       if (!lienzoSilueta) lienzoSilueta = document.createElement('canvas');
       if (lienzoSilueta.width < W || lienzoSilueta.height < H) {
         lienzoSilueta.width = Math.max(lienzoSilueta.width, W); lienzoSilueta.height = Math.max(lienzoSilueta.height, H);
@@ -3292,14 +3330,14 @@
       }
       if (!pincelSilueta) pincelSilueta = lienzoSilueta.getContext('2d', { willReadFrequently: true });
       pincelSilueta.clearRect(0, 0, W, H);
-      pincelSilueta.drawImage(hoja, g.x * HD, g.y * HD, W, H, 0, 0, W, H);
+      pincelSilueta.drawImage(hoja, g.x * k, g.y * k, W, H, 0, 0, W, H);
       try {
         const d = pincelSilueta.getImageData(0, 0, W, H).data;
         s = new Uint8Array(g.w * g.h);
         for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
           let llenos = 0;
-          for (let j = 0; j < HD; j++) for (let i = 0; i < HD; i++) if (d[((y * HD + j) * W + x * HD + i) * 4 + 3] > 127) llenos++;
-          s[y * g.w + x] = llenos * 2 >= HD * HD ? 1 : 0;
+          for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (d[((y * k + j) * W + x * k + i) * 4 + 3] > 127) llenos++;
+          s[y * g.w + x] = llenos * 2 >= k * k ? 1 : 0;
         }
       } catch (e) { s = false; }   // hoja de otro origen (el cliente abierto como archivo): sin silueta no hay ajuste
       siluetas.set(clave, s);
@@ -4933,7 +4971,9 @@
                 <option value="4"${ssMax >= 4 ? ' selected' : ''}>Alta (más nítida)</option>
                 <option value="3"${ssMax === 3 ? ' selected' : ''}>Media</option>
                 <option value="2"${ssMax === 2 ? ' selected' : ''}>Baja</option>
-                <option value="1"${ssMax <= 1 ? ' selected' : ''}>Mínima (más rápida)</option></select>`))}
+                <option value="1"${ssMax <= 1 ? ' selected' : ''}>Mínima (más rápida)</option></select>`)
+          + (hayGraficosModernos() ? fila('Gráficos', 'Clásicos: los del original. Modernos: remasterizados, con más detalle; lo que todavía no tiene versión nueva se ve como siempre.',
+              `<select data-op="graficos">${sel('clasicos', graficos, 'clásicos')}${sel('modernos', graficos, 'modernos')}</select>`) : ''))}
         ${seccion('juego',
           fila('Interfaz', 'Moderna: las barras y los atajos sobre el juego, y el inventario y los conjuros en una ventana (B y H). Clásica: el panel de la derecha.',
               `<select data-op="interfaz">${sel('moderna', interfaz, 'moderna')}${sel('clasica', interfaz, 'clásica')}</select>`)
@@ -8036,6 +8076,11 @@
           guardarPref('ao_zoom', String(VTILES_H)); resize();
           rot(VTILES_H + ' tiles'); break;
         }
+        case 'graficos':
+          graficos = el.value === 'modernos' ? 'modernos' : 'clasicos';
+          guardarPref('ao_graficos', graficos);
+          soltarTodasLasHojas();
+          break;
         case 'interfaz':
           interfaz = el.value === 'clasica' ? 'clasica' : 'moderna';
           guardarPref('ao_interfaz', interfaz);
@@ -8872,12 +8917,14 @@
       // sprite— pero contra una caja de referencia CONSTANTE.
       const ALTO_REF = 54, ANCHO_REF = 34;   // la caja del cuerpo más alto del juego, con aire para el pelo
       const sc = Math.min(cv.width / ANCHO_REF, cv.height / ALTO_REF) * 0.94;
-      cx.imageSmoothingEnabled = sc < HD;   // achicando la hoja suaviza; agrandándola va nearest
+      // achicando la hoja suaviza; agrandándola va nearest (por hoja: la moderna puede venir a otra escala)
       const cw = cv.width, ch = cv.height;
       const piso = ch - (ch - ALTO_REF * sc) / 2;
       const blit = (g, ox, oy) => {
         const hoja = sheets[g.file]; hoja._uso = _marcaDeMapa;
-        cx.drawImage(hoja, g.x * HD, g.y * HD, g.w * HD, g.h * HD, ox, oy, g.w * sc, g.h * sc);
+        const k = escalaDe(hoja);
+        cx.imageSmoothingEnabled = sc < k;
+        cx.drawImage(hoja, g.x * k, g.y * k, g.w * k, g.h * k, ox, oy, g.w * sc, g.h * sc);
       };
       blit(bg, (cw - bg.w * sc) / 2, piso - bg.h * sc);         // cuerpo anclado al piso
       // LAS CINCO PIEZAS, como `DrawPJ` (TileEngine.bas:4092-4112): cuerpo, cabeza, CASCO, ARMA y ESCUDO,

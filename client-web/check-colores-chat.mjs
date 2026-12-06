@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { LOCALE_SMG, parseLocaleMsg, partesDelMensaje } from './dist/src/protocol/localeSmg.js';
 
-const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+// Con los saltos de línea normalizados: con `core.autocrlf` el index.html del disco viene en CRLF y las búsquedas de abajo son en LF.
+const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const desde = html.indexOf('    const COLOR_PARTE = ');
 const fin = html.indexOf('\n    }\n', html.indexOf('    function partesDeConsola(')) + 7;
 assert.ok(desde > 0 && fin > desde, 'falta el código del resaltado en index.html');
