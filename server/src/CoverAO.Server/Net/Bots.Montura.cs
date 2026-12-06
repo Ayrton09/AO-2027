@@ -69,6 +69,26 @@ public sealed partial class Bot
         datos.Obj(obj) is { ObjType: 36 } o && o.PasajeDesdeMap == desde && o.PasajeHastaMap > 0
         && datos.MismaTierra(o.PasajeHastaMap, mapaDestino);
 
+    /// <summary>
+    /// ¿EL PASE LO DEJA DONDE NO HAY GUARDIAS QUE VAN POR ÉL? El de Tiama a la tierra de Rinkel desembarca en Ullathorpe: medido con 14
+    /// bots de la base del tester (`tiamaD`, 05/12), siete se mudaron a Rinkel por ese pase y Quim, renegado, murió en el mapa 1 por
+    /// el Asesino de la guardia.
+    ///
+    /// <para>Y SI HAY UNO QUE DESEMBARCA EN EL MAPA DEL DESTINO, ÉSE: la vitrina del pirata de Tiama pone primero el de Ullathorpe, y en
+    /// `tiamaE` Aldo, ciudadano, cruzó ahí en vez de a Rinkel con el pase que va directo, y no llegó al sacerdote.</para>
+    /// </summary>
+    public static bool PaseQueSirve(GameData datos, short obj, int desde, int mapaDestino, Func<int, bool> entreGuardias) =>
+        EsPaseA(datos, obj, desde, mapaDestino) && datos.Obj(obj) is { } o && !entreGuardias(o.PasajeHastaMap)
+        && (o.PasajeHastaMap == mapaDestino
+            || !datos.Objects.Values.Any(d => d is { ObjType: 36 } && d.PasajeDesdeMap == desde && d.PasajeHastaMap == mapaDestino
+                                              && !entreGuardias(d.PasajeHastaMap)));
+
+    /// <summary>¿Hay algún pase de esta tierra a la de <paramref name="mapaDestino"/> que no lo deje entre guardias que van por él?</summary>
+    public static bool HayPaseSinGuardias(GameData datos, int desde, int mapaDestino, Func<int, bool> entreGuardias) =>
+        datos.Objects.Values.Any(o => o is { ObjType: 36, PasajeDesdeMap: > 0, PasajeHastaMap: > 0 }
+            && datos.MismaTierra(o.PasajeDesdeMap, desde) && datos.MismaTierra(o.PasajeHastaMap, mapaDestino)
+            && !entreGuardias(o.PasajeHastaMap));
+
     /// <summary>¿Es un pirata que vende, para salir del mapa donde nace, un pase a la tierra de <paramref name="mapaDestino"/>?</summary>
     public static bool EsPirataHacia(GameData datos, int ficha, int mapaDeLaFicha, int mapaDestino) =>
         datos.Npc(ficha) is { NpcType: TipoPirata, StockItems: { } stock }
@@ -153,8 +173,9 @@ public sealed partial class Bot
         int mapaAntes = sentidos.Mapa;
         // El pirata se reconoce por la ficha; que venda desde el mapa donde está parado lo dice `mapaQueVende`, y lo que se compra se
         // elige al llegar, con el mapa de ese momento.
+        // Y NUNCA UN PASE QUE LO DEJE ENTRE GUARDIAS QUE VAN POR ÉL, y si hay uno directo, ése: ver `PaseQueSirve`.
         bool compro = await ComprarleAsync(transporte, sentidos,
-            f => datos.Npc(f) is { NpcType: TipoPirata }, obj => EsPaseA(datos, obj, sentidos.Mapa, mapaDestino), cerrada, ct,
+            f => datos.Npc(f) is { NpcType: TipoPirata }, obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca), cerrada, ct,
             mapaQueVende: m => !HayGuardiaQueLoAtaca(m) && datos.MapSpawns.TryGetValue(m, out var sp)
                 && sp.Any(s => PuedeComprarlePasaje(datos, _entorno.Ini, s.NpcIndex, m, mapaDestino, _miBando)));
         if (!compro) return false;
@@ -166,7 +187,7 @@ public sealed partial class Bot
             && await UnPasoHaciaAsync(transporte, sentidos, 1, 0, ct) != Paso.Dado) return false;
         if (!transporte.Mandar(Paquete(ClientPacketId.LeftClick, w => w.WriteByte(pirata.Quien.X).WriteByte(pirata.Quien.Y)))) return false;
         await Task.Delay(_rng.Next(500, 1_200), ct);
-        byte pase = sentidos.Ranura(obj => EsPaseA(datos, obj, sentidos.Mapa, mapaDestino));
+        byte pase = sentidos.Ranura(obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca));
         mapaAntes = sentidos.Mapa;   // el del pirata: el viaje hasta él ya cambió de mapa
         if (pase == 0 || !transporte.Mandar(Paquete(ClientPacketId.UseItem, w => w.WriteByte(pase))))
         { Console.WriteLine($"[bot {Nombre}] no pudo usar el pase en m{sentidos.Mapa} (ranura {pase})"); return false; }

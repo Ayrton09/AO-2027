@@ -2,6 +2,12 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.20 (2026-12-05)
+
+### Bots
+
+- Se mudan de hogar cuando su ciudad tiene demasiados bots, también desde una isla como Tiama: antes comparaban lo que hay para cazar desde el sacerdote de la otra ciudad, que en Rinkel y Nueva Esperanza está detrás de puertas, y casi nunca les convenía irse. Y para cruzar a otra tierra toman el pase que los deja en la ciudad adonde van y nunca uno que los deje entre guardias que los atacan: el de Tiama a la tierra de Rinkel que compraban los dejaba en Ullathorpe.
+
 ## 1.1.19 (2026-12-05)
 
 ### Juego

@@ -135,11 +135,16 @@ public sealed partial class Bot
         int desde = sentidos.Mapa;
         bool puedeCruzar = sentidos.Skill(GameLimits.SkillNavegacion) >= _entorno.Ini.NavegacionParaCruzar
                            && PlataDe(sentidos) >= PlataDelPase;
-        // Y SÓLO ADONDE DESDE EL SACERDOTE TIENE PARA CAZAR LO MISMO QUE DESDE DONDE ESTÁ: ver `LoQueSumaDesde`.
+        // Y SÓLO ADONDE DESDE LA LLEGADA DE LA CIUDAD TIENE PARA CAZAR LO MISMO QUE DESDE DONDE ESTÁ: ver `LoQueSumaDesde`. Se medía desde
+        // el sacerdote, y los de Rinkel y Nueva Esperanza están detrás de puertas cerradas: desde ahí la cuenta daba 0 y ninguna ciudad le
+        // ganaba a la propia. En la base del tester de la 1.1.18 había 22 bots con el hogar en Tiama, una isla con unos ocho mapas de caza
+        // de cupo 1, y medido con 14 de ellos (`tiamaC`, 05/12), Tiama sumaba 3920 contra Rinkel y Nueva Esperanza en 0: no se iba nadie.
+        // La llegada (`Cities.SpawnTile`) es donde lo deja la runa, afuera del templo.
         int aca = LoQueSumaDesde(sentidos, desde, sentidos.Posicion);
-        var candidatas = CiudadesParaElHogar().Where(c => puedeCruzar || datos.MismaTierra(c.Mapa, desde))
-            .Where(c => datos.MapSpawns[c.Mapa].First(s => EsSacerdote((short)s.NpcIndex)) is var cura
-                        && LoQueSumaDesde(sentidos, c.Mapa, ((byte)cura.X, (byte)cura.Y)) >= aca)
+        var candidatas = CiudadesParaElHogar()
+            .Where(c => datos.MismaTierra(c.Mapa, desde) || (puedeCruzar && HayPaseSinGuardias(datos, desde, c.Mapa, HayGuardiaQueLoAtaca)))
+            .Where(c => Cities.SpawnTile(c.Ciudad) is var llegada
+                        && LoQueSumaDesde(sentidos, llegada.Map, ((byte)llegada.X, (byte)llegada.Y)) >= aca)
             .ToList();
         if (CiudadParaMudarse(candidatas, miCiudad, HogaresDeLosOtros(), m => datos.MismaTierra(m, desde), Nombre) is not { } destino)
             return false;
@@ -153,7 +158,11 @@ public sealed partial class Bot
         }
         if (!await IrHastaAsync(transporte, sentidos, destino.Mapa, (byte)templo.X, (byte)templo.Y, cerrada, ct, RadioDelHogar,
                                 porCualquierCamino: true)
-            && sentidos.Mapa != destino.Mapa) return true;
+            && sentidos.Mapa != destino.Mapa)
+        {
+            Console.WriteLine($"[bot {Nombre}] no llegó al sacerdote de m{destino.Mapa} para mudarse (quedó en m{sentidos.Mapa})");
+            return true;
+        }
         _proximoHogar = 0;
         await PedirElHogarAsync(transporte, sentidos, cerrada, ct);
         _seMudoDeHogar = _entorno.HogarDe(Nombre) == destino.Ciudad;
