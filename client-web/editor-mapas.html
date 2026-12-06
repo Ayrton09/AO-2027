@@ -458,17 +458,20 @@
   }
   // LAS TEXTURAS DEL PISO: en las hojas del juego un piso es un bloque de 4x4 (o 2x2) baldosas de 32 que, repetido, no deja
   // costura. Si el gráfico elegido cae en un bloque completo, se pinta el bloque entero según la posición en el mapa.
-  const comoPiso = (g) => animadoDe.get(g) || g;
+  // Un cuadro que ya es agua no se cambia por un animado que no lo es (el 5676 abre la animación 5698).
+  const comoPiso = (g) => { const a = animadoDe.get(g); return a && !(esPisoDeAgua(g) && !esPisoDeAgua(a)) ? a : g; };
   function texturaDe(g, enX, enY) {
     const e = grhEstatico(g);
     if (!e || e.w !== TILE || e.h !== TILE || !celdas.has(e.file)) return null;
     const c = celdas.get(e.file), cx = e.x / TILE, cy = e.y / TILE;
+    // Con un gráfico animado, la textura es la de los animados; con un cuadro suelto (copiado tal cual de un mapa), la de cuadros.
+    const animado = !!(atlas[g] && atlas[g].frames);
     for (const B of [4, 2]) {
       const bx = Math.floor(cx / B) * B, by = Math.floor(cy / B) * B, bloque = [];
       let completo = true;
       for (let j = 0; j < B && completo; j++) {
         const fila = [];
-        for (let i = 0; i < B; i++) { const v = c.get(clave(bx + i, by + j)); if (!v) { completo = false; break; } fila.push(comoPiso(v)); }
+        for (let i = 0; i < B; i++) { const v = c.get(clave(bx + i, by + j)); if (!v) { completo = false; break; } fila.push(animado ? comoPiso(v) : v); }
         bloque.push(fila);
       }
       if (!completo) continue;
@@ -959,7 +962,7 @@
   // Clic derecho: tomar lo que hay en la baldosa para la herramienta actual.
   function copiarDe(x, y) {
     if (!enMapa(x, y)) return;
-    if (herramienta === 'suelo') { elegirGrh(m.ground[y - m.ymin][x - m.xmin], x, y); estado('Gráfico copiado del piso.'); }
+    if (herramienta === 'suelo') { elegirGrh(m.ground[y - m.ymin][x - m.xmin], x, y, true); estado('Gráfico copiado del piso.'); }
     else if (herramienta === 'c2' || herramienta === 'c3' || herramienta === 'c4') {
       const e = capaDe(herramienta).find((e) => e[0] === x && e[1] === y);
       if (e) { elegirGrh(e[2]); estado('Gráfico copiado.'); } else estado('En esa baldosa no hay nada en esta capa.', 'aviso');
@@ -1097,7 +1100,6 @@
     for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== panel;
     $('l-pincel').hidden = h !== 'suelo';
     $('l-textura').hidden = h !== 'suelo';
-    if (h === 'suelo' && grhElegido && comoPiso(grhElegido) !== grhElegido) elegirGrh(grhElegido);
     mostrarTipoDePiso();
     $('ayuda').textContent = AYUDA[h] || '';
     lienzo.classList.toggle('moviendo', h === 'mover' || h === 'ficha');
@@ -1126,9 +1128,10 @@
   $('goma').addEventListener('change', mostrarTipoDePiso);
   $('textura').addEventListener('change', mostrarTipoDePiso);
 
-  function elegirGrh(g, enX, enY) {
+  // `talCual`: el clic derecho copia lo que hay en la baldosa, aunque sea un cuadro suelto del agua.
+  function elegirGrh(g, enX, enY, talCual = false) {
     grhElegido = Number(g) || 0;
-    if (herramienta === 'suelo') grhElegido = comoPiso(grhElegido);
+    if (herramienta === 'suelo' && !talCual) grhElegido = comoPiso(grhElegido);
     $('grh').value = grhElegido || '';
     $('goma').checked = false;
     textura = grhElegido ? texturaDe(grhElegido, enX, enY) : null;

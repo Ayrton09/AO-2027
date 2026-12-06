@@ -149,11 +149,18 @@ function piezas(archivo, patron) {
   const bloque = (g) => JSON.parse(vm.runInContext(`JSON.stringify(texturaDe(${g}).bloque.flat())`, t));
   const esAgua = (g) => vm.runInContext(`esPisoDeAgua(${g})`, t);
   for (const g of [1505, 1512, 324, 331]) {
-    assert.equal(bloque(g).length, 16, `textura de ${g}`);
-    assert.ok(bloque(g).every(esAgua), `pintar el ${g} como textura deja tierra: ${bloque(g)}`);
+    const pinta = vm.runInContext(`comoPiso(${g})`, t);   // lo que deja elegir en la paleta
+    assert.ok(esAgua(pinta), `elegir el ${g} en la paleta pinta ${pinta}`);
+    assert.equal(bloque(pinta).length, 16, `textura de ${g}`);
+    assert.ok(bloque(pinta).every(esAgua), `pintar el ${g} como textura deja tierra: ${bloque(pinta)}`);
   }
   assert.equal(vm.runInContext('comoPiso(324)', t), 1505);
   assert.equal(vm.runInContext('comoPiso(1505)', t), 1505);
+  // El clic derecho copia tal cual: un cuadro suelto de un mapa del original sigue siendo su textura de cuadros.
+  assert.deepEqual(bloque(324), Array.from({ length: 16 }, (_, i) => 324 + i));
+  assert.match(e.script, /elegirGrh\(m\.ground\[y - m\.ymin\]\[x - m\.xmin\], x, y, true\)/, 'el clic derecho del piso tiene que copiar tal cual');
+  // Un cuadro que ya es agua no se cambia por un animado que no lo es.
+  assert.equal(vm.runInContext('comoPiso(5676)', t), 5676);
   // El hielo: la textura tiene tres baldosas que el original no cuenta como agua (13544..13546).
   assert.deepEqual(bloque(13550).filter((g) => !esAgua(g)), [13544, 13545, 13546]);
 }
