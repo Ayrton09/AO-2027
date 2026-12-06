@@ -365,6 +365,9 @@
   const hojas = new Map();
   let porHoja = null;               // hoja -> [grh estáticos de 32x32 o más chicos]
   let celdas = null;                // hoja -> Map("cx,cy" -> grh) de las baldosas de 32x32: de ahí salen las texturas
+  // Primer cuadro suelto -> el gráfico animado que lo usa (el agua 1505..1520 es animada; la paleta sólo muestra sus cuadros,
+  // que el juego no toma como agua). Al pintar el piso se pinta el animado.
+  let animadoDe = new Map();
   let m = null;                     // el mapa abierto, en formato ao2027-mapa
   // Lo raro que el mapa YA TRAÍA al abrirlo (salidas sobre bloqueos, criaturas encerradas…): la revisión de antes de exportar
   // avisa sólo de lo que se agregó después. Los mapas del juego tienen algunas de estas cosas y el juego anda igual; avisarlas
@@ -436,9 +439,13 @@
     c.drawImage(img, g.x * HD, g.y * HD, g.w * HD, g.h * HD, (cv.width - g.w * s) / 2, (cv.height - g.h * s) / 2, g.w * s, g.h * s);
   }
   function indexarGraficos() {
-    porHoja = new Map(); celdas = new Map();
+    porHoja = new Map(); celdas = new Map(); animadoDe = new Map();
     for (const k of Object.keys(atlas)) {
       const g = atlas[k];
+      if (g && g.frames && g.frames.length > 1) {
+        const f = atlas[g.frames[0]];
+        if (f && f.w === TILE && f.h === TILE && !animadoDe.has(g.frames[0])) animadoDe.set(g.frames[0], Number(k));
+      }
       if (!g || g.frames || g.file == null || g.w > 256 || g.h > 256) continue;
       if (!porHoja.has(g.file)) porHoja.set(g.file, []);
       porHoja.get(g.file).push(Number(k));
@@ -451,6 +458,7 @@
   }
   // LAS TEXTURAS DEL PISO: en las hojas del juego un piso es un bloque de 4x4 (o 2x2) baldosas de 32 que, repetido, no deja
   // costura. Si el gráfico elegido cae en un bloque completo, se pinta el bloque entero según la posición en el mapa.
+  const comoPiso = (g) => animadoDe.get(g) || g;
   function texturaDe(g, enX, enY) {
     const e = grhEstatico(g);
     if (!e || e.w !== TILE || e.h !== TILE || !celdas.has(e.file)) return null;
@@ -460,7 +468,7 @@
       let completo = true;
       for (let j = 0; j < B && completo; j++) {
         const fila = [];
-        for (let i = 0; i < B; i++) { const v = c.get(clave(bx + i, by + j)); if (!v) { completo = false; break; } fila.push(v); }
+        for (let i = 0; i < B; i++) { const v = c.get(clave(bx + i, by + j)); if (!v) { completo = false; break; } fila.push(comoPiso(v)); }
         bloque.push(fila);
       }
       if (!completo) continue;
@@ -1089,6 +1097,7 @@
     for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== panel;
     $('l-pincel').hidden = h !== 'suelo';
     $('l-textura').hidden = h !== 'suelo';
+    if (h === 'suelo' && grhElegido && comoPiso(grhElegido) !== grhElegido) elegirGrh(grhElegido);
     mostrarTipoDePiso();
     $('ayuda').textContent = AYUDA[h] || '';
     lienzo.classList.toggle('moviendo', h === 'mover' || h === 'ficha');
@@ -1115,9 +1124,11 @@
     if (g) { $(g).checked = !$(g).checked; mostrarTipoDePiso(); dibujarFantasma(ultimaBaldosa && ultimaBaldosa[0], ultimaBaldosa && ultimaBaldosa[1]); }
   }
   $('goma').addEventListener('change', mostrarTipoDePiso);
+  $('textura').addEventListener('change', mostrarTipoDePiso);
 
   function elegirGrh(g, enX, enY) {
     grhElegido = Number(g) || 0;
+    if (herramienta === 'suelo') grhElegido = comoPiso(grhElegido);
     $('grh').value = grhElegido || '';
     $('goma').checked = false;
     textura = grhElegido ? texturaDe(grhElegido, enX, enY) : null;
@@ -1134,11 +1145,20 @@
     const p = $('tipo-piso'), ver = herramienta === 'suelo' && grhElegido > 0 && !$('goma').checked;
     p.hidden = !ver;
     if (!ver) return;
-    const agua = esPisoDeAgua(grhElegido);
-    p.classList.toggle('agua', agua);
-    p.textContent = agua ? 'Este piso es agua: no se camina, se navega en barco.' : 'Este piso es tierra: pintado sobre el agua, se va a poder caminar.';
+    // Lo que de verdad se pinta: con "Como textura", el bloque entero.
+    const pinta = textura && $('textura').checked ? textura.bloque.flat() : [grhElegido];
+    const aguas = pinta.filter(esPisoDeAgua).length;
+    p.classList.toggle('agua', aguas > 0);
+    p.textContent = aguas === pinta.length ? 'Este piso es agua: no se camina, se navega en barco.'
+      : aguas ? 'Esta textura es en parte agua y en parte tierra: las baldosas de tierra se van a poder caminar.'
+      : 'Este piso es tierra: pintado sobre el agua, se va a poder caminar.';
   }
-  function marcarElegidos() { for (const c of document.querySelectorAll('#paleta canvas, #usados canvas')) c.classList.toggle('elegido', Number(c.dataset.g) === grhElegido); }
+  function marcarElegidos() {
+    for (const c of document.querySelectorAll('#paleta canvas, #usados canvas')) {
+      const g = Number(c.dataset.g);
+      c.classList.toggle('elegido', g === grhElegido || (herramienta === 'suelo' && comoPiso(g) === grhElegido));
+    }
+  }
   $('grh').addEventListener('change', () => elegirGrh($('grh').value));
 
   function pintarUsados() {
@@ -1155,7 +1175,8 @@
   }
   function celdaDeGrh(g) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 40; cv.dataset.g = g; cv.title = `Gráfico ${g}`;
-    if (esPisoDeAgua(g)) { cv.classList.add('agua'); cv.title += ': agua'; }
+    if (comoPiso(g) !== g) cv.title += `, se pinta animado (${comoPiso(g)})`;
+    if (esPisoDeAgua(comoPiso(g))) { cv.classList.add('agua'); cv.title += ': agua'; }
     cv.addEventListener('click', () => elegirGrh(g));
     const e = grhEstatico(g);
     if (e && hojas.get(e.file)) miniatura(cv, g); else if (e) hoja(e.file).then(() => miniatura(cv, g));

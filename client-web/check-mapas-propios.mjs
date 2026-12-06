@@ -140,6 +140,22 @@ function piezas(archivo, patron) {
   // Un borrador de antes de esto (base sin agua) no avisa nada del agua.
   correr('delete base.agua');
   assert.ok(!correr('revisar()').some((a) => a.includes('agua')));
+
+  // PINTAR AGUA DEJA AGUA: el agua común es animada y la paleta sólo tiene sus cuadros sueltos (324..339), que el juego toma
+  // como tierra. Con el gráfico real del juego: elegir el animado o su primer cuadro pinta la textura animada entera.
+  const t = vm.createContext({ atlas: JSON.parse(readFileSync(new URL('./assets/grh.json', import.meta.url), 'utf8')).grh });
+  vm.runInContext(['var TILE = 32;', e.constante('clave'), e.constante('RANGOS_DE_AGUA'), e.constante('esPisoDeAgua'),
+    e.constante('comoPiso'), e.funcion('grhEstatico'), e.funcion('indexarGraficos'), e.funcion('texturaDe'), 'indexarGraficos();'].join('\n'), t);
+  const bloque = (g) => JSON.parse(vm.runInContext(`JSON.stringify(texturaDe(${g}).bloque.flat())`, t));
+  const esAgua = (g) => vm.runInContext(`esPisoDeAgua(${g})`, t);
+  for (const g of [1505, 1512, 324, 331]) {
+    assert.equal(bloque(g).length, 16, `textura de ${g}`);
+    assert.ok(bloque(g).every(esAgua), `pintar el ${g} como textura deja tierra: ${bloque(g)}`);
+  }
+  assert.equal(vm.runInContext('comoPiso(324)', t), 1505);
+  assert.equal(vm.runInContext('comoPiso(1505)', t), 1505);
+  // El hielo: la textura tiene tres baldosas que el original no cuenta como agua (13544..13546).
+  assert.deepEqual(bloque(13550).filter((g) => !esAgua(g)), [13544, 13545, 13546]);
 }
 
 console.log('check-mapas-propios: el cliente pide los mapas propios por su ruta y el editor avisa sólo lo nuevo, también el agua cambiada');
