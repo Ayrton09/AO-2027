@@ -1102,7 +1102,7 @@
     $('l-pincel').hidden = h !== 'suelo';
     $('l-textura').hidden = h !== 'suelo';
     // Lo elegido en la paleta con otra capa, al pasar a Suelo se pinta como el piso del juego (el agua, animada).
-    if (h === 'suelo' && grhElegido && !elegidoTalCual && comoPiso(grhElegido) !== grhElegido) elegirGrh(grhElegido);
+    if (h === 'suelo' && grhElegido && !elegidoTalCual && comoPiso(grhElegido) !== grhElegido) { const goma = $('goma').checked; elegirGrh(grhElegido); $('goma').checked = goma; }
     mostrarTipoDePiso();
     $('ayuda').textContent = AYUDA[h] || '';
     lienzo.classList.toggle('moviendo', h === 'mover' || h === 'ficha');
