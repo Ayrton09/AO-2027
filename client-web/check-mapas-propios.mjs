@@ -3,7 +3,8 @@
 // - el cliente pide un mapa propio por api/mapas/ y los demás por assets/;
 // - si el primer mapa resulta propio cuando llega la config, el dibujo que queda es el propio aunque el original llegue después;
 // - la revisión del editor no avisa lo que el mapa ya traía, sí lo que se agrega (también una segunda criatura en la misma
-//   baldosa), y un mapa nuevo o un archivo abierto se revisan enteros.
+//   baldosa), y un mapa nuevo o un archivo abierto se revisan enteros;
+// - la revisión avisa el agua que pasó a tierra y la tierra que pasó a agua, con la misma regla de agua que el juego.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -84,7 +85,8 @@ function piezas(archivo, patron) {
 {
   const e = piezas('./editor-mapas.html', /<script>([\s\S]*?)<\/script>/);
   const ctx = vm.createContext({ m: null, base: null, items: {}, indice: { mapas: [{ n: 1 }, { n: 2 }] } });
-  vm.runInContext([e.constante('clave'), e.constante('conVez'), e.funcion('problemas'), e.funcion('revisar')].join('\n'), ctx);
+  vm.runInContext([e.constante('clave'), e.constante('conVez'), e.constante('RANGOS_DE_AGUA'), e.constante('esPisoDeAgua'),
+    e.funcion('problemas'), e.funcion('revisar')].join('\n'), ctx);
   const correr = (codigo) => vm.runInContext(codigo, ctx);
   ctx.m = {
     numero: 1, nuevo: false, xmin: 1, ymin: 1, w: 100, h: 100,
@@ -111,6 +113,33 @@ function piezas(archivo, patron) {
   const usar = e.funcion('usarMapa');
   assert.match(usar, /mapa\.nuevo \|\| conCambios \|\| revisarTodo \? null : problemas\(mapa\)/);
   assert.match(e.funcion('abrirArchivo'), /usarMapa\(mapa, \{ revisarTodo: true \}\)/);
+
+  // EL AGUA: la misma regla en el editor, el cliente, el aplicador y el server.
+  const rangos = (texto) => JSON.stringify([...texto.matchAll(/(\d+), (\d+)/g)].map((r) => [+r[1], +r[2]]));
+  const delEditor = rangos(e.constante('RANGOS_DE_AGUA'));
+  assert.equal(delEditor, '[[1505,1520],[5665,5680],[13547,13562]]');
+  assert.equal(rangos(piezas('./index.html', /<script type="module">([\s\S]*?)<\/script>/).constante('RANGOS_DE_AGUA')), delEditor);
+  assert.equal(rangos(readFileSync(new URL('./tools/mapas/aplicar-mapa.mjs', import.meta.url), 'utf8').match(/const RANGOS_DE_AGUA = (.*);/)[1]), delEditor);
+  assert.equal(rangos(readFileSync(new URL('../server/src/CoverAO.Server/Data/MapasPropios.cs', import.meta.url), 'utf8').match(/RangosDeAgua = \{(.*)\};/)[1]), delEditor);
+
+  ctx.m.npcs.length = 1; ctx.m.exits.length = 1;
+  for (let x = 10; x < 14; x++) ctx.m.ground[19][x] = 1505;   // (11..14, 20): agua
+  ctx.m.objects.push([14, 20, 7]);                            // con capa 2 encima (un muelle) es tierra
+  correr('base = problemas(m)');
+  assert.deepEqual(JSON.parse(correr('JSON.stringify([...base.agua])')), ['11,20', '12,20', '13,20']);
+  assert.deepEqual([...correr('revisar()')], [], 'un mapa sin tocar no avisa nada del agua');
+  ctx.m.ground[19][9] = 1505;     // (10,20): tierra → agua
+  ctx.m.ground[19][10] = 1;       // (11,20): agua → tierra
+  ctx.m.ground[19][11] = 13290;   // (12,20): el piso de tierra del hielo, también tierra
+  const agua = correr('revisar()');
+  assert.ok(agua.includes('2 baldosa(s) que eran agua ahora son tierra: se va a poder caminar por ahí y el barco no pasa. Prendé la capa Agua para verlas.'), agua.join(' | '));
+  assert.ok(agua.includes('1 baldosa(s) que eran tierra ahora son agua: no se va a poder caminar, hace falta barco. Prendé la capa Agua para verlas.'), agua.join(' | '));
+  // Sacar el muelle vuelve agua a la baldosa de abajo.
+  ctx.m.objects.length = 0;
+  assert.ok(correr('revisar()').some((a) => a.startsWith('2 baldosa(s) que eran tierra ahora son agua')));
+  // Un borrador de antes de esto (base sin agua) no avisa nada del agua.
+  correr('delete base.agua');
+  assert.ok(!correr('revisar()').some((a) => a.includes('agua')));
 }
 
-console.log('check-mapas-propios: el cliente pide los mapas propios por su ruta y el editor avisa sólo lo nuevo');
+console.log('check-mapas-propios: el cliente pide los mapas propios por su ruta y el editor avisa sólo lo nuevo, también el agua cambiada');

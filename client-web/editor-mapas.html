@@ -57,6 +57,9 @@
       padding:4px; background:#0b0d0e; border:1px solid var(--t-linea); }
     #paleta canvas, #usados canvas { width:40px; height:40px; background:#15191b; cursor:pointer; border:1px solid transparent; image-rendering:pixelated; }
     #paleta canvas.elegido, #usados canvas.elegido { border-color:var(--t-acento); box-shadow:0 0 0 1px var(--t-acento); }
+    #paleta canvas.agua, #usados canvas.agua { box-shadow:inset 0 -4px 0 #2f7bff; }
+    #paleta canvas.agua.elegido, #usados canvas.agua.elegido { box-shadow:0 0 0 1px var(--t-acento), inset 0 -4px 0 #2f7bff; }
+    #tipo-piso.agua { color:#6fa8ff; }
     #usados { display:flex; flex-wrap:wrap; gap:3px; max-height:132px; overflow:auto; }
     #muestra { width:64px; height:64px; background:#15191b; border:1px solid var(--t-linea); image-rendering:pixelated; flex:none; }
     .chips { display:flex; flex-wrap:wrap; gap:4px; margin:4px 0; }
@@ -120,6 +123,7 @@
       <label class="capa"><input type="checkbox" data-capa="c4" />Techos</label>
       <label class="capa"><input type="checkbox" data-capa="bloqueos" />Bloqueos</label>
       <label class="capa"><input type="checkbox" data-capa="triggers" />Triggers</label>
+      <label class="capa" title="Lo que el juego toma como agua: se navega en barco y no se camina"><input type="checkbox" data-capa="agua" />Agua</label>
       <label class="capa"><input type="checkbox" data-capa="salidas" checked />Salidas</label>
       <label class="capa"><input type="checkbox" data-capa="criaturas" checked />Criaturas</label>
       <label class="capa"><input type="checkbox" data-capa="grilla" />Grilla</label>
@@ -193,6 +197,7 @@
             <label id="l-textura" title="Pinta el piso siguiendo el dibujo de la textura entera, como en el juego"><input type="checkbox" id="textura" checked /> Como textura</label>
           </div>
         </div>
+        <p class="tenue" id="tipo-piso" hidden></p>
         <p class="tenue">Clic derecho (o Alt + clic) sobre el mapa copia el gráfico de esa baldosa.</p>
         <h2>Usados en este mapa</h2>
         <div id="usados"></div>
@@ -326,6 +331,7 @@
         <li>El piso se pinta <b>como textura</b>: sigue el dibujo de la textura entera, como en el juego.</li>
         <li><b>Copiar</b> (<kbd>K</kbd>) lleva un pedazo de mapa a otro lugar, incluso a otro mapa: una casa, un puente, un bosque.</li>
         <li>Prendé las capas de arriba (Bloqueos, Triggers…) para ver lo que no se dibuja en el juego.</li>
+        <li><b>Agua</b>: el juego decide qué es agua por el piso. Una baldosa es agua si su piso es de agua (los que tienen una raya azul en la paleta) y no tiene nada en la capa 2: un puente o un muelle encima la vuelven tierra. Pintar otro piso sobre el agua la vuelve tierra caminable.</li>
         <li>Lo que hacés se guarda solo en esta computadora como borrador. Para que entre al juego, <b>Exportar</b> y mandale el archivo al dueño del servidor.</li>
       </ul>
       <h2>Atajos</h2>
@@ -376,6 +382,10 @@
     [4, 'Zona segura (bajo techo, sin pelea)'], [5, 'Anti piquete'], [6, 'Combate libre (arena)'], [7, 'Bajo techo (7)']];
   for (let t = 20; t <= 42; t++) TRIGGERS.push([t, `Interior ${t} (bajo techo, no se monta)`]);
   const nombreTrigger = (t) => (TRIGGERS.find((x) => x[0] === t) || [t, `Trigger ${t}`])[1];
+  // El agua del original (General.bas:138 HayAgua): el piso en estos rangos y la capa 2 vacía. Los mismos que index.html,
+  // aplicar-mapa.mjs y MapasPropios.cs.
+  const RANGOS_DE_AGUA = [[1505, 1520], [5665, 5680], [13547, 13562]];
+  const esPisoDeAgua = (g) => RANGOS_DE_AGUA.some(([lo, hi]) => g >= lo && g <= hi);
   const CATEGORIAS = [['Todo', null], ['Árboles', [4]], ['Puertas', [6]], ['Carteles', [8]], ['Decorado', [20, 48]],
     ['Yacimientos', [22]], ['Portales', [19]], ['Fogatas y pozos', [14, 15, 40]], ['Herrería', [27, 28]], ['Correo y foro', [10]], ['Cofres', [7]]];
 
@@ -511,6 +521,17 @@
       c.stroke();
     }
     if (capaOn('triggers')) for (const [x, y, v] of m.triggers) { const [px, py] = caja(x, y); c.fillStyle = colorTrigger(v); c.fillRect(px, py, t, t); }
+    if (capaOn('agua')) {
+      const capa2 = new Set(m.objects.map(([x, y]) => clave(x, y)));
+      c.fillStyle = 'rgba(30,100,255,.40)'; c.strokeStyle = 'rgba(170,210,255,.75)'; c.lineWidth = 1; c.beginPath();
+      for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+        if (!esPisoDeAgua(m.ground[y][x]) || capa2.has(clave(x + m.xmin, y + m.ymin))) continue;
+        const px = x * t, py = y * t;
+        c.fillRect(px, py, t, t);
+        c.moveTo(px + t * .2, py + t * .55); c.lineTo(px + t * .45, py + t * .4); c.lineTo(px + t * .8, py + t * .55);
+      }
+      c.stroke();
+    }
     if (capaOn('bloqueos')) {
       c.fillStyle = 'rgba(220,40,40,.40)';
       for (const [x, y] of m.blocked) { const [px, py] = caja(x, y); c.fillRect(px, py, t, t); }
@@ -674,12 +695,19 @@
     const tapadas = new Set([...mp.objects, ...mp.decorations, ...mp.roofs].map(([x, y]) => clave(x, y)));
     const vacias = [];
     for (let y = 0; y < mp.h; y++) for (let x = 0; x < mp.w; x++) if (!mp.ground[y][x] && !tapadas.has(clave(x + mp.xmin, y + mp.ymin))) vacias.push(clave(x + mp.xmin, y + mp.ymin));
+    const capa2 = new Set(mp.objects.map(([x, y]) => clave(x, y)));
+    const agua = [];
+    for (let y = 0; y < mp.h; y++) for (let x = 0; x < mp.w; x++) {
+      const k = clave(x + mp.xmin, y + mp.ymin);
+      if (esPisoDeAgua(mp.ground[y][x]) && !capa2.has(k)) agua.push(k);
+    }
     return {
       destinos: new Set(mp.exits.filter(([, , dm]) => existentes.size && !existentes.has(dm) && dm !== mp.numero).map(([x, y, dm]) => clave(x, y) + '>' + dm)),
       criaturas: new Set(conVez(mp.npcs.filter(([x, y]) => bloq.has(clave(x, y))).map(([x, y]) => clave(x, y)))),
       puertas: new Set(conVez(mp.objetos.filter(([x, y, o]) => items[o] && items[o][2] === 6 && /cerrada/i.test(items[o][1]) && !bloq.has(clave(x, y))).map(([x, y]) => clave(x, y)))),
       salidas: new Set(conVez(mp.exits.filter(([x, y]) => bloq.has(clave(x, y))).map(([x, y]) => clave(x, y)))),
       vacias: new Set(vacias),
+      agua: new Set(agua),
     };
   }
   function revisar() {
@@ -700,6 +728,13 @@
     // Una baldosa sin piso es normal adentro de una casa, donde la capa 2 hace de piso: sólo se avisa si no la tapa nada.
     const vacias = nuevos('vacias').length;
     if (vacias) avisos.push(`${vacias} baldosa(s) sin suelo ni nada encima: se ven negras.`);
+    // El agua no es un problema, pero cambiarla sin querer sí: pintar otro piso sobre el mar lo vuelve tierra caminable.
+    if (base && base.agua) {
+      const aTierra = [...base.agua].filter((c) => !ahora.agua.has(c)).length;
+      const aAgua = nuevos('agua').length;
+      if (aTierra) avisos.push(`${aTierra} baldosa(s) que eran agua ahora son tierra: se va a poder caminar por ahí y el barco no pasa. Prendé la capa Agua para verlas.`);
+      if (aAgua) avisos.push(`${aAgua} baldosa(s) que eran tierra ahora son agua: no se va a poder caminar, hace falta barco. Prendé la capa Agua para verlas.`);
+    }
     return avisos;
   }
   function pedirExportar() {
@@ -1054,6 +1089,7 @@
     for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== panel;
     $('l-pincel').hidden = h !== 'suelo';
     $('l-textura').hidden = h !== 'suelo';
+    mostrarTipoDePiso();
     $('ayuda').textContent = AYUDA[h] || '';
     lienzo.classList.toggle('moviendo', h === 'mover' || h === 'ficha');
     lienzo.classList.toggle('pintando', !(h === 'mover' || h === 'ficha'));
@@ -1076,8 +1112,9 @@
   document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => elegirModo(b.dataset.modo)));
   function alternarGoma() {
     const g = { suelo: 'goma', c2: 'goma', c3: 'goma', c4: 'goma', bloqueo: 'goma-b', trigger: 'goma-t', salida: 'goma-s', objeto: 'goma-o', criatura: 'goma-c' }[herramienta];
-    if (g) { $(g).checked = !$(g).checked; dibujarFantasma(ultimaBaldosa && ultimaBaldosa[0], ultimaBaldosa && ultimaBaldosa[1]); }
+    if (g) { $(g).checked = !$(g).checked; mostrarTipoDePiso(); dibujarFantasma(ultimaBaldosa && ultimaBaldosa[0], ultimaBaldosa && ultimaBaldosa[1]); }
   }
+  $('goma').addEventListener('change', mostrarTipoDePiso);
 
   function elegirGrh(g, enX, enY) {
     grhElegido = Number(g) || 0;
@@ -1086,10 +1123,20 @@
     textura = grhElegido ? texturaDe(grhElegido, enX, enY) : null;
     $('textura').disabled = !textura;
     $('l-textura').title = textura ? `Textura de ${textura.B} x ${textura.B} baldosas` : 'Este gráfico no es parte de una textura de piso';
+    mostrarTipoDePiso();
     const e = grhEstatico(grhElegido);
     const pintar = () => { miniatura($('muestra'), grhElegido); marcarElegidos(); };
     if (e && !hojas.has(e.file)) hoja(e.file).then(pintar); else pintar();
     if (e && Number($('hoja').value) !== e.file && porHoja && porHoja.has(e.file)) mostrarHoja(e.file);
+  }
+  // Al pintar el piso, si lo elegido es agua o tierra para el juego.
+  function mostrarTipoDePiso() {
+    const p = $('tipo-piso'), ver = herramienta === 'suelo' && grhElegido > 0 && !$('goma').checked;
+    p.hidden = !ver;
+    if (!ver) return;
+    const agua = esPisoDeAgua(grhElegido);
+    p.classList.toggle('agua', agua);
+    p.textContent = agua ? 'Este piso es agua: no se camina, se navega en barco.' : 'Este piso es tierra: pintado sobre el agua, se va a poder caminar.';
   }
   function marcarElegidos() { for (const c of document.querySelectorAll('#paleta canvas, #usados canvas')) c.classList.toggle('elegido', Number(c.dataset.g) === grhElegido); }
   $('grh').addEventListener('change', () => elegirGrh($('grh').value));
@@ -1108,6 +1155,7 @@
   }
   function celdaDeGrh(g) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 40; cv.dataset.g = g; cv.title = `Gráfico ${g}`;
+    if (esPisoDeAgua(g)) { cv.classList.add('agua'); cv.title += ': agua'; }
     cv.addEventListener('click', () => elegirGrh(g));
     const e = grhEstatico(g);
     if (e && hojas.get(e.file)) miniatura(cv, g); else if (e) hoja(e.file).then(() => miniatura(cv, g));

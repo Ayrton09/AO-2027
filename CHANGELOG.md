@@ -2,6 +2,14 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.21 (en preparación)
+
+### Editor de mapas
+
+- Nueva capa Agua: marca en azul lo que el juego toma como agua, donde no se camina y se navega en barco. El juego lo decide por el piso: un piso de agua sin nada encima en la capa 2.
+- En la paleta, los pisos de agua llevan una raya azul, y al elegir un piso el editor dice si es agua o tierra.
+- Al revisar o exportar, avisa cuántas baldosas que eran agua quedaron como tierra, y al revés.
+
 ## 1.1.20 (2026-12-06)
 
 ### Bots
