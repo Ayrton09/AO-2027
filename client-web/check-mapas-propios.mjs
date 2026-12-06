@@ -159,6 +159,9 @@ function piezas(archivo, patron) {
   // El clic derecho copia tal cual: un cuadro suelto de un mapa del original sigue siendo su textura de cuadros.
   assert.deepEqual(bloque(324), Array.from({ length: 16 }, (_, i) => 324 + i));
   assert.match(e.script, /elegirGrh\(m\.ground\[y - m\.ymin\]\[x - m\.xmin\], x, y, true\)/, 'el clic derecho del piso tiene que copiar tal cual');
+  // Lo elegido en la paleta con otra capa se traduce al pasar a Suelo; lo copiado con el clic derecho, no.
+  assert.match(e.funcion('elegirHerramienta'), /if \(h === 'suelo' && grhElegido && !elegidoTalCual && comoPiso\(grhElegido\) !== grhElegido\) elegirGrh\(grhElegido\);/);
+  assert.match(e.funcion('elegirGrh'), /elegidoTalCual = talCual;/);
   // Un cuadro que ya es agua no se cambia por un animado que no lo es.
   assert.equal(vm.runInContext('comoPiso(5676)', t), 5676);
   // El hielo: la textura tiene tres baldosas que el original no cuenta como agua (13544..13546).

@@ -375,6 +375,7 @@
   let base = null;
   let herramienta = 'mover', modo = 'pincel';
   let grhElegido = 0, objetoElegido = 0, criaturaElegida = 0;
+  let elegidoTalCual = false;       // el gráfico vino del clic derecho sobre el piso: no se cambia por el animado
   let textura = null;               // { bloque: [[grh]] B x B, B, ox, oy } si el gráfico elegido es parte de una textura
   let portapapeles = null;          // { w, h, ... } lo copiado con la herramienta Copiar
   const deshacer = [], rehacer = [];
@@ -1100,6 +1101,8 @@
     for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== panel;
     $('l-pincel').hidden = h !== 'suelo';
     $('l-textura').hidden = h !== 'suelo';
+    // Lo elegido en la paleta con otra capa, al pasar a Suelo se pinta como el piso del juego (el agua, animada).
+    if (h === 'suelo' && grhElegido && !elegidoTalCual && comoPiso(grhElegido) !== grhElegido) elegirGrh(grhElegido);
     mostrarTipoDePiso();
     $('ayuda').textContent = AYUDA[h] || '';
     lienzo.classList.toggle('moviendo', h === 'mover' || h === 'ficha');
@@ -1131,6 +1134,7 @@
   // `talCual`: el clic derecho copia lo que hay en la baldosa, aunque sea un cuadro suelto del agua.
   function elegirGrh(g, enX, enY, talCual = false) {
     grhElegido = Number(g) || 0;
+    elegidoTalCual = talCual;
     if (herramienta === 'suelo' && !talCual) grhElegido = comoPiso(grhElegido);
     $('grh').value = grhElegido || '';
     $('goma').checked = false;
