@@ -66,11 +66,11 @@ public sealed class ArmaEsencialTests
 
     private static readonly GameData Datos = GameData.Load();
     private const BindingFlags Privado = BindingFlags.Instance | BindingFlags.NonPublic;
-    private const short Vestimentas = 35, Daga = 15;
+    private const short Vestimentas = 35, Daga = 15, Roja = 38;
 
     /// <summary>Tadeo: Ladrón de nivel 20 en Tiama, con las Vestimentas puestas, 0 encima y 65 en la bóveda.</summary>
     private static (Bot Bot, SentidosDelBot Sentidos) Tadeo(bool conDaga, int oro = 0, int banco = 65, byte clase = GameLimits.ClaseLadron,
-                                                             int mana = 0)
+                                                             int mana = 0, short rojas = 0)
     {
         var s = new SentidosDelBot { MiNombre = "Lira" };
         var yo = new Player
@@ -87,6 +87,7 @@ public sealed class ArmaEsencialTests
         s.Recibir(ServerMessages.BankInit(true, banco));
         s.Recibir(ServerMessages.ChangeInventorySlot(1, Vestimentas, 1, true, 0, 1));
         if (conDaga) s.Recibir(ServerMessages.ChangeInventorySlot(2, Daga, 1, false, 0, 1));
+        if (rojas > 0) s.Recibir(ServerMessages.ChangeInventorySlot(3, Roja, rojas, false, 0, 1));
         var bot = new Bot("Lira", null, new EntornoDeBots(null!, new ServerIni(), 0, 0, Datos, new Navegante(Datos), null!), 1);
         typeof(Bot).GetField("_clase", Privado)!.SetValue(bot, clase);
         typeof(Bot).GetField("_raza", Privado)!.SetValue(bot, (byte)6);
@@ -151,4 +152,37 @@ public sealed class ArmaEsencialTests
         Assert.True(s.UsaMana);
         Assert.Equal(esencial, (bool)typeof(Bot).GetMethod("ArmaEsEsencial", Privado, [typeof(SentidosDelBot)])!.Invoke(bot, [s])!);
     }
+
+    [Fact]
+    public void Vende_las_rojas_justas_para_el_arma_y_ninguna_si_le_alcanza()
+    {
+        // La roja vale 20 y el Alquimista paga un tercio sobre el total: seis pagan 40, no 36.
+        Func<int, long> roja = n => n * 20L / 3;
+        Assert.Equal(5, Bot.PocionesParaElArma(esencial: true, plata: 1, haceFalta: 30, precioDe: roja, tiene: 66));
+        Assert.Equal(6, Bot.PocionesParaElArma(true, 0, 40, roja, 66));
+        Assert.Equal(2, Bot.PocionesParaElArma(true, 1, 30, roja, 2));
+        Assert.Equal(0, Bot.PocionesParaElArma(true, 30, 30, roja, 66));
+        Assert.Equal(0, Bot.PocionesParaElArma(false, 1, 30, roja, 66));
+        // Las que no pagan nada (la de novato, la de alquimia), ninguna.
+        Assert.Equal(0, Bot.PocionesParaElArma(true, 1, 30, _ => 0, 66));
+    }
+
+    private static readonly System.Reflection.MethodInfo EsBotin = typeof(Bot).GetMethod("EsBotin", Privado)!;
+    private static readonly System.Reflection.MethodInfo CuantoVender = typeof(Bot).GetMethod("CuantoVender", Privado)!;
+
+    [Fact]
+    public void Osmar_sin_plata_ni_arma_vende_unas_pocas_rojas_y_con_la_Daga_ninguna()
+    {
+        // Osmar (Mirta): Ladrón de nivel 20, 1 moneda, nada en el banco, 66 Pociones Rojas.
+        var (bot, s) = Tadeo(conDaga: false, oro: 1, banco: 0, rojas: 66);
+        Assert.True((bool)EsBotin.Invoke(bot, [s, Roja])!);
+        short cuantas = (short)CuantoVender.Invoke(bot, [s, Roja, (short)66])!;
+        Assert.InRange(cuantas, 1, 20);
+        Assert.Equal(Llamar(bot, "PocionesParaElArma", s, Roja), cuantas);
+        var (conArma, s2) = Tadeo(conDaga: true, oro: 1, banco: 0, rojas: 66);
+        Assert.False((bool)EsBotin.Invoke(conArma, [s2, Roja])!);
+    }
+
+    private static int Llamar(Bot bot, string metodo, SentidosDelBot s, short obj) =>
+        (int)typeof(Bot).GetMethod(metodo, Privado, [typeof(SentidosDelBot), typeof(short)])!.Invoke(bot, [s, obj])!;
 }

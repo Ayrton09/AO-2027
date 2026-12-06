@@ -2971,6 +2971,8 @@ public sealed partial class Bot
     {
         // LA BOTELLA NO SE VENDE: es el agua gratis del que se queda sin plata. Ver `TomarDelAguaAsync`.
         if (EsBotella(obj)) return false;
+        // LAS ROJAS QUE HACEN FALTA PARA EL ARMA ESENCIAL SÍ: ver `PocionesParaElArma`. Antes que lo de casa, porque las suyas lo son.
+        if (PocionesParaElArma(sentidos, obj) > 0) return true;
         // LO QUE TRAJO DE CASA NO SE VENDE. La regla anterior era por descarte —todo lo que no fuera poción,
         // comida, bebida ni oro— y con eso el bot le ofrecía al mercader su propia arma: medido en los
         // `.chr`, terminaban peleando con el martillo en la mochila. Acá se invierte: se vende lo que
@@ -3256,9 +3258,11 @@ public sealed partial class Bot
         hayApuro || s.Suma(rinde) - rinde(obj) >= reserva;
 
     /// <summary>Cuánto vender de una ranura: del botín que no se come ni se toma, todo; de la comida y la bebida,
-    /// lo que pasa de la reserva, y en un apuro un par.</summary>
+    /// lo que pasa de la reserva, y en un apuro un par; de las pociones, las justas para el arma esencial.</summary>
     private short CuantoVender(SentidosDelBot s, short obj, short enLaRanura)
     {
+        // DE LAS POCIONES, SÓLO LAS QUE HACEN FALTA PARA EL ARMA ESENCIAL: ver `PocionesParaElArma`.
+        if (PocionesParaElArma(s, obj) is > 0 and var pociones) return (short)Math.Min(pociones, enLaRanura);
         bool esComida = PuntosDeComida(obj) > 0, esBebida = PuntosDeBebida(obj) > 0;
         if ((!esComida && !esBebida) || enLaRanura <= 1) return enLaRanura;
         Func<short, int> rinde = esComida ? PuntosDeComida : PuntosDeBebida;
@@ -6260,6 +6264,33 @@ public sealed partial class Bot
         ArmaEsEsencial(sentidos)
             ? LoQueSeGuardaParaElArma(true, ElArmaMasBarata(sentidos), PlataDe(sentidos), ReservaPara(sentidos, comida: true, bebida: true),
                                       MonedasDeApuro + CuestaLaHerramienta(sentidos))
+            : 0;
+
+    /// <summary>
+    /// LAS POCIONES ROJAS QUE VENDE PARA EL ARMA ESENCIAL (<see cref="ElArmaEsEsencial"/>): si con su plata no llega a
+    /// <paramref name="haceFalta"/> (el arma más barata, el colchón y lo mínimo de comer y tomar), las justas para llegar, y nunca más
+    /// de las que tiene. Sin plata y sin arma, sus pociones son lo único que puede vender: el Alquimista las compra. Lo que pagan
+    /// <paramref name="n"/> rojas lo dice <paramref name="precioDe"/> (<see cref="Comercio.PrecioDeVenta"/>, que no redondea por
+    /// unidad: seis pagan 40 y no 36); si no pagan nada (las de novato, las de alquimia), ninguna.
+    ///
+    /// <para>Medido en `sinarma4` y `sinarma5` (06/12): Osmar, con el personaje de Mirta (Ladrón de nivel 20, Wrestling 5, sin arma, 1
+    /// moneda, nada en el banco y 66 Pociones Rojas), seguía trabado en Tiama con el arma esencial: no tenía con qué pagar la Daga de 20,
+    /// y en la isla nadie compra las pieles ni las runas que llevaba.</para>
+    /// </summary>
+    public static int PocionesParaElArma(bool esencial, int plata, int haceFalta, Func<int, long> precioDe, int tiene)
+    {
+        if (!esencial || plata >= haceFalta || tiene <= 0 || precioDe(1) <= 0) return 0;
+        int n = 1;
+        while (n < tiene && plata + precioDe(n) < haceFalta) n++;
+        return n;
+    }
+
+    private int PocionesParaElArma(SentidosDelBot sentidos, short obj) =>
+        EsPocionDeVida(obj) && ArmaEsEsencial(sentidos)
+            ? PocionesParaElArma(true, PlataDe(sentidos),
+                                 ElArmaMasBarata(sentidos) + MonedasDeApuro + CuestaLaHerramienta(sentidos)
+                                 + ReservaPara(sentidos, comida: true, bebida: true),
+                                 n => Comercio.PrecioDeVenta(_entorno.Datos.Obj(obj), n), sentidos.CuantoTiene(o => o == obj))
             : 0;
 
     /// <summary>Lo que cuesta el arma más barata que puede usar entre las que vende algún mercader del mundo (int.MaxValue si ninguna),
