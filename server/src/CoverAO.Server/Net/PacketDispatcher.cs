@@ -14010,6 +14010,16 @@ public sealed partial class PacketDispatcher
         session.Send(ServerMessages.ChatOverHeadLocale(npc.CharIndex, 594, 4));
     }
 
+    /// <summary>
+    /// EL BOT VARADO (decisión del autor del 07/12, REGLA DE LA CASA sólo para los bots): vivo, sin runa y en una tierra donde no lo
+    /// atiende nadie (<see cref="Bot.TierraQueNoLoAtiende"/>). El pirata lo atiende aunque el puerto no sea de su bando y le da gratis
+    /// el pase a una tierra donde sí lo atienden. A los jugadores no les cambia nada.
+    /// </summary>
+    private bool BotVarado(ClientSession session, Player p) =>
+        session.EsBot && p.IsAlive
+        && !p.Inventory.Any(i => !i.IsEmpty && _data.Obj(i.ObjIndex) is { ObjType: Runa })
+        && Bot.TierraQueNoLoAtiende(_data, _ini, p.Pos.Map, (byte)p.FactionStatus);
+
     /// <summary>El gate de FACCIÓN del comercio (VB6 Protocol.bas:5203-5220 y Acciones.bas:180-197): si no te
     /// atiende, manda el <c>ChatOverHeadLocale(592, 4)</c> —"¡Largo de aquí!, no tengo ningún interés en
     /// comerciar con enemigos"— y devuelve false. La regla y su porqué están en
@@ -14019,6 +14029,8 @@ public sealed partial class PacketDispatcher
     {
         if ((p.Privileges & PrivUser) == 0) return true;              // GM: el original ni entra al bloque
         if (npc.IsTransportador && _data.PirataAtiendePorFaccion(npc.Pos.Map, npc.Template.Index, p.FactionStatus)) return true;
+        // Y AL BOT VARADO DONDE NO LO ATIENDE NADIE, EL PIRATA SIEMPRE: ver `BotVarado`.
+        if (npc.IsTransportador && BotVarado(session, p)) return true;
         if (p.MercaderMeAtiende(_data.MapBattleMode(p.Pos.Map), _ini)) return true;
         session.Send(ServerMessages.ChatOverHeadLocale(npc.CharIndex, 592, 4));
         return false;
@@ -14117,6 +14129,13 @@ public sealed partial class PacketDispatcher
             if (st.Amount < 1) return;   // `If Not ...Amount > 0 Then Exit Sub` (Comercio.bas:79)
             int buy = Math.Min((int)amount, st.Amount);
             long cost = PrecioDeCompra(p, PrecioDeLista(st.ObjIndex), buy);
+            // Y EL PASE DEL BOT VARADO, GRATIS, si lo lleva a una tierra donde lo atienden: ver `BotVarado`.
+            if (p.Gold < cost && BotVarado(session, p) && _data.Obj(st.ObjIndex) is { ObjType: Pasaje, PasajeHastaMap: > 0 } pase
+                && !Bot.TierraQueNoLoAtiende(_data, _ini, pase.PasajeHastaMap, (byte)p.FactionStatus))
+            {
+                _economia?.Anotar($"pase gratis {p.Name}: varado en m{p.Pos.Map}, a m{pase.PasajeHastaMap} ({cost} oro)");
+                cost = 0;
+            }
             if (p.Gold < cost) { session.Send(ServerMessages.LocaleMsg(26)); return; }
             int invSlot = FindSlotFor(p, st.ObjIndex, buy);
             if (invSlot == 0) { session.Send(ServerMessages.LocaleMsg(25)); return; }

@@ -83,6 +83,18 @@ public sealed partial class Bot
             || !datos.Objects.Values.Any(d => d is { ObjType: 36 } && d.PasajeDesdeMap == desde && d.PasajeHastaMap == mapaDestino
                                               && !entreGuardias(d.PasajeHastaMap)));
 
+    /// <summary>
+    /// ¿EN ESA TIERRA NO LO ATIENDE NADIE? Ningún mapa de la misma tierra que <paramref name="mapa"/> tiene un mercader que le venda
+    /// comida a su <paramref name="bando"/>. Orac son dos mapas, el 180 y el 181, donde al ciudadano no le venden ni le prestan, sin
+    /// criaturas ni guardias: en la base del tester de la 1.1.21 (07/12) Rocío, ciudadana sin runa y con 300 monedas, estaba varada ahí
+    /// con el pase a Rinkel a 12.000. Decisión del autor (07/12): el bot no compra un pase a una tierra así, y si igual queda varado, el
+    /// pirata lo cruza gratis (`PacketDispatcher.BotVarado`).
+    /// </summary>
+    public static bool TierraQueNoLoAtiende(GameData datos, ServerIni? ini, int mapa, byte bando) =>
+        !datos.MapSpawns.Any(kv => datos.MismaTierra(kv.Key, mapa) && ElMercaderLeVende(ini, datos.MapBattleMode(kv.Key), bando)
+            && kv.Value.Any(s => datos.Npc((short)s.NpcIndex) is { StockItems: { Count: > 0 } stock }
+                                 && stock.Any(i => datos.Obj((short)i.ObjIndex) is { IsFood: true })));
+
     /// <summary>¿Hay algún pase de esta tierra a la de <paramref name="mapaDestino"/> que no lo deje entre guardias que van por él?</summary>
     public static bool HayPaseSinGuardias(GameData datos, int desde, int mapaDestino, Func<int, bool> entreGuardias) =>
         datos.Objects.Values.Any(o => o is { ObjType: 36, PasajeDesdeMap: > 0, PasajeHastaMap: > 0 }
@@ -167,24 +179,29 @@ public sealed partial class Bot
     /// clickearlo y usar el pase. Devuelve si cambió de tierra.
     /// </summary>
     private async Task<bool> CruzarConUnPaseAsync(TransporteDeBot transporte, SentidosDelBot sentidos, int mapaDestino, Task cerrada,
-                                                  CancellationToken ct)
+                                                  CancellationToken ct, bool varado = false)
     {
         var datos = _entorno.Datos;
         int mapaAntes = sentidos.Mapa;
+        bool PaseQueLeSirve(short obj) => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca)
+            && datos.Obj(obj) is { } o && !TierraQueNoLoAtiende(datos, _entorno.Ini, o.PasajeHastaMap, _miBando);
         // El pirata se reconoce por la ficha; que venda desde el mapa donde está parado lo dice `mapaQueVende`, y lo que se compra se
         // elige al llegar, con el mapa de ese momento.
         // CON LA MOCHILA LLENA EL PIRATA NO LE VENDE: ver `HacerLugarParaElPaseAsync`.
-        if (sentidos.RanurasOcupadas().Count >= GameLimits.MaxInventorySlots && sentidos.Ranura(obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca)) == 0
+        if (sentidos.RanurasOcupadas().Count >= GameLimits.MaxInventorySlots && sentidos.Ranura(PaseQueLeSirve) == 0
             && !await HacerLugarParaElPaseAsync(transporte, sentidos, ct))
         {
             Console.WriteLine($"[bot {Nombre}] no tiene lugar en la mochila para el pase en m{sentidos.Mapa}");
             return false;
         }
         // Y NUNCA UN PASE QUE LO DEJE ENTRE GUARDIAS QUE VAN POR ÉL, y si hay uno directo, ése: ver `PaseQueSirve`.
+        // NI A UNA TIERRA DONDE NO LO ATIENDE NADIE: ver `TierraQueNoLoAtiende`.
+        // Y EL VARADO, AL PIRATA AUNQUE NO LO ATIENDA POR SU BANDO: el servidor lo cruza gratis (`PacketDispatcher.BotVarado`).
         bool compro = await ComprarleAsync(transporte, sentidos,
-            f => datos.Npc(f) is { NpcType: TipoPirata }, obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca), cerrada, ct,
+            f => datos.Npc(f) is { NpcType: TipoPirata }, PaseQueLeSirve, cerrada, ct,
             mapaQueVende: m => !HayGuardiaQueLoAtaca(m) && datos.MapSpawns.TryGetValue(m, out var sp)
-                && sp.Any(s => PuedeComprarlePasaje(datos, _entorno.Ini, s.NpcIndex, m, mapaDestino, _miBando)));
+                && sp.Any(s => varado ? EsPirataHacia(datos, s.NpcIndex, m, mapaDestino)
+                                      : PuedeComprarlePasaje(datos, _entorno.Ini, s.NpcIndex, m, mapaDestino, _miBando)));
         if (!compro) return false;
         if (sentidos.MasCercano(f => datos.Npc(f) is { NpcType: TipoPirata }) is not { } pirata)
         { Console.WriteLine($"[bot {Nombre}] compró el pase y no ve al pirata en m{sentidos.Mapa}"); return false; }
@@ -194,7 +211,7 @@ public sealed partial class Bot
             && await UnPasoHaciaAsync(transporte, sentidos, 1, 0, ct) != Paso.Dado) return false;
         if (!transporte.Mandar(Paquete(ClientPacketId.LeftClick, w => w.WriteByte(pirata.Quien.X).WriteByte(pirata.Quien.Y)))) return false;
         await Task.Delay(_rng.Next(500, 1_200), ct);
-        byte pase = sentidos.Ranura(obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca));
+        byte pase = sentidos.Ranura(PaseQueLeSirve);
         mapaAntes = sentidos.Mapa;   // el del pirata: el viaje hasta él ya cambió de mapa
         if (pase == 0 || !transporte.Mandar(Paquete(ClientPacketId.UseItem, w => w.WriteByte(pase))))
         { Console.WriteLine($"[bot {Nombre}] no pudo usar el pase en m{sentidos.Mapa} (ranura {pase})"); return false; }
@@ -203,6 +220,36 @@ public sealed partial class Bot
         Console.WriteLine($"[bot {Nombre}] {(cruzo ? "cruzó" : "no pudo cruzar")} con el pase de m{mapaAntes} (ahora m{sentidos.Mapa})");
         return cruzo;
     }
+
+    /// <summary>
+    /// VARADO DONDE NO LO ATIENDE NADIE (<see cref="TierraQueNoLoAtiende"/>): primero la runa, si lo saca de ahí; si no, al pirata, que
+    /// al bot así lo cruza gratis, a la tierra de su hogar o a la de una ciudad donde le venden. Devuelve si se ocupó de esto.
+    /// </summary>
+    private async Task<bool> SalirDeUnaTierraQueNoLoAtiendeAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada,
+                                                              CancellationToken ct)
+    {
+        long ahora = Environment.TickCount64;
+        if (ahora < _proximoVarado || _acompana is not null || !sentidos.Vivo || sentidos.Nivel <= GameLimits.NewbieMaxLevel) return false;
+        _proximoVarado = ahora + EntreIntentosDelVaradoMs;
+        var datos = _entorno.Datos;
+        if (!TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando)) return false;
+        if (CiudadDeLaRuna() is { } casa && !TierraQueNoLoAtiende(datos, _entorno.Ini, Cities.SpawnTile(casa).Map, _miBando)
+            && UsarLaRuna(transporte, sentidos))
+        {
+            Console.WriteLine($"[bot {Nombre}] varado en m{sentidos.Mapa} donde no lo atienden: usa la runa");
+            return true;
+        }
+        int? destino = _entorno.HogarDe(Nombre) is { } hogar && Cities.SpawnTile(hogar).Map is var h
+                       && !TierraQueNoLoAtiende(datos, _entorno.Ini, h, _miBando) ? h
+                       : CiudadesParaElHogar().Select(c => (int?)c.Mapa).FirstOrDefault();
+        if (destino is not { } d) return false;
+        Console.WriteLine($"[bot {Nombre}] varado en m{sentidos.Mapa} donde no lo atienden: al pirata, a m{d}");
+        await CruzarConUnPaseAsync(transporte, sentidos, d, cerrada, ct, varado: true);
+        return true;
+    }
+
+    private long _proximoVarado;
+    private const int EntreIntentosDelVaradoMs = 3 * 60_000;
 
     /// <summary>
     /// LO QUE TIRA PARA HACERLE LUGAR AL PASE: la ranura que menos vale en total (precio por cantidad), entre lo que no lleva puesto y no

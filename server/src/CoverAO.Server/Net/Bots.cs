@@ -1199,6 +1199,8 @@ public sealed partial class Bot
             if (await TomarDelAguaAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await JuntarFrutaAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await IrPorLaMonturaAsync(transporte, sentidos, cerrada, ct)) continue;
+            // VARADO DONDE NO LO ATIENDE NADIE: ver `SalirDeUnaTierraQueNoLoAtiendeAsync`.
+            if (await SalirDeUnaTierraQueNoLoAtiendeAsync(transporte, sentidos, cerrada, ct)) continue;
             // SIN NADA, EL PRÉSTAMO DEL BANCO: ver `PedirPrestamoAsync`.
             if (await PedirPrestamoAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await HacerElMandadoAsync(transporte, sentidos, cerrada, ct)) continue;
