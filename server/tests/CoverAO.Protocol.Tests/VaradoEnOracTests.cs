@@ -7,7 +7,7 @@ namespace CoverAO.Protocol.Tests;
 
 /// <summary>
 /// VARADO DONDE NO LO ATIENDE NADIE (base del tester de la 1.1.21, 07/12): Rocío, ciudadana sin runa y con 300 monedas, en Orac, donde al
-/// ciudadano no le venden ni le prestan y el pase a Rinkel cuesta 12.000. El bot no compra un pase a una tierra así, y si queda varado el
+/// ciudadano no le vende nadie y el pase a Rinkel cuesta 12.000. El bot no compra un pase a una tierra así, y si queda varado el
 /// pirata lo cruza gratis.
 /// </summary>
 public sealed class VaradoEnOracTests

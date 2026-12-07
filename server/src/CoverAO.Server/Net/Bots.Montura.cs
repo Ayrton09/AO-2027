@@ -85,7 +85,7 @@ public sealed partial class Bot
 
     /// <summary>
     /// ¿EN ESA TIERRA NO LO ATIENDE NADIE? Ningún mapa de la misma tierra que <paramref name="mapa"/> tiene un mercader que le venda
-    /// comida a su <paramref name="bando"/>. Orac son dos mapas, el 180 y el 181, donde al ciudadano no le venden ni le prestan, sin
+    /// comida a su <paramref name="bando"/>. Orac son dos mapas, el 180 y el 181, donde al ciudadano no le vende nadie, sin
     /// criaturas ni guardias: en la base del tester de la 1.1.21 (07/12) Rocío, ciudadana sin runa y con 300 monedas, estaba varada ahí
     /// con el pase a Rinkel a 12.000. Decisión del autor (07/12): el bot no compra un pase a una tierra así, y si igual queda varado, el
     /// pirata lo cruza gratis (`PacketDispatcher.BotVarado`).
@@ -246,11 +246,12 @@ public sealed partial class Bot
                        && !TierraQueNoLoAtiende(datos, _entorno.Ini, h, _miBando) ? h
                        : CiudadesParaElHogar().Select(c => (int?)c.Mapa).FirstOrDefault();
         if (destino is not { } d) return false;
+        // SIN PIRATA EN ESTA TIERRA (el océano abierto, el 400 y el 401) no hay nada que hacer acá: sigue con lo suyo.
+        if (datos.MapSpawns.Where(kv => datos.MismaTierra(kv.Key, sentidos.Mapa) && kv.Value.Any(s => EsPirataHacia(datos, s.NpcIndex, kv.Key, d)))
+                .Select(kv => (int?)kv.Key).FirstOrDefault() is not { } delPirata) return false;
         Console.WriteLine($"[bot {Nombre}] varado en m{sentidos.Mapa} donde no lo atienden: al pirata, a m{d}");
         // ENCERRADO EN UN EDIFICIO, ABRE LA PUERTA QUE DA AL PIRATA: Rocío estaba en una casa de Orac con las cuatro puertas cerradas.
-        if (datos.MapSpawns.Where(kv => datos.MismaTierra(kv.Key, sentidos.Mapa) && kv.Value.Any(s => EsPirataHacia(datos, s.NpcIndex, kv.Key, d)))
-                .Select(kv => (int?)kv.Key).FirstOrDefault() is { } delPirata
-            && delPirata != sentidos.Mapa
+        if (delPirata != sentidos.Mapa
             && _entorno.Mapas.PuertaHacia(sentidos.Mapa, delPirata, sentidos.Posicion, pisable: Pisable(sentidos)) is null)
             await AbrirLaPuertaQueAsync(transporte, sentidos,
                 puerta => _entorno.Mapas.AbrirlaDaSalidaHacia(sentidos.Mapa, sentidos.Posicion, puerta, delPirata, null, Pisable(sentidos)), cerrada, ct);

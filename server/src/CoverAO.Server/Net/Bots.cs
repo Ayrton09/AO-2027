@@ -1360,12 +1360,13 @@ public sealed partial class Bot
     public static bool AlAlcanceDeSuVista((byte X, byte Y) yo, (byte X, byte Y) ella) =>
         Math.Abs(yo.X - ella.X) <= NpcSystem.RangoVisionX && Math.Abs(yo.Y - ella.Y) <= NpcSystem.RangoVisionY;
 
-    /// <summary>¿Tiene energía para pelear? La que pide `CazarAsync`; con la regeneración cortada (hambre o sed en
-    /// cero) alcanza con que le quede algo, porque esperar no la devuelve.</summary>
     /// <summary>Dónde y desde cuándo está parado en una salida que lo encierra, y cuánto espera ahí antes de pisarla: ver
     /// <see cref="Navegante.RumboParaSalirDeUnaSalida"/>.</summary>
     private ((int Mapa, (byte X, byte Y) Posicion) Donde, long Desde) _enLaSalida;
     private const int EncerradoEnLaSalidaMs = 60_000;
+
+    /// <summary>¿Tiene energía para pelear? La que pide `CazarAsync`; con la regeneración cortada (hambre o sed en
+    /// cero) alcanza con que le quede algo, porque esperar no la devuelve.</summary>
 
     private static bool TieneFuelleParaPelear(SentidosDelBot s) =>
         s.Fuelle >= FuelleMinimo || ((s.ConHambre || s.ConSed) && s.Fuelle > 0);
@@ -4825,7 +4826,7 @@ public sealed partial class Bot
                 hallado = CotoComoSiempre(_ => false, out porElOro, out porLoQueRinde);
                 if (hallado is { } enElLleno)
                     Console.WriteLine($"[bot {Nombre}] sin plata para comer: caza en m{enElLleno.Mapa} aunque esté lleno, desde m{sentidos.Mapa}");
-                // Y SI NI ASÍ HAY COTO, CAZA COMO EL ARRUINADO SIN NADA FLOJO: ver `SinCotoParaElArruinado`.
+                // Y SI NI ASÍ HAY COTO, CAZA COMO EL ARRUINADO SIN NADA FLOJO: ver `ArruinadoSinCotoMs`.
                 else if (SinPlataNiPociones(PocionesDeVida(sentidos), PlataDe(sentidos)) && ahora >= _arruinadoSinCotoHasta)
                 {
                     _arruinadoSinCotoHasta = ahora + ArruinadoSinCotoMs;
