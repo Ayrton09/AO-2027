@@ -14011,12 +14011,12 @@ public sealed partial class PacketDispatcher
     }
 
     /// <summary>
-    /// EL BOT VARADO (decisión del autor del 07/12, REGLA DE LA CASA sólo para los bots): vivo, sin runa y en una tierra donde no lo
+    /// EL BOT VARADO (decisión del autor del 07/12, REGLA DE LA CASA sólo para los bots): vivo, con hambre o sed en cero, sin runa y en una tierra donde no lo
     /// atiende nadie (<see cref="Bot.TierraQueNoLoAtiende"/>). El pirata lo atiende aunque el puerto no sea de su bando y le da gratis
     /// el pase a una tierra donde sí lo atienden. A los jugadores no les cambia nada.
     /// </summary>
     private bool BotVarado(ClientSession session, Player p) =>
-        session.EsBot && p.IsAlive
+        session.EsBot && p.IsAlive && (p.Hunger <= 0 || p.Thirst <= 0)
         && !p.Inventory.Any(i => !i.IsEmpty && _data.Obj(i.ObjIndex) is { ObjType: Runa })
         && Bot.TierraQueNoLoAtiende(_data, _ini, p.Pos.Map, (byte)p.FactionStatus);
 

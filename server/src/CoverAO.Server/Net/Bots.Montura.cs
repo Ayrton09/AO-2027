@@ -222,7 +222,7 @@ public sealed partial class Bot
     }
 
     /// <summary>
-    /// VARADO DONDE NO LO ATIENDE NADIE (<see cref="TierraQueNoLoAtiende"/>): primero la runa, si lo saca de ahí; si no, al pirata, que
+    /// VARADO DONDE NO LO ATIENDE NADIE (<see cref="TierraQueNoLoAtiende"/>), sin comida o bebida y sin plata para el pase: primero la runa, si lo saca de ahí; si no, al pirata, que
     /// al bot así lo cruza gratis, a la tierra de su hogar o a la de una ciudad donde le venden. Devuelve si se ocupó de esto.
     /// </summary>
     private async Task<bool> SalirDeUnaTierraQueNoLoAtiendeAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada,
@@ -232,7 +232,10 @@ public sealed partial class Bot
         if (ahora < _proximoVarado || _acompana is not null || !sentidos.Vivo || sentidos.Nivel <= GameLimits.NewbieMaxLevel) return false;
         _proximoVarado = ahora + EntreIntentosDelVaradoMs;
         var datos = _entorno.Datos;
-        if (!TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando)) return false;
+        // VARADO ES EL QUE ADEMÁS NO TIENE QUÉ COMER NI PLATA PARA EL PASE: el que caza con plata y provisiones donde no hay mercader (el 746, Umbral Negro) no
+        // lo está. Sin esto, en `arreglo0712h` dieciséis bots dejaban la caza del 746 para usar la runa o ir al pirata.
+        if (!(FaltaComida(sentidos) || FaltaBebida(sentidos)) || PlataDe(sentidos) >= PlataDelPase
+            || !TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando)) return false;
         if (CiudadDeLaRuna() is { } casa && !TierraQueNoLoAtiende(datos, _entorno.Ini, Cities.SpawnTile(casa).Map, _miBando)
             && UsarLaRuna(transporte, sentidos))
         {
