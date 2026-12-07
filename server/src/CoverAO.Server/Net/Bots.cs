@@ -4384,6 +4384,14 @@ public sealed partial class Bot
     public const int BusquedasSinGanar = 6;
 
     /// <summary>
+    /// ¿CAZA DONDE YA ESTÁ EL CUPO DE BOTS (<see cref="CupoDeCazadores"/>)? El que no tiene para comer (<see cref="SinPlataParaComer"/>), si
+    /// no encuentra otro coto. En la base del tester de la 1.1.21 (07/12, 184 bots), Nadia, Bauti, Héctor, Senda, Rocío, Duna y Mirta, con
+    /// energía pero sin plata ni préstamo, buscaban coto cada pocos segundos y no encontraban ninguno: los mapas con presas para ellos
+    /// ya tenían su cupo. Parados en el pueblo no juntaban para comer, y sin comer la energía no vuelve.
+    /// </summary>
+    public static bool CazaSinMirarElCupo(int plata, bool faltaComida, bool faltaBebida) => SinPlataParaComer(plata, faltaComida, faltaBebida);
+
+    /// <summary>
     /// ¿SALE DEL POZO? En un mapa seguro del que no se llega a pie a ningún otro coto (Lindos: se entra por un lado y la vuelta es un
     /// teleport detrás de una puerta que el bot no abre), el que acaba de llegar a comprar se va con la runa, y el que caza se va en cuanto
     /// pasa <see cref="PozoSinGanarMs"/> sin ganar experiencia, sin esperar las <see cref="BusquedasSinGanar"/> búsquedas, que con una
@@ -4703,8 +4711,10 @@ public sealed partial class Bot
             return otros;
         }
         int miMapa = sentidos.Mapa;
+        // EL QUE NO TIENE PARA COMER NO MIRA EL CUPO si no encuentra otro coto: ver `CazaSinMirarElCupo`.
+        bool sinCupo = false;
         bool lleno(int m) => SigueLleno(_llenoHasta, m, ahora)
-            || (otrosEn(m) is { } ahi
+            || (!sinCupo && otrosEn(m) is { } ahi
                 && SobranCazadores(m == miMapa, CupoDeCazadores(loQueNace(m).Count(f => esPresa(f))), ahi, nivel, Nombre));
         if (otrosEn(miMapa) is { } conmigo && _avisoDelCupo != miMapa
             && SobranCazadores(true, CupoDeCazadores(loQueNace(miMapa).Count(f => esPresa(f))), conmigo, nivel, Nombre))
@@ -4778,6 +4788,14 @@ public sealed partial class Bot
         if (hallado is null)
         {
             hallado = CotoComoSiempre(_ => false, out porElOro, out porLoQueRinde);
+            if (hallado is null && !entrenar && paraSuOficio.Count == 0
+                && CazaSinMirarElCupo(PlataDe(sentidos), FaltaComida(sentidos), FaltaBebida(sentidos)))
+            {
+                sinCupo = true;
+                hallado = CotoComoSiempre(_ => false, out porElOro, out porLoQueRinde);
+                if (hallado is { } enElLleno)
+                    Console.WriteLine($"[bot {Nombre}] sin plata para comer: caza en m{enElLleno.Mapa} aunque esté lleno, desde m{sentidos.Mapa}");
+            }
             sirve = porElOro ? (f => esPresa(f) && PagaOro((short)f)) : esPresa;
         }
         // Y SI CRUZANDO PELIGRO HAY UNO QUE SUMA EL DOBLE, VA: ver `CotoCruzandoPeligro`.
