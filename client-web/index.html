@@ -2507,12 +2507,14 @@
       if (!v || !(v.n > 0) || !(v.bloque > 0)) return null;
       const bx = Math.floor(g.x / v.bloque), by = Math.floor(g.y / v.bloque);
       const ox = x - Math.floor((g.x - bx * v.bloque) / TILE), oy = y - Math.floor((g.y - by * v.bloque) / TILE);
-      // Mezcla completa de la posición (los orígenes de bloque van de 4 en 4, y una mezcla floja repetía la misma variante
-      // en filas enteras): se usan los bits altos.
-      let h = Math.imul(ox, 374761393) + Math.imul(oy, 668265263) + Math.imul(bx * 31 + by + 1, 2147483647);
-      h = Math.imul(h ^ (h >>> 13), 1274126177);
-      h = (h ^ (h >>> 16)) >>> 0;
-      const i = (h >>> 8) % (v.n + 1);
+      // Sólo cuenta el lugar en el MAPA, no el bloque de la hoja: en el agua cada cuadro de la animación es otro bloque de la
+      // hoja, y la variante tiene que ser la misma en los cuatro o el agua parpadea. La mezcla es la final de MurmurHash3: los
+      // orígenes van de 4 en 4 y una mezcla floja repetía la misma variante en filas enteras o dejaba una casi sin usar.
+      let h = Math.imul(ox, 374761393) ^ Math.imul((oy + 0x9e3779b9) | 0, 668265263);
+      h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b);
+      h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35);
+      h ^= h >>> 16;
+      const i = (h >>> 0) % (v.n + 1);
       return i ? `${g.file}-v${i}` : null;
     }
     /// Al cambiar de gráficos se sueltan todas las hojas y se vuelven a pedir a medida que se dibujan. La generación descarta la
