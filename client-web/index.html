@@ -2486,6 +2486,35 @@
       // Lo que se cargó mientras llegaba el índice vino clásico: con los modernos elegidos, se vuelve a pedir.
       if (graficos === 'modernos' && hayGraficosModernos()) soltarTodasLasHojas();
     });
+    // VARIANTES DEL SUELO MODERNO. El mapa repite cada textura de piso cada 4 baldosas (el grh de cada baldosa es fijo), así
+    // que todo lo que se distingue en un bloque, una mata o una piedra, vuelve a aparecer cada 4 baldosas y se ve la grilla.
+    // Una hoja moderna puede traer variantes (`<N>-v1.png`, `<N>-v2.png`…, del mismo tamaño): el mismo dibujo con el borde de
+    // cada bloque IGUAL y el centro distinto. Cada bloque del mapa elige una según su posición, siempre la misma para el mismo
+    // lugar, y como los bordes coinciden empalman entre sí. `variantes.json`: `{"6000": {"n": 3, "bloque": 128}}`, con el
+    // tamaño del bloque en píxeles del original. Sólo con los gráficos modernos; sin el archivo, nada cambia.
+    let variantesModernas = {};
+    fetch('./assets/graficos-modernos/variantes.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(v => {
+      variantesModernas = v && typeof v === 'object' ? v : {};
+      pedirDibujo();
+    });
+    /// La hoja con la que se dibuja la baldosa de suelo `g` puesta en (x, y) del mapa: la variante de su bloque, o null para
+    /// la hoja de siempre. El origen del bloque en el mapa sale de dónde cae la baldosa dentro de su bloque en la hoja.
+    function varianteDelSuelo(g, x, y) {
+      // Sin la hoja base en el índice moderno todavía (llega después que `variantes.json`, o no está), nada de variantes: se
+      // pedirían a la carpeta clásica.
+      if (graficos !== 'modernos' || !indiceModerno[g.file]) return null;
+      const v = variantesModernas[g.file];
+      if (!v || !(v.n > 0) || !(v.bloque > 0)) return null;
+      const bx = Math.floor(g.x / v.bloque), by = Math.floor(g.y / v.bloque);
+      const ox = x - Math.floor((g.x - bx * v.bloque) / TILE), oy = y - Math.floor((g.y - by * v.bloque) / TILE);
+      // Mezcla completa de la posición (los orígenes de bloque van de 4 en 4, y una mezcla floja repetía la misma variante
+      // en filas enteras): se usan los bits altos.
+      let h = Math.imul(ox, 374761393) + Math.imul(oy, 668265263) + Math.imul(bx * 31 + by + 1, 2147483647);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      h = (h ^ (h >>> 16)) >>> 0;
+      const i = (h >>> 8) % (v.n + 1);
+      return i ? `${g.file}-v${i}` : null;
+    }
     /// Al cambiar de gráficos se sueltan todas las hojas y se vuelven a pedir a medida que se dibujan. La generación descarta la
     /// hoja del juego anterior que llegue tarde.
     let _generacionDeHojas = 0;
@@ -2500,7 +2529,9 @@
     function loadSheet(n) {
       if (sheets[n] || loading[n] || failedSheets.has(n)) return;
       loading[n] = true;
-      pedirHoja(n, graficos === 'modernos' ? Number(indiceModerno[n]) || 0 : 0);
+      // Una variante (`6000-v2`) va a la escala de su hoja base y no tiene versión clásica.
+      const base = String(n).split('-v')[0];
+      pedirHoja(n, graficos === 'modernos' ? Number(indiceModerno[base]) || 0 : 0);
     }
     function pedirHoja(n, escalaModerna) {
       const generacion = _generacionDeHojas;
@@ -2526,7 +2557,7 @@
       };
       img.onerror = () => {
         if (generacion !== _generacionDeHojas) return;
-        if (escalaModerna) return pedirHoja(n, 0);   // la moderna no está: la clásica
+        if (escalaModerna && !String(n).includes('-v')) return pedirHoja(n, 0);   // la moderna no está: la clásica
         delete loading[n]; failedSheets.add(n);      // hoja inexistente (p.ej. 896): no dejar loading colgado ni reintentar en loop
       };
       img.src = escalaModerna ? `./assets/graficos-modernos/${n}.png` : `./assets/graficos/${n}.png`;
@@ -2948,7 +2979,11 @@
       if (sx < -MARGEN_TILES || sx >= VIEW_W + MARGEN_TILES ||
           sy < -MARGEN_TILES || sy >= VIEW_H + MARGEN_TILES) return;
       const g = animGrh(grh, ox, oy); if (!g) return;   // objetos/decorado/techos: animados si el Grh lo es
-      const sheet = sheets[g.file]; if (!sheet) { loadSheet(g.file); return; }
+      // Una baldosa de suelo puesta en otra capa (pasa en unos pocos mapas) usa la misma variante que su bloque del suelo:
+      // si no, queda una costura adentro del bloque.
+      const kv = varianteDelSuelo(g, ox, oy);
+      if (kv && !sheets[kv]) loadSheet(kv);
+      const sheet = (kv && sheets[kv]) || sheets[g.file]; if (!sheet) { loadSheet(g.file); return; }
       const dx = sx * TILE + offX + (TILE - g.w) / 2, dy = sy * TILE + offY + TILE - g.h;
       dGrh(destino || ctx, sheet, g, dx, dy, g.w, g.h);
       // Sólo lo que va al canvas del mundo tapa un nombre. La capa 4 pasa por acá con `destino` puesto
@@ -6830,8 +6865,13 @@
           // El SUELO es el que más se nota: el agua, la lava y las cataratas de los 863 mapas estaban
           // congeladas en su primer cuadro porque acá se resolvía con `staticGrh`.
           const g = animGrh(grh, gx, gy);
-          if (g && sheets[g.file]) dGrh(ctx, sheets[g.file], g, sx * TILE + offX, sy * TILE + offY, g.w, g.h);
-          else if (g) loadSheet(g.file);
+          if (!g) continue;
+          // La variante del bloque, si la hoja moderna trae; mientras llega (o si falta) se dibuja la de siempre.
+          const kv = varianteDelSuelo(g, gx + map.xmin, gy + map.ymin);
+          const hoja = (kv && sheets[kv]) || sheets[g.file];
+          if (kv && !sheets[kv]) loadSheet(kv);
+          if (hoja) dGrh(ctx, hoja, g, sx * TILE + offX, sy * TILE + offY, g.w, g.h);
+          else loadSheet(g.file);
         }
       } else {
         ctx.strokeStyle = '#1c261c'; ctx.lineWidth = 1;

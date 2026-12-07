@@ -358,6 +358,24 @@ if (rotas.length) {
     if (mw !== cw * k || mh !== ch * k) errores.push(`${n}: mide ${mw}x${mh}, con escala ${k} tiene que medir ${cw * k}x${ch * k}`);
   }
   const sueltas = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d+\.png$/.test(f) && !(f.slice(0, -4) in indice)) : [];
+  // Las variantes de suelo: cada una existe y mide lo mismo que su hoja moderna, que tiene que estar en el índice.
+  const variantes = existsSync(join(dir, 'variantes.json')) ? JSON.parse(readFileSync(join(dir, 'variantes.json'), 'utf8')) : {};
+  for (const [n, v] of Object.entries(variantes)) {
+    if (!(n in indice)) { errores.push(`variantes de ${n}: la hoja no está en el índice moderno`); continue; }
+    if (!(v.n > 0) || !(v.bloque > 0)) { errores.push(`variantes de ${n}: ${JSON.stringify(v)}`); continue; }
+    const [bw, bh] = tamano(join(dir, `${n}.png`));
+    for (let k = 1; k <= v.n; k++) {
+      const p = join(dir, `${n}-v${k}.png`);
+      if (!existsSync(p)) { errores.push(`variantes de ${n}: falta ${n}-v${k}.png`); continue; }
+      const [w, h] = tamano(p);
+      if (w !== bw || h !== bh) errores.push(`${n}-v${k}.png: mide ${w}x${h} y la hoja mide ${bw}x${bh}`);
+    }
+  }
+  // Y al revés: una variante que `variantes.json` no cuenta viaja en el paquete sin dibujarse nunca.
+  for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+    const m = /^(\d+)-v(\d+)\.png$/.exec(f);
+    if (m && !(variantes[m[1]] && Number(m[2]) <= variantes[m[1]].n)) errores.push(`${f}: variante que variantes.json no cuenta`);
+  }
   for (const f of sueltas) errores.push(`${f}: hay un png moderno que el índice no nombra`);
   if (errores.length) {
     console.error(`FALLO: ${errores.length} problema(s) en los gráficos modernos:`);
