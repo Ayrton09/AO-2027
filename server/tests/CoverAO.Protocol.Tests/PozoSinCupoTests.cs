@@ -1,3 +1,4 @@
+using CoverAO.Server.Data;
 using CoverAO.Server.Net;
 using Xunit;
 
@@ -27,5 +28,32 @@ public sealed class PozoSinCupoTests
         Assert.False(Bot.VuelveAlMostrador(3, 5));
         Assert.True(Bot.VuelveAlMostrador(6, 5));
         Assert.True(Bot.VuelveAlMostrador(5, -1));
+    }
+
+    [Fact]
+    public void Para_el_pase_tira_lo_que_menos_vale_en_total_y_nunca_lo_puesto_ni_lo_que_le_sirve()
+    {
+        var datos = GameData.Load();
+        var mochila = new (byte, short, short, bool)[]
+        {
+            (1, 1144, 1, true),     // Martillo de Guerra, puesto
+            (2, 38, 9000, false),   // Poción Roja
+            (3, 26, 6000, false),   // Pollo
+            (4, 1600, 1, false),    // Runa
+            (5, 1343, 1, false),    // Montura
+            (6, 414, 5632, false),  // Piel de Lobo
+            (7, 2, 5, false),       // Espada Larga
+            (8, 887, 8, false),     // Olla
+            (9, 58, 9000, false),   // Leña
+        };
+        long Total(byte r) { var m = mochila.First(x => x.Item1 == r); return (long)datos.Obj(m.Item2)!.Value * m.Item3; }
+        var tira = Bot.LoQueTiraParaElPase(datos, mochila, _ => false);
+        Assert.NotNull(tira);
+        Assert.Contains(tira.Value, new byte[] { 6, 7, 8, 9 });
+        Assert.True(new byte[] { 6, 7, 8, 9 }.All(r => Total(tira.Value) <= Total(r)));
+        // Lo de su oficio no se tira.
+        Assert.NotEqual((byte?)tira, Bot.LoQueTiraParaElPase(datos, mochila, o => o == mochila.First(x => x.Item1 == tira.Value).Item2));
+        // Con sólo lo puesto y lo que le sirve, nada.
+        Assert.Null(Bot.LoQueTiraParaElPase(datos, mochila.Take(5), _ => false));
     }
 }

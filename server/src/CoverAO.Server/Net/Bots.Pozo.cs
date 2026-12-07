@@ -78,6 +78,7 @@ public sealed partial class Bot
     {
         if (!SinPlataNiPociones(PocionesDeVida(s), PlataDe(s))) return false;
         long ahora = Environment.TickCount64;
+        if (ahora < _arruinadoSinCotoHasta) return true;
         if (_arruinadoMiradoEn == s.Mapa && ahora < _arruinadoHasta) return _arruinadoSinNadaFlojo;
         int vida = s.VidaMaxima, nivel = s.Nivel;
         bool curaVeneno = AntidotosDe(s) > 0;
@@ -87,6 +88,17 @@ public sealed partial class Bot
         _arruinadoHasta = ahora + 60_000;
         return _arruinadoSinNadaFlojo;
     }
+
+    /// <summary>
+    /// EL ARRUINADO SIN COTO (07/12): la presa floja que mira <see cref="HayPresaFloja"/> puede estar en mapas donde no se caza, porque
+    /// ahí también nace algo que sin pociones es peligroso (<see cref="SeCazaAhi"/>). En la base del tester de la 1.1.21 Nadia, Bauti,
+    /// Héctor, Senda, Rocío y otros, con energía pero sin plata, pociones ni préstamo, tenían presa floja "al alcance" y ningún coto:
+    /// buscaban cada pocos segundos y no salían del pueblo. Si no encuentra coto ni sin mirar el cupo, durante este rato caza como el
+    /// arruinado sin nada flojo (<see cref="ArruinadoSinNadaFlojo"/>).
+    /// </summary>
+    private const int ArruinadoSinCotoMs = 5 * 60_000;
+
+    private long _arruinadoSinCotoHasta;
 
     private bool _arruinadoSinNadaFlojo;
     private int _arruinadoMiradoEn = -1;

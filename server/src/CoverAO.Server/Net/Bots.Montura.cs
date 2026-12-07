@@ -205,14 +205,31 @@ public sealed partial class Bot
     }
 
     /// <summary>
+    /// LO QUE TIRA PARA HACERLE LUGAR AL PASE: la ranura que menos vale en total (precio por cantidad), entre lo que no lleva puesto y no
+    /// le hace falta: ni lo de novato, ni lo que no se tira, ni pociones, comida, bebida, oro, llaves, munición, barcos, monturas o runas,
+    /// ni lo de su oficio (<paramref name="esDeSuOficio"/>). No mira si es botín de esta sesión: lo que traía de antes también. En la base
+    /// del tester todo lo de la mochila llena era de sesiones anteriores (ollas, tijeras, hachas de leñador, pieles). null si no hay nada.
+    /// </summary>
+    public static byte? LoQueTiraParaElPase(GameData datos, IEnumerable<(byte Ranura, short Obj, short Cantidad, bool Puesto)> mochila,
+                                            Func<short, bool> esDeSuOficio) =>
+        mochila.Where(m => !m.Puesto && m.Cantidad > 0 && datos.Obj(m.Obj) is { } o && !o.IsNewbie && !o.NoSeTira && !o.IsPotion
+                           && !o.IsFood && !o.IsDrink && !o.IsGold && !o.IsKey && !o.IsAmmo && !o.IsBoat && !o.IsMount
+                           && o.ObjType != ObjTypeRuna && !esDeSuOficio(m.Obj))
+            .OrderBy(m => (long)Math.Max(0, datos.Obj(m.Obj)!.Value) * m.Cantidad).ThenBy(m => m.Ranura)
+            .Select(m => (byte?)m.Ranura).FirstOrDefault();
+
+    /// <summary>
     /// HACER LUGAR PARA EL PASE: con las 25 ranuras ocupadas el servidor no le vende nada que no se apile (`FindSlotFor` en
-    /// `HandleCommerceBuy`), así que tira el botín que menos vale (<see cref="BotinParaHacerLugar"/>) y no lo vuelve a levantar. En la
+    /// `HandleCommerceBuy`), así que tira lo que menos vale (<see cref="LoQueTiraParaElPase"/>) y no lo vuelve a levantar. En la
     /// base del tester de la 1.1.21 (07/12), los republicanos que se mudaban a Suramei desde la tierra de Rinkel llegaban al pirata del
     /// 99 con la mochila llena (leña, pieles, ollas) y la bóveda también: "no le vendió" en cada intento. Devuelve si hizo lugar.
     /// </summary>
     private async Task<bool> HacerLugarParaElPaseAsync(TransporteDeBot transporte, SentidosDelBot sentidos, CancellationToken ct)
     {
-        if (sentidos.Comerciando || BotinParaHacerLugar(sentidos) is not { } ranura) return false;
+        if (sentidos.Comerciando
+            || LoQueTiraParaElPase(_entorno.Datos, sentidos.Mochila(),
+                                   obj => obj == InsumoDeSuOficio || EsHerramientaDeSuOficio(obj) || EsInsumoMetalurgico(obj) || EsProduccionMetalurgica(obj))
+               is not { } ranura) return false;
         // El servidor no tira sobre otra cosa (VB6 Protocol.bas:262): un paso al costado.
         if (sentidos.EnElPiso(sentidos.Posicion) != 0 && await UnPasoHaciaAsync(transporte, sentidos, 1, 0, ct) != Paso.Dado) return false;
         if (sentidos.EnElPiso(sentidos.Posicion) != 0) return false;

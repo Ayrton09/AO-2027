@@ -4795,6 +4795,12 @@ public sealed partial class Bot
                 hallado = CotoComoSiempre(_ => false, out porElOro, out porLoQueRinde);
                 if (hallado is { } enElLleno)
                     Console.WriteLine($"[bot {Nombre}] sin plata para comer: caza en m{enElLleno.Mapa} aunque esté lleno, desde m{sentidos.Mapa}");
+                // Y SI NI ASÍ HAY COTO, CAZA COMO EL ARRUINADO SIN NADA FLOJO: ver `SinCotoParaElArruinado`.
+                else if (SinPlataNiPociones(PocionesDeVida(sentidos), PlataDe(sentidos)) && ahora >= _arruinadoSinCotoHasta)
+                {
+                    _arruinadoSinCotoHasta = ahora + ArruinadoSinCotoMs;
+                    Console.WriteLine($"[bot {Nombre}] sin plata para comer ni coto en m{sentidos.Mapa}: caza como si tuviera pociones");
+                }
             }
             sirve = porElOro ? (f => esPresa(f) && PagaOro((short)f)) : esPresa;
         }
