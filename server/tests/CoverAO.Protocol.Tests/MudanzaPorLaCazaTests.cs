@@ -58,4 +58,18 @@ public sealed class MudanzaPorLaCazaTests(ITestOutputHelper salida)
         // Con los hogares de la base del tester (21 más en Tiama, 86 más en Rinkel), Rinkel le da el doble por bot.
         Assert.True(Bot.PlazasPorBot(rinkel, 86) >= 2 * Bot.PlazasPorBot(tiama, 21), $"Tiama {tiama}, Rinkel {rinkel}");
     }
+
+    [Fact]
+    public void De_Illiandor_a_Suramei_se_llega_a_pie_sin_el_dungeon_de_novatos_pero_lejos()
+    {
+        var datos = GameData.Load();
+        var mapas = new Navegante(datos);
+        var ini = ServerIni.Cargar(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "hosting", "Server.ini.ejemplo"));
+        var illiandor = Cities.SpawnTile(Cities.Illiandor);
+        const int suramei = 184;
+        Assert.True(datos.MismaTierra(illiandor.Map, suramei), "premisa: la misma tierra, sin pase");
+        var camino = mapas.PuertaHacia(illiandor.Map, suramei, ((byte)illiandor.X, (byte)illiandor.Y),
+                                       pisable: m => Bot.PuedeEntrar(22, m, datos, ini), topeDeSaltos: Bot.SaltosHastaElHogarNuevo);
+        Assert.True(camino is { Saltos: > Navegante.TopeDeMapas }, $"camino: {camino}");
+    }
 }

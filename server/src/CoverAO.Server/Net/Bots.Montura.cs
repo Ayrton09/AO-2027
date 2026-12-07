@@ -173,6 +173,13 @@ public sealed partial class Bot
         int mapaAntes = sentidos.Mapa;
         // El pirata se reconoce por la ficha; que venda desde el mapa donde está parado lo dice `mapaQueVende`, y lo que se compra se
         // elige al llegar, con el mapa de ese momento.
+        // CON LA MOCHILA LLENA EL PIRATA NO LE VENDE: ver `HacerLugarParaElPaseAsync`.
+        if (sentidos.RanurasOcupadas().Count >= GameLimits.MaxInventorySlots && sentidos.Ranura(obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca)) == 0
+            && !await HacerLugarParaElPaseAsync(transporte, sentidos, ct))
+        {
+            Console.WriteLine($"[bot {Nombre}] no tiene lugar en la mochila para el pase en m{sentidos.Mapa}");
+            return false;
+        }
         // Y NUNCA UN PASE QUE LO DEJE ENTRE GUARDIAS QUE VAN POR ÉL, y si hay uno directo, ése: ver `PaseQueSirve`.
         bool compro = await ComprarleAsync(transporte, sentidos,
             f => datos.Npc(f) is { NpcType: TipoPirata }, obj => PaseQueSirve(datos, obj, sentidos.Mapa, mapaDestino, HayGuardiaQueLoAtaca), cerrada, ct,
@@ -195,6 +202,28 @@ public sealed partial class Bot
         bool cruzo = datos.MismaTierra(sentidos.Mapa, mapaDestino);
         Console.WriteLine($"[bot {Nombre}] {(cruzo ? "cruzó" : "no pudo cruzar")} con el pase de m{mapaAntes} (ahora m{sentidos.Mapa})");
         return cruzo;
+    }
+
+    /// <summary>
+    /// HACER LUGAR PARA EL PASE: con las 25 ranuras ocupadas el servidor no le vende nada que no se apile (`FindSlotFor` en
+    /// `HandleCommerceBuy`), así que tira el botín que menos vale (<see cref="BotinParaHacerLugar"/>) y no lo vuelve a levantar. En la
+    /// base del tester de la 1.1.21 (07/12), los republicanos que se mudaban a Suramei desde la tierra de Rinkel llegaban al pirata del
+    /// 99 con la mochila llena (leña, pieles, ollas) y la bóveda también: "no le vendió" en cada intento. Devuelve si hizo lugar.
+    /// </summary>
+    private async Task<bool> HacerLugarParaElPaseAsync(TransporteDeBot transporte, SentidosDelBot sentidos, CancellationToken ct)
+    {
+        if (sentidos.Comerciando || BotinParaHacerLugar(sentidos) is not { } ranura) return false;
+        // El servidor no tira sobre otra cosa (VB6 Protocol.bas:262): un paso al costado.
+        if (sentidos.EnElPiso(sentidos.Posicion) != 0 && await UnPasoHaciaAsync(transporte, sentidos, 1, 0, ct) != Paso.Dado) return false;
+        if (sentidos.EnElPiso(sentidos.Posicion) != 0) return false;
+        short obj = sentidos.QueHayEn(ranura);
+        int cuantos = sentidos.CuantoTiene(o => o == obj);
+        _loQueTiro.Add(obj);
+        if (!transporte.Mandar(Paquete(ClientPacketId.Drop, w => w.WriteByte(ranura).WriteLong(short.MaxValue)))) return false;
+        for (int espera = 0; espera < 12 && sentidos.QueHayEn(ranura) == obj; espera++) await Task.Delay(250, ct);
+        if (sentidos.QueHayEn(ranura) == obj) return false;
+        Console.WriteLine($"[bot {Nombre}] tira {cuantos} de obj {obj} para hacerle lugar al pase en m{sentidos.Mapa}");
+        return true;
     }
 
     /// <summary>Dónde nace un vendedor así, en un mapa donde le venden: el de este mapa si hay, y si no el del mapa más cercano por

@@ -19,6 +19,13 @@ public sealed partial class Bot
     /// <summary>Cada cuánto vuelve a mirar si se muda, y cuántas veces lo intenta por sesión si no llega.</summary>
     private const int EsperaDeLaMudanzaMs = 20 * 60_000, IntentosDeMudanza = 3;
 
+    /// <summary>
+    /// Hasta cuántos mapas camina para llegar al sacerdote del hogar nuevo en su misma tierra. El viaje de siempre corta a
+    /// <see cref="Navegante.TopeDeMapas"/>, y de Illiandor a Suramei, sin pasar por el Dungeon de novatos, hay diez: en la base del
+    /// tester de la 1.1.21 (07/12) los republicanos de Illiandor que se mudaban a Suramei no daban un paso ("no llegó al sacerdote").
+    /// </summary>
+    public const int SaltosHastaElHogarNuevo = 16;
+
     private long _proximaMudanza;
     private int _intentosDeMudanza;
     private bool _seMudoDeHogar;
@@ -237,8 +244,11 @@ public sealed partial class Bot
             if (sentidos.Oro < PlataDelPase && TieneBanquero(sentidos.Mapa)) await RetirarParaComprarAsync(transporte, sentidos, cerrada, ct);
             if (sentidos.Oro < PlataDelPase || !await CruzarConUnPaseAsync(transporte, sentidos, destino.Mapa, cerrada, ct)) return true;
         }
+        // Y LEJOS A PIE TAMBIÉN: ver `SaltosHastaElHogarNuevo`.
+        int saltos = _entorno.Mapas.PuertaHacia(sentidos.Mapa, destino.Mapa, sentidos.Posicion, pisable: Pisable(sentidos),
+                                                topeDeSaltos: SaltosHastaElHogarNuevo)?.Saltos ?? Navegante.TopeDeMapas;
         if (!await IrHastaAsync(transporte, sentidos, destino.Mapa, (byte)templo.X, (byte)templo.Y, cerrada, ct, RadioDelHogar,
-                                porCualquierCamino: true)
+                                topeDeMapas: Math.Max(Navegante.TopeDeMapas, saltos), porCualquierCamino: true)
             && sentidos.Mapa != destino.Mapa)
         {
             Console.WriteLine($"[bot {Nombre}] no llegó al sacerdote de m{destino.Mapa} para mudarse (quedó en m{sentidos.Mapa})");
