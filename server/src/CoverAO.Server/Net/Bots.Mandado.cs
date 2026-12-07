@@ -11,7 +11,10 @@ public sealed partial class Bot
     private long _proximoPrestamo;
 
     /// <summary>Cada cuánto vuelve a pedir: el servidor no le presta otro mientras deba, y el bot no lleva la cuenta.</summary>
-    public const int EntrePedidosDePrestamoMs = 30 * 60_000, EntreIntentosDelPrestamoMs = 60_000;
+    public const int EntrePedidosDePrestamoMs = 30 * 60_000, EntreIntentosDelPrestamoMs = 60_000, EntrePedidosSiDebeMs = 5 * 60_000;
+
+    /// <summary>Si ya pidió prestado o el banquero le dijo que no (debe el anterior): ver <see cref="PedirPrestamoAsync"/>.</summary>
+    private bool _debeAlBanco;
 
     /// <summary>
     /// SIN NADA, AL BANQUERO A PEDIR PRESTADO (<see cref="PrestamoDelBanco"/>): va al banquero de un pueblo donde le venden y, si le
@@ -21,7 +24,9 @@ public sealed partial class Bot
     private async Task<bool> PedirPrestamoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
         if (Environment.TickCount64 < _proximoPrestamo || _acompana is not null || !sentidos.Vivo
-            || !PrestamoDelBanco.LePresta(_entorno.Ini.PrestamoDelBanco, sentidos.Nivel, sentidos.Oro, Math.Max(0, sentidos.Banco), 0))
+            || !PrestamoDelBanco.LePresta(_entorno.Ini.PrestamoDelBanco, sentidos.Nivel, sentidos.Oro, Math.Max(0, sentidos.Banco), 0)
+            // EL QUE YA DEBE, SÓLO CON HAMBRE O SED: es cuando el banquero le vuelve a prestar al bot (`PrestamoDelBanco.LePrestaAlBot`).
+            || (_debeAlBanco && !sentidos.ConHambre && !sentidos.ConSed))
             return false;
         _proximoPrestamo = Environment.TickCount64 + EntrePedidosDePrestamoMs;
         bool MapaConBanquero(int mapa) => MandadoParaVestirse.EsPueblo(_entorno.Datos, mapa)
@@ -81,10 +86,15 @@ public sealed partial class Bot
         if (sentidos.Oro <= antes)
         {
             // Debe el anterior, o el banquero le dio un mandado: el bot no ve la deuda.
+            // Y VUELVE A PEDIR EN CUANTO TENGA HAMBRE O SED, no a la media hora: en `arreglo0712i` Oria lo pidió con comida, se lo negaron,
+            // murió, revivió desnuda, sin plata y sin comida, y esperaba la media hora del pedido anterior.
+            _debeAlBanco = true;
+            _proximoPrestamo = Environment.TickCount64 + EntrePedidosSiDebeMs;
             Console.WriteLine($"[bot {Nombre}] el banquero del {sentidos.Mapa} no le presta");
             return true;
         }
         Console.WriteLine($"[bot {Nombre}] pide prestado al banco: {sentidos.Oro - antes} monedas");
+        _debeAlBanco = true;
         _pagaPrimeroProvisiones = sentidos.ConHambre || sentidos.ConSed;
         _proximaCompra = 0;
         return true;
