@@ -2,6 +2,19 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.22 (2026-12-07)
+
+### Bots
+
+- Se mudan de hogar adonde les toca el doble de caza, aunque allá haya más bots. Los de Tiama, una isla con poca caza, se van a Rinkel. Y la mudanza a la ciudad con menos bots ya no los lleva adonde les toca menos caza.
+- El que se muda lejos camina hasta el hogar nuevo aunque quede a diez mapas, como de Illiandor a Suramei, y con la mochila llena tira lo que menos vale para poder comprar el pase.
+- El que no tiene para comer no vuelve al mostrador con la misma plata que no le alcanzó, caza aunque el lugar ya tenga su cupo de bots, y si no encuentra dónde, caza como el que está arruinado.
+- Sin plata para comer vende lo que algún mercader cercano le compra, la montura y las Pociones Rojas justas para comer. Desnudo, las justas para la ropa, y se viste antes de comprar pociones o guardar para la herramienta.
+- Con el hambre y la sed en cero va primero por la comida.
+- Al bot sin nada y sin comida el banquero le vuelve a prestar aunque deba, como mucho una vez cada media hora. A los jugadores no les cambia nada.
+- No cruza a una tierra donde no lo atiende nadie. Si igual queda varado ahí, primero usa la runa, y sin runa el pirata lo cruza gratis. Sólo a los bots.
+- Encerrado en una esquina de salidas o en un edificio con la puerta cerrada, sale solo.
+
 ## 1.1.21 (2026-12-06)
 
 ### Editor de mapas
