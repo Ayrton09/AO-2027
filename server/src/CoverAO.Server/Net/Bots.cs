@@ -1132,14 +1132,22 @@ public sealed partial class Bot
                 continue;
             }
 
-            // ENCERRADO EN UNA SALIDA, LA PISA: ver `Navegante.RumboParaSalirDeUnaSalida`.
+            // ENCERRADO EN UNA SALIDA, LA PISA: ver `Navegante.RumboParaSalirDeUnaSalida`. Sólo si lleva un rato parado ahí
+            // (`EncerradoEnLaSalidaMs`): a una esquina así se llega también viajando, y el viaje sigue solo.
             if (_entorno.Mapas.RumboParaSalirDeUnaSalida(sentidos.Mapa, sentidos.Posicion) is > 0 and var rumbo)
             {
-                var (dx, dy) = SentidosDelBot.Paso(rumbo);
-                Console.WriteLine($"[bot {Nombre}] encerrado en la salida {sentidos.Posicion} de m{sentidos.Mapa}: la pisa");
-                if (await UnPasoHaciaAsync(transporte, sentidos, dx, dy, ct) == Paso.SinConexion) return;
-                await Task.Delay(_rng.Next(600, 1_200), ct);
-                continue;
+                long ahoraEnLaSalida = Environment.TickCount64;
+                var aca = (sentidos.Mapa, sentidos.Posicion);
+                if (_enLaSalida.Donde != aca) _enLaSalida = (aca, ahoraEnLaSalida);
+                else if (ahoraEnLaSalida - _enLaSalida.Desde >= EncerradoEnLaSalidaMs)
+                {
+                    _enLaSalida = (aca, ahoraEnLaSalida);
+                    var (dx, dy) = SentidosDelBot.Paso(rumbo);
+                    Console.WriteLine($"[bot {Nombre}] encerrado en la salida {sentidos.Posicion} de m{sentidos.Mapa}: la pisa");
+                    if (await UnPasoHaciaAsync(transporte, sentidos, dx, dy, ct, puedeSalir: true) == Paso.SinConexion) return;
+                    await Task.Delay(_rng.Next(600, 1_200), ct);
+                    continue;
+                }
             }
             if (Equiparse(transporte, sentidos)) { await Task.Delay(_rng.Next(400, 900), ct); continue; }
             // A CABALLO, AFUERA: ver `Montarse`.
@@ -1352,6 +1360,11 @@ public sealed partial class Bot
 
     /// <summary>¿Tiene energía para pelear? La que pide `CazarAsync`; con la regeneración cortada (hambre o sed en
     /// cero) alcanza con que le quede algo, porque esperar no la devuelve.</summary>
+    /// <summary>Dónde y desde cuándo está parado en una salida que lo encierra, y cuánto espera ahí antes de pisarla: ver
+    /// <see cref="Navegante.RumboParaSalirDeUnaSalida"/>.</summary>
+    private ((int Mapa, (byte X, byte Y) Posicion) Donde, long Desde) _enLaSalida;
+    private const int EncerradoEnLaSalidaMs = 60_000;
+
     private static bool TieneFuelleParaPelear(SentidosDelBot s) =>
         s.Fuelle >= FuelleMinimo || ((s.ConHambre || s.ConSed) && s.Fuelle > 0);
 
