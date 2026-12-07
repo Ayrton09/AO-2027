@@ -70,4 +70,13 @@ public sealed class PozoSinCupoTests
         Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 15, 5, 0, sinComerOTomar: true, long.MaxValue));
         Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(0, 20, 5, 0, sinComerOTomar: true, long.MaxValue));
     }
+
+    [Fact]
+    public void El_que_ya_debe_vuelve_a_pedir_prestado_solo_con_hambre_o_sed()
+    {
+        Assert.True(Bot.VuelveAPedirPrestado(debe: false, conHambre: false, conSed: false));
+        Assert.False(Bot.VuelveAPedirPrestado(debe: true, conHambre: false, conSed: false));
+        Assert.True(Bot.VuelveAPedirPrestado(debe: true, conHambre: true, conSed: false));
+        Assert.True(Bot.VuelveAPedirPrestado(debe: true, conHambre: false, conSed: true));
+    }
 }

@@ -10,11 +10,17 @@ public sealed partial class Bot
 
     private long _proximoPrestamo;
 
-    /// <summary>Cada cuánto vuelve a pedir: el servidor no le presta otro mientras deba, y el bot no lleva la cuenta.</summary>
+    /// <summary>Cada cuánto vuelve a pedir: el servidor no le presta otro mientras deba, y el bot no ve la deuda; si el banquero ya le dijo
+    /// que no, vuelve a pedir con hambre o sed (<see cref="VuelveAPedirPrestado"/>) cada <c>EntrePedidosSiDebeMs</c>.</summary>
     public const int EntrePedidosDePrestamoMs = 30 * 60_000, EntreIntentosDelPrestamoMs = 60_000, EntrePedidosSiDebeMs = 5 * 60_000;
 
-    /// <summary>Si ya pidió prestado o el banquero le dijo que no (debe el anterior): ver <see cref="PedirPrestamoAsync"/>.</summary>
+    /// <summary>Si ya pidió prestado o el banquero le dijo que no (debe el anterior): ver <see cref="PedirPrestamoAsync"/>. Vuelve a false
+    /// cuando junta <see cref="PrestamoDelBanco.TieneMenosDe"/> o más: lo que deposita paga primero la deuda.</summary>
     private bool _debeAlBanco;
+
+    /// <summary>¿Vuelve a pedir prestado? El que no debe, sí; el que ya debe, sólo con hambre o sed, que es cuando el banquero le vuelve a
+    /// prestar al bot (<see cref="PrestamoDelBanco.LePrestaAlBot"/>).</summary>
+    public static bool VuelveAPedirPrestado(bool debe, bool conHambre, bool conSed) => !debe || conHambre || conSed;
 
     /// <summary>
     /// SIN NADA, AL BANQUERO A PEDIR PRESTADO (<see cref="PrestamoDelBanco"/>): va al banquero de un pueblo donde le venden y, si le
@@ -23,10 +29,11 @@ public sealed partial class Bot
     /// </summary>
     private async Task<bool> PedirPrestamoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
+        if (sentidos.Oro + Math.Max(0, sentidos.Banco) >= PrestamoDelBanco.TieneMenosDe) _debeAlBanco = false;
         if (Environment.TickCount64 < _proximoPrestamo || _acompana is not null || !sentidos.Vivo
             || !PrestamoDelBanco.LePresta(_entorno.Ini.PrestamoDelBanco, sentidos.Nivel, sentidos.Oro, Math.Max(0, sentidos.Banco), 0)
-            // EL QUE YA DEBE, SÓLO CON HAMBRE O SED: es cuando el banquero le vuelve a prestar al bot (`PrestamoDelBanco.LePrestaAlBot`).
-            || (_debeAlBanco && !sentidos.ConHambre && !sentidos.ConSed))
+            // EL QUE YA DEBE, SÓLO CON HAMBRE O SED: ver `VuelveAPedirPrestado`.
+            || !VuelveAPedirPrestado(_debeAlBanco, sentidos.ConHambre, sentidos.ConSed))
             return false;
         _proximoPrestamo = Environment.TickCount64 + EntrePedidosDePrestamoMs;
         bool MapaConBanquero(int mapa) => MandadoParaVestirse.EsPueblo(_entorno.Datos, mapa)

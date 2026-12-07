@@ -243,4 +243,37 @@ public class LosPasajesQueCruzanPidenNavegacionTests : IDisposable
     [InlineData("NavegacionParaCruzar=-5\r\n", 0)]
     public void El_ini_la_lee_entre_cero_y_cien(string cuerpo, int esperado) =>
         Assert.Equal(esperado, Cargar(cuerpo).NavegacionParaCruzar);
+
+    // ── EL BOT VARADO (decisión del autor del 07/12, sólo bots) ──────────────────────────────────────────
+
+    /// <summary>Varado en Orac (ciudadano, con hambre, sin runa): el pirata lo cruza aunque no sepa navegar. Antes del 07/12 la
+    /// Navegación lo frenaba y Ofelia recibía el pase gratis nueve veces sin cruzar ninguna (`arreglo0712h`).</summary>
+    [Fact]
+    public async Task Al_bot_varado_el_pirata_lo_cruza_sin_la_navegacion()
+    {
+        var (p, _, _) = EnElPuerto(new ServerIni(), OracARinkel, navegacion: 0);
+        var sesion = new ClientSession(new TransporteDeBot("Merlin"), _dispatcher!) { Player = p };
+        p.Connection = sesion;
+        p.FactionStatus = Player.StatusCiudadano;
+        p.Hunger = 0;
+
+        Usar(sesion);
+
+        var hasta = DateTime.UtcNow.AddSeconds(15);
+        while (p.Pos.Map != Rinkel && DateTime.UtcNow < hasta) await Task.Delay(20);
+        Assert.Equal(Rinkel, p.Pos.Map);
+    }
+
+    /// <summary>Y al jugador en la misma situación, no: el atajo es sólo para los bots.</summary>
+    [Fact]
+    public async Task Al_jugador_en_la_misma_situacion_le_pide_la_navegacion()
+    {
+        var (p, sesion, t) = EnElPuerto(new ServerIni(), OracARinkel, navegacion: 0);
+        p.FactionStatus = Player.StatusCiudadano;
+        p.Hunger = 0;
+
+        Usar(sesion);
+
+        await NoViajo(p, t, pide: 80);
+    }
 }

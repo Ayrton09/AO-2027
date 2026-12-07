@@ -13616,7 +13616,8 @@ public sealed partial class PacketDispatcher
                 bool cruza = !_data.MismaTierra(p.Pos.Map, obj.PasajeHastaMap);
                 // Y AL BOT VARADO NO: el pirata lo cruza aunque no sepa navegar (ver `BotVarado`). Con el pase gratis y sin esto,
                 // Ofelia recibió nueve pases y no cruzó ninguno (`arreglo0712h`).
-                if (cruza && navegacion > 0 && !p.IsGm && p.Skills[GameLimits.SkillNavegacion] < navegacion && !BotVarado(session, p))
+                bool varadoQueSale = BotVarado(session, p) && !Bot.TierraQueNoLoAtiende(_data, _ini, obj.PasajeHastaMap, (byte)p.FactionStatus);
+                if (cruza && navegacion > 0 && !p.IsGm && p.Skills[GameLimits.SkillNavegacion] < navegacion && !varadoQueSale)
                 { session.Send(ServerMessages.LocaleMsg(477, $"{navegacion}%*{GameLimits.SkillNavegacion}")); return; }
 
                 WarpUserChar(p, new WorldPos((short)obj.PasajeHastaMap,
