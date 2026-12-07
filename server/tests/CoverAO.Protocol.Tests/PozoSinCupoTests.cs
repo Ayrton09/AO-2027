@@ -56,4 +56,18 @@ public sealed class PozoSinCupoTests
         // Con sólo lo puesto y lo que le sirve, nada.
         Assert.Null(Bot.LoQueTiraParaElPase(datos, mochila.Take(5), _ => false));
     }
+
+    [Fact]
+    public void Al_bot_sin_nada_y_sin_comer_el_banquero_le_presta_otra_vez_cada_media_hora()
+    {
+        const long media = CoverAO.Server.Game.PrestamoDelBanco.EntrePrestamosDeBotMs;
+        Assert.True(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 5, 0, sinComerOTomar: true, long.MaxValue));
+        Assert.True(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 5, 0, sinComerOTomar: true, media));
+        // Antes de la media hora, con plata, comiendo, novato o con el préstamo apagado, no.
+        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 5, 0, sinComerOTomar: true, media - 1));
+        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 60, 40, sinComerOTomar: true, long.MaxValue));
+        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 5, 0, sinComerOTomar: false, long.MaxValue));
+        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 15, 5, 0, sinComerOTomar: true, long.MaxValue));
+        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(0, 20, 5, 0, sinComerOTomar: true, long.MaxValue));
+    }
 }

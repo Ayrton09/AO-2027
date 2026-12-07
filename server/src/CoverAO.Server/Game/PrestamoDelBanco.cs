@@ -25,6 +25,20 @@ public static class PrestamoDelBanco
     public static bool LePresta(int monto, int nivel, long oro, long banco, long deuda) =>
         monto > 0 && nivel > GameLimits.NewbieMaxLevel && deuda <= 0 && oro + banco < TieneMenosDe;
 
+    /// <summary>
+    /// AL BOT SIN NADA, OTRA VEZ (decisión del autor del 07/12). En la base del tester de la 1.1.21, Numa, Petra y Mirta en Tiama, con el
+    /// préstamo ya pedido, sin comida, sin fruta en la isla y sin nada que alguien de ahí les compre, no tenían cómo salir: sin comer no
+    /// recuperan energía y sin energía no cazan. Al bot pasado el novato, sin nada (<see cref="TieneMenosDe"/>) y con el hambre o la sed en
+    /// cero, le presta aunque deba, cada <see cref="EntrePrestamosDeBotMs"/> como mucho; la deuda se suma y la pagan los depósitos. A los
+    /// jugadores no les cambia nada.
+    /// </summary>
+    public static bool LePrestaAlBot(int monto, int nivel, long oro, long banco, bool sinComerOTomar, long msDesdeElUltimo) =>
+        monto > 0 && nivel > GameLimits.NewbieMaxLevel && oro + banco < TieneMenosDe && sinComerOTomar
+        && msDesdeElUltimo >= EntrePrestamosDeBotMs;
+
+    /// <summary>Cada cuánto, como mucho, el banquero le vuelve a prestar a un bot que debe (<see cref="LePrestaAlBot"/>).</summary>
+    public const long EntrePrestamosDeBotMs = 30 * 60_000;
+
     /// <summary>De un depósito, cuánto paga la deuda y cuánto va a la bóveda.</summary>
     public static (long Paga, long Guarda) Repartir(long deposito, long deuda)
     {

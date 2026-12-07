@@ -38,10 +38,16 @@ public sealed partial class PacketDispatcher
     private void Prestar(ClientSession session, Player p, Npc banquero)
     {
         int monto = _ini.PrestamoDelBanco;
-        if (!p.IsAlive || !Game.PrestamoDelBanco.LePresta(monto, p.Level, p.Gold, p.Bank, p.DeudaConElBanco)
+        // Y AL BOT SIN NADA, AUNQUE DEBA: ver `PrestamoDelBanco.LePrestaAlBot`.
+        long ahora = Environment.TickCount64;
+        bool otraVez = session.EsBot && p.DeudaConElBanco > 0
+            && Game.PrestamoDelBanco.LePrestaAlBot(monto, p.Level, p.Gold, p.Bank, p.Hunger <= 0 || p.Thirst <= 0,
+                                                   session.UltimoPrestamoDeBot == 0 ? long.MaxValue : ahora - session.UltimoPrestamoDeBot);
+        if (!p.IsAlive || !(otraVez || Game.PrestamoDelBanco.LePresta(monto, p.Level, p.Gold, p.Bank, p.DeudaConElBanco))
             || p.Gold + (long)monto > MaxOro) return;
+        if (otraVez) session.UltimoPrestamoDeBot = ahora;
         p.Gold += monto;
-        p.DeudaConElBanco = monto;
+        p.DeudaConElBanco += monto;
         // El oro y la deuda viajan en la misma ficha y se guardan juntos.
         _db.SaveCharacter(p);
         session.Send(ServerMessages.UpdateGold(p.Gold));

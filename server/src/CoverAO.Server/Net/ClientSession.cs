@@ -69,6 +69,10 @@ public sealed class ClientSession : IConnection
     /// —que llega por TCP o por WebSocket— no tiene por dónde declararse bot.</summary>
     public bool EsBot => _transport is TransporteDeBot;
 
+    /// <summary>Cuándo le prestó el banquero a este bot sin nada por última vez aunque debiera (0: nunca): ver
+    /// <see cref="Game.PrestamoDelBanco.LePrestaAlBot"/>.</summary>
+    public long UltimoPrestamoDeBot { get; set; }
+
     /// <summary>Cupo de líneas de log POR ACCIÓN DEL JUGADOR: tirar, agarrar, usar un objeto, abrir una bolsa.
     /// Cada una escribía una línea al log de disco por paquete, y el tope de paquetes por segundo no alcanza
     /// como freno: medido, un cliente a 96 pkt/s escribía 96 líneas/s, y con las 64 conexiones que admite una
