@@ -1794,7 +1794,8 @@ public sealed partial class Bot
         bool enApuro = PlataDe(sentidos) < MonedasDeApuro;
         // Y POR LAS POCIONES, SÓLO SI LE ALCANZA PARA UNA, como el antídoto (ver `LeAlcanzaParaUna`).
         // Y NO VUELVE CON LA MISMA PLATA CON LA QUE NO LE ALCANZÓ: ver `VuelveAlMostrador`.
-        bool vaPorPociones = !_pagaPrimeroProvisiones && faltanPociones && !enApuro
+        // Y DESNUDO, PRIMERO LA ROPA: ver `PocionesParaLoEsencial`.
+        bool vaPorPociones = !_pagaPrimeroProvisiones && faltanPociones && !enApuro && !LaRopaEsEsencial(sentidos.Nivel, TieneRopaPropia(sentidos))
                              && LeAlcanzaParaUna(PlataDe(sentidos), ReservaDeLasPociones(sentidos), CuestaLaPocion)
                              && VuelveAlMostrador(PlataDe(sentidos), _plataQueNoAlcanzo);
         // Y CON LO QUE SOBRA, EQUIPO MEJOR. Es el único gasto que no es de supervivencia, así que va con el
@@ -2978,7 +2979,7 @@ public sealed partial class Bot
         // LA BOTELLA NO SE VENDE: es el agua gratis del que se queda sin plata. Ver `TomarDelAguaAsync`.
         if (EsBotella(obj)) return false;
         // LAS ROJAS QUE HACEN FALTA PARA EL ARMA ESENCIAL SÍ: ver `PocionesParaElArma`. Antes que lo de casa, porque las suyas lo son.
-        if (PocionesParaElArma(sentidos, obj) > 0) return true;
+        if (PocionesParaLoEsencial(sentidos, obj) > 0) return true;
         // LO QUE TRAJO DE CASA NO SE VENDE. La regla anterior era por descarte —todo lo que no fuera poción,
         // comida, bebida ni oro— y con eso el bot le ofrecía al mercader su propia arma: medido en los
         // `.chr`, terminaban peleando con el martillo en la mochila. Acá se invierte: se vende lo que
@@ -3010,7 +3011,8 @@ public sealed partial class Bot
             return false;
         // NI LA MONTURA: se compra a mitad de sesión, así que no está en lo que trajo de casa, y vale 280.000. Medido en la ronda 110:
         // los cuatro que volvieron de Tiama con la suya la pusieron en subasta al minuto. Ver `IrPorLaMonturaAsync`.
-        if (EsMontura(obj)) return false;
+        // SALVO EN EL POZO: es lo único que vale de verdad, y sin comer no la va a usar.
+        if (EsMontura(obj) && !enElPozo) return false;
         // NI LO QUE JUNTA PARA FABRICAR: la leña del Carpintero o la piel del Sastre aparecen durante la sesión como
         // cualquier botín, y vendiéndolas no fabricaría nunca.
         if (obj == InsumoDeSuOficio && obj != 0) return false;
@@ -3253,10 +3255,12 @@ public sealed partial class Bot
     private bool SinNadaQueTomar(SentidosDelBot s) => s.ConSed && s.Suma(PuntosDeBebida) == 0;
     private bool SinNadaQueComer(SentidosDelBot s) => s.ConHambre && s.Suma(PuntosDeComida) == 0;
 
-    /// <summary>¿Está en el pozo? Sin plata para un agua y sin nada que comer o tomar: con el hambre o la sed en cero la
-    /// energía no vuelve, sin energía no se caza, y sin cazar no hay con qué comprar.</summary>
+    /// <summary>¿Está en el pozo? Con menos de <see cref="PlataDelPozo"/> y sin nada que comer o tomar: con el hambre o la sed en cero
+    /// la energía no vuelve, sin energía no se caza, y sin cazar no hay con qué comprar. Era con menos de lo que cuesta un agua
+    /// (<see cref="MonedasDeApuro"/>), y en la base del tester de la 1.1.21 (07/12) Hernán con 6 monedas, Nadia con 5 y Enzo con 11, sin
+    /// comida ni préstamo, no vendían lo que traían de antes: con eso no compraban nada y quedaban igual de trabados.</summary>
     public static bool EnElPozo(int oro, bool sinNadaQueComer, bool sinNadaQueTomar) =>
-        oro < MonedasDeApuro && (sinNadaQueComer || sinNadaQueTomar);
+        oro < PlataDelPozo && (sinNadaQueComer || sinNadaQueTomar);
 
     /// <summary>¿Se puede vender una unidad de esta comida o bebida? Si sobra por encima de la reserva, sí; si no,
     /// sólo cuando hace falta cambiarla por lo otro.</summary>
@@ -3268,7 +3272,7 @@ public sealed partial class Bot
     private short CuantoVender(SentidosDelBot s, short obj, short enLaRanura)
     {
         // DE LAS POCIONES, SÓLO LAS QUE HACEN FALTA PARA EL ARMA ESENCIAL: ver `PocionesParaElArma`.
-        if (PocionesParaElArma(s, obj) is > 0 and var pociones) return (short)Math.Min(pociones, enLaRanura);
+        if (PocionesParaLoEsencial(s, obj) is > 0 and var pociones) return (short)Math.Min(pociones, enLaRanura);
         bool esComida = PuntosDeComida(obj) > 0, esBebida = PuntosDeBebida(obj) > 0;
         if ((!esComida && !esBebida) || enLaRanura <= 1) return enLaRanura;
         Func<short, int> rinde = esComida ? PuntosDeComida : PuntosDeBebida;
@@ -6313,6 +6317,25 @@ public sealed partial class Bot
         int n = 1;
         while (n < tiene && plata + precioDe(n) < haceFalta) n++;
         return n;
+    }
+
+    /// <summary>
+    /// LAS ROJAS QUE VENDE PARA LO ESENCIAL: para el arma (<see cref="PocionesParaElArma"/>) y, si no, sin plata para comer
+    /// (<see cref="SinPlataParaComer"/>) o desnudo (<see cref="LaRopaEsEsencial"/>), las justas para la comida y la bebida mínimas y la
+    /// ropa más barata. En la base del tester de la 1.1.21 (07/12) Oria, desnuda, sin energía y con 17 monedas, llevaba 22 rojas; Enzo y
+    /// Duna, sin comida, 23 y 41.
+    /// </summary>
+    private int PocionesParaLoEsencial(SentidosDelBot sentidos, short obj)
+    {
+        if (PocionesParaElArma(sentidos, obj) is > 0 and var paraElArma) return paraElArma;
+        if (!EsPocionDeVida(obj)) return 0;
+        bool desnudo = LaRopaEsEsencial(sentidos.Nivel, TieneRopaPropia(sentidos));
+        bool sinComer = SinPlataParaComer(PlataDe(sentidos), FaltaComida(sentidos), FaltaBebida(sentidos));
+        if (!desnudo && !sinComer) return 0;
+        int ropa = desnudo ? LaRopaMasBarata(sentidos) : 0;
+        if (ropa == int.MaxValue) ropa = 0;
+        return PocionesParaElArma(true, PlataDe(sentidos), ropa + MonedasDeApuro + ReservaPara(sentidos, comida: true, bebida: true),
+                                  n => Comercio.PrecioDeVenta(_entorno.Datos.Obj(obj), n), sentidos.CuantoTiene(o => o == obj));
     }
 
     private int PocionesParaElArma(SentidosDelBot sentidos, short obj) =>

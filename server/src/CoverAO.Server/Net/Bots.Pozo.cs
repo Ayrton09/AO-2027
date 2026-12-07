@@ -104,6 +104,24 @@ public sealed partial class Bot
     private int _arruinadoMiradoEn = -1;
     private long _arruinadoHasta;
 
+    /// <summary>
+    /// ¿ALGUIEN LE COMPRA ESO CERCA? Un mercader que acepta ese tipo de objeto (o de todo), en un mapa donde le venden, en el que está o a
+    /// <see cref="SaltosHastaElBanquero"/> mapas o menos. De la bóveda se sacaba lo que más valía aunque nadie de la zona lo comprara: en
+    /// la base del tester de la 1.1.21 (07/12) Mabel, en Tiama, sacaba sus 1100 Pieles de Lobo, que en la isla no compra nadie, y no las
+    /// tres Dagas +3, que le compra el Herrero de Armas de ahí; salía a vender y volvía con "sin mercader al que se llegue".
+    /// </summary>
+    private bool AlguienLoCompraCerca(SentidosDelBot s, short obj)
+    {
+        var datos = _entorno.Datos;
+        if (datos.Obj(obj) is not { } o) return false;
+        bool Compra(int m) => ElMercaderLeVende(_entorno.Ini, datos.MapBattleMode(m), _miBando) && !HayGuardiaQueLoAtaca(m)
+            && datos.MapSpawns.TryGetValue(m, out var nacen)
+            && nacen.Any(n => datos.Npc((short)n.NpcIndex) is { TipoItems: var tipo } && tipo != 0
+                              && (tipo == o.ObjType || tipo == TipoItemsCualquiera) && !_noLoCompran.Contains((tipo, obj)));
+        return Compra(s.Mapa)
+               || _entorno.Mapas.MapasAlcanzables(s.Mapa, s.Posicion, SaltosHastaElBanquero, Pisable(s)).Any(a => Compra(a.Mapa));
+    }
+
     private bool FaltaComida(SentidosDelBot s) => s.Suma(ComidaPropia) < ComidaMinima;
     private bool FaltaBebida(SentidosDelBot s) => s.Suma(BebidaPropia) < BebidaMinima;
 
@@ -119,7 +137,7 @@ public sealed partial class Bot
         if (libres <= 0) return false;
         // YA VIO LA BÓVEDA Y NO HAY NADA QUE VENDER: no vuelve a ir.
         List<(byte Ranura, short Obj, short Cantidad)> Que() => LoQueSacaParaVender(_entorno.Datos, sentidos.Boveda(),
-            obj => EsBotin(sentidos, obj), obj => sentidos.CuantoTiene(o => o == obj) > 0, libres);
+            obj => EsBotin(sentidos, obj) && AlguienLoCompraCerca(sentidos, obj), obj => sentidos.CuantoTiene(o => o == obj) > 0, libres);
         if (sentidos.VecesQueVioLaBoveda > 0 && Que().Count == 0) return false;
         _proximoPozo = ahora + EsperaDelPozoMs;
         // SIN BANQUERO EN EL MAPA, AL MÁS CERCANO: en el 99 doce de ellos esperaban frente al Tabernero, a un mapa del banco de Rinkel.

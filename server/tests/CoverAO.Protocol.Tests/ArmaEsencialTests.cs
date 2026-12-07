@@ -171,7 +171,7 @@ public sealed class ArmaEsencialTests
     private static readonly System.Reflection.MethodInfo CuantoVender = typeof(Bot).GetMethod("CuantoVender", Privado)!;
 
     [Fact]
-    public void Osmar_sin_plata_ni_arma_vende_unas_pocas_rojas_y_con_la_Daga_ninguna()
+    public void Osmar_sin_plata_ni_arma_vende_unas_pocas_rojas_y_con_la_Daga_solo_las_de_comer()
     {
         // Osmar (Mirta): Ladrón de nivel 20, 1 moneda, nada en el banco, 66 Pociones Rojas.
         var (bot, s) = Tadeo(conDaga: false, oro: 1, banco: 0, rojas: 66);
@@ -179,8 +179,13 @@ public sealed class ArmaEsencialTests
         short cuantas = (short)CuantoVender.Invoke(bot, [s, Roja, (short)66])!;
         Assert.InRange(cuantas, 1, 20);
         Assert.Equal(Llamar(bot, "PocionesParaElArma", s, Roja), cuantas);
+        // Con la Daga ya no las vende por el arma, pero sin plata ni comida, las justas para comer (07/12): ver `PocionesParaLoEsencial`.
         var (conArma, s2) = Tadeo(conDaga: true, oro: 1, banco: 0, rojas: 66);
-        Assert.False((bool)EsBotin.Invoke(conArma, [s2, Roja])!);
+        Assert.Equal(0, Llamar(conArma, "PocionesParaElArma", s2, Roja));
+        Assert.InRange(Llamar(conArma, "PocionesParaLoEsencial", s2, Roja), 1, 20);
+        // Y con la Daga y plata, ninguna.
+        var (conPlata, s3) = Tadeo(conDaga: true, oro: 5_000, banco: 0, rojas: 66);
+        Assert.False((bool)EsBotin.Invoke(conPlata, [s3, Roja])!);
     }
 
     private static int Llamar(Bot bot, string metodo, SentidosDelBot s, short obj) =>
