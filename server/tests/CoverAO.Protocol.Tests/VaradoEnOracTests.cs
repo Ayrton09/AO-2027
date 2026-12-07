@@ -24,4 +24,14 @@ public sealed class VaradoEnOracTests
         // El pase del pirata de Orac a Rinkel lo deja donde la atienden.
         Assert.True(datos.Obj(34) is { ObjType: 36, PasajeHastaMap: var h } && !Bot.TierraQueNoLoAtiende(datos, ini, h, Player.StatusCiudadano));
     }
+
+    [Fact]
+    public void Rocio_encerrada_en_la_casa_de_Orac_llega_al_pirata_abriendo_una_puerta()
+    {
+        var datos = GameData.Load();
+        var mapas = new Navegante(datos);
+        Assert.Null(mapas.PuertaHacia(180, 181, (18, 67)));   // premisa: con las puertas cerradas no llega
+        Assert.Contains(new (byte, byte)[] { (18, 75), (20, 75), (23, 75), (25, 75) },
+                        p => mapas.AbrirlaDaSalidaHacia(180, (18, 67), p, 181, null, null));
+    }
 }

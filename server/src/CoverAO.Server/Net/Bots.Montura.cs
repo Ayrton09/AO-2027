@@ -244,6 +244,13 @@ public sealed partial class Bot
                        : CiudadesParaElHogar().Select(c => (int?)c.Mapa).FirstOrDefault();
         if (destino is not { } d) return false;
         Console.WriteLine($"[bot {Nombre}] varado en m{sentidos.Mapa} donde no lo atienden: al pirata, a m{d}");
+        // ENCERRADO EN UN EDIFICIO, ABRE LA PUERTA QUE DA AL PIRATA: Rocío estaba en una casa de Orac con las cuatro puertas cerradas.
+        if (datos.MapSpawns.Where(kv => datos.MismaTierra(kv.Key, sentidos.Mapa) && kv.Value.Any(s => EsPirataHacia(datos, s.NpcIndex, kv.Key, d)))
+                .Select(kv => (int?)kv.Key).FirstOrDefault() is { } delPirata
+            && delPirata != sentidos.Mapa
+            && _entorno.Mapas.PuertaHacia(sentidos.Mapa, delPirata, sentidos.Posicion, pisable: Pisable(sentidos)) is null)
+            await AbrirLaPuertaQueAsync(transporte, sentidos,
+                puerta => _entorno.Mapas.AbrirlaDaSalidaHacia(sentidos.Mapa, sentidos.Posicion, puerta, delPirata, null, Pisable(sentidos)), cerrada, ct);
         await CruzarConUnPaseAsync(transporte, sentidos, d, cerrada, ct, varado: true);
         return true;
     }
