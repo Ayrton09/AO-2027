@@ -6560,8 +6560,12 @@ public sealed partial class Bot
     public static int ConLaRopaGuardada(int reservaDeLaPanza, bool leFaltaLaRopa, int ropaMasBarata) =>
         reservaDeLaPanza + (leFaltaLaRopa && ropaMasBarata < int.MaxValue ? ropaMasBarata : 0);
 
+    /// <summary>Lo que le queda para la ropa después de la comida, la bebida y la herramienta del oficio. DESNUDO, SIN LA HERRAMIENTA: sin
+    /// ropa la energía no vuelve y no puede trabajar ni cazar. En la base del tester de la 1.1.21 (07/12) Oria, Druida desnuda con 167
+    /// monedas, guardaba los 200 de la herramienta y no le quedaba nada para las Vestimentas de Baja de 25.</summary>
     private int PlataParaLaRopa(SentidosDelBot sentidos) =>
-        PlataQueSobra(PlataDe(sentidos), ReservaPara(sentidos, comida: true, bebida: true), CuestaLaHerramienta(sentidos), MonedasDeApuro);
+        PlataQueSobra(PlataDe(sentidos), ReservaPara(sentidos, comida: true, bebida: true),
+                      LaRopaEsEsencial(sentidos.Nivel, TieneRopaPropia(sentidos)) ? 0 : CuestaLaHerramienta(sentidos), MonedasDeApuro);
 
     /// <summary>
     /// Lo que cuesta la ropa más barata que se puede poner entre las que vende algún mercader del mundo (int.MaxValue si ninguna). Sin
