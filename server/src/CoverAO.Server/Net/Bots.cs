@@ -1190,7 +1190,7 @@ public sealed partial class Bot
             // AL ENLISTADOR, a enlistarse o a cobrar la recompensa: ver `IrAlEjercitoAsync`.
             if (_acompana is null && await IrAlEjercitoAsync(transporte, sentidos, cerrada, ct)) continue;
             if (_acompana is null && await PonerElHogarAsync(transporte, sentidos, cerrada, ct)) continue;
-            // Y SI EN SU HOGAR HAY DEMASIADOS BOTS, SE MUDA AL QUE MENOS TIENE: ver `MudarseDeHogarAsync`.
+            // Y SI EN SU HOGAR HAY DEMASIADOS BOTS O POCA CAZA PARA TANTOS, SE MUDA: ver `MudarseDeHogarAsync`.
             if (await MudarseDeHogarAsync(transporte, sentidos, cerrada, ct)) continue;
             if (await MeditarAsync(transporte, sentidos, ct)) continue;
             // ACOMPAÑANDO A ALGUIEN NO SE PONE A TRABAJAR: ver `AcompanarAsync`.

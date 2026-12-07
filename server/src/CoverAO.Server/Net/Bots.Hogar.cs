@@ -1,3 +1,4 @@
+using CoverAO.Server.Data;
 using CoverAO.Server.Game;
 
 namespace CoverAO.Server.Net;
@@ -40,6 +41,78 @@ public sealed partial class Bot
             .Cast<(int Mapa, byte Ciudad)?>()
             .FirstOrDefault();
         return mejor is { } m && enLaMia >= bots.GetValueOrDefault(m.Ciudad) + BotsDeMasParaMudarse ? m : null;
+    }
+
+    /// <summary>
+    /// Cuántas veces más plazas de caza por bot (<see cref="PlazasPorBot"/>) tiene que darle otra ciudad para que se mude aunque allá
+    /// haya más bots que en la suya.
+    /// </summary>
+    public const int VecesMasPlazasParaMudarse = 2;
+
+    /// <summary>
+    /// LAS PLAZAS DE CAZA desde un lugar: el cupo de cazadores (<see cref="CupoDeCazadores"/>) de cada mapa donde se caza
+    /// (<paramref name="seCazaAhi"/>), contando las presas que nacen ahí, en el propio y en los que se llega a
+    /// <paramref name="saltos"/> mapas o menos por <paramref name="pisable"/>. Es cuántos bots cazan bien alrededor de una ciudad.
+    /// </summary>
+    public static int PlazasDeCaza(GameData datos, Navegante mapas, int mapa, (byte X, byte Y) desde, Func<int, bool> esPresa,
+                                   Func<int, bool> seCazaAhi, Func<int, bool>? pisable, int saltos)
+    {
+        int Plazas(int m)
+        {
+            if (!seCazaAhi(m) || !datos.MapSpawns.TryGetValue(m, out var nacen)) return 0;
+            int presas = nacen.Count(n => esPresa(n.NpcIndex));
+            return presas == 0 ? 0 : CupoDeCazadores(presas);
+        }
+        var vistos = new HashSet<int> { mapa };
+        int suma = Plazas(mapa);
+        foreach (var (m, _, _, _) in mapas.MapasAlcanzables(mapa, desde, saltos, pisable))
+            if (vistos.Add(m)) suma += Plazas(m);
+        return suma;
+    }
+
+    /// <summary>Las plazas de caza de una ciudad (<see cref="PlazasDeCaza"/>) que le tocan a cada bot con el hogar ahí, contándose él:
+    /// <paramref name="otrosBots"/> son los demás.</summary>
+    public static double PlazasPorBot(int plazas, int otrosBots) => plazas / (double)(otrosBots + 1);
+
+    /// <summary>
+    /// ¿A QUÉ CIUDAD SE MUDA POR LA CAZA? A la de <paramref name="candidatas"/> que más plazas por bot le da (<see cref="PlazasPorBot"/>),
+    /// si son <see cref="VecesMasPlazasParaMudarse"/> veces o más las de la suya, aunque allá haya más bots. Base del tester de la
+    /// 1.1.21 (07/12): 22 bots con el hogar en Tiama, una isla con pocos mapas de caza de cupo 1, y 86 en Rinkel, que tiene muchos más
+    /// mapas. Por la cuenta de bots (<see cref="CiudadParaMudarse"/>) nadie se iba de Tiama, y en 41 horas los de la isla cazaron 34
+    /// presas de mediana contra 1270 del resto. Null si se queda.
+    /// </summary>
+    public static (int Mapa, byte Ciudad)? CiudadConMasPlazas(IEnumerable<(int Mapa, byte Ciudad, int Plazas)> candidatas, byte miCiudad,
+                                                            int plazasDeLaMia, IReadOnlyDictionary<byte, int> bots)
+    {
+        double mia = PlazasPorBot(plazasDeLaMia, bots.GetValueOrDefault(miCiudad));
+        var mejor = candidatas.Where(c => c.Ciudad != miCiudad)
+            .Select(c => (c.Mapa, c.Ciudad, PorBot: PlazasPorBot(c.Plazas, bots.GetValueOrDefault(c.Ciudad))))
+            .OrderByDescending(c => c.PorBot)
+            .Cast<(int Mapa, byte Ciudad, double PorBot)?>()
+            .FirstOrDefault();
+        return mejor is { } m && m.PorBot > 0 && m.PorBot >= mia * VecesMasPlazasParaMudarse ? (m.Mapa, m.Ciudad) : null;
+    }
+
+    /// <summary>
+    /// ¿ESA CIUDAD LE DA AL MENOS LAS PLAZAS POR BOT DE LA SUYA? La mudanza a la que tiene menos bots (<see cref="CiudadParaMudarse"/>) sólo
+    /// va adonde no le toca menos caza: si no, mandaba gente a Tiama, que con pocos bots ya está llena, y la de <see cref="CiudadConMasPlazas"/>
+    /// la volvía a sacar.
+    /// </summary>
+    public static bool NoPierdePlazas(int plazasAlla, int botsAlla, int plazasDeLaMia, int botsEnLaMia) =>
+        PlazasPorBot(plazasAlla, botsAlla) >= PlazasPorBot(plazasDeLaMia, botsEnLaMia);
+
+    /// <summary>Las plazas de caza (<see cref="PlazasDeCaza"/>) alrededor de la llegada de una ciudad, para este bot.</summary>
+    private int PlazasDeLaCiudad(SentidosDelBot s, byte ciudad)
+    {
+        int nivel = s.Nivel, vida = s.VidaMaxima;
+        bool curaVeneno = AntidotosDe(s) > 0;
+        var datos = _entorno.Datos;
+        var llegada = Cities.SpawnTile(ciudad);
+        Func<int, bool> seCazaAhi = m => !HayGuardiaQueLoAtaca(m)
+            && SeCazaAhi(datos.IsPkMap(m), datos.MapSpawns.TryGetValue(m, out var nacen) ? nacen.Select(n => n.NpcIndex) : [],
+                         f => EsPeligroso((short)f, vida, nivel, true, curaVeneno));
+        return PlazasDeCaza(datos, _entorno.Mapas, llegada.Map, ((byte)llegada.X, (byte)llegada.Y),
+                            f => EsPresa((short)f, vida, nivel, true, curaVeneno), seCazaAhi, CruzaSinPeligro(s), SaltosHastaElCotoQueSuma);
     }
 
     /// <summary>Las ciudades que pueden ser su hogar y donde le venden, con un sacerdote para pedírselo.</summary>
@@ -146,11 +219,19 @@ public sealed partial class Bot
             .Where(c => Cities.SpawnTile(c.Ciudad) is var llegada
                         && LoQueSumaDesde(sentidos, llegada.Map, ((byte)llegada.X, (byte)llegada.Y)) >= aca)
             .ToList();
-        if (CiudadParaMudarse(candidatas, miCiudad, HogaresDeLosOtros(), m => datos.MismaTierra(m, desde), Nombre) is not { } destino)
-            return false;
+        // Y POR LA CAZA QUE LE TOCA: ver `NoPierdePlazas` y `CiudadConMasPlazas`.
+        var bots = HogaresDeLosOtros();
+        int plazasDeLaMia = PlazasDeLaCiudad(sentidos, miCiudad), botsEnLaMia = bots.GetValueOrDefault(miCiudad);
+        var conPlazas = candidatas.Select(c => (c.Mapa, c.Ciudad, Plazas: PlazasDeLaCiudad(sentidos, c.Ciudad))).ToList();
+        var sinPerder = conPlazas.Where(c => NoPierdePlazas(c.Plazas, bots.GetValueOrDefault(c.Ciudad), plazasDeLaMia, botsEnLaMia))
+            .Select(c => (c.Mapa, c.Ciudad));
+        var porLosBots = CiudadParaMudarse(sinPerder, miCiudad, bots, m => datos.MismaTierra(m, desde), Nombre);
+        bool porLaCaza = porLosBots is null;
+        if ((porLosBots ?? CiudadConMasPlazas(conPlazas, miCiudad, plazasDeLaMia, bots)) is not { } destino) return false;
         _intentosDeMudanza++;
         var templo = datos.MapSpawns[destino.Mapa].First(s => EsSacerdote((short)s.NpcIndex));
-        Console.WriteLine($"[bot {Nombre}] se muda de hogar a m{destino.Mapa} (ciudad {destino.Ciudad}) desde m{desde}");
+        Console.WriteLine($"[bot {Nombre}] se muda de hogar a m{destino.Mapa} (ciudad {destino.Ciudad}) desde m{desde}" +
+                          (porLaCaza ? $" por la caza: {plazasDeLaMia} plazas para {botsEnLaMia + 1} bots en la suya" : ""));
         if (!datos.MismaTierra(sentidos.Mapa, destino.Mapa))
         {
             if (sentidos.Oro < PlataDelPase && TieneBanquero(sentidos.Mapa)) await RetirarParaComprarAsync(transporte, sentidos, cerrada, ct);
