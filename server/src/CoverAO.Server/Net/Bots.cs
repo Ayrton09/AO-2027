@@ -1132,6 +1132,15 @@ public sealed partial class Bot
                 continue;
             }
 
+            // ENCERRADO EN UNA SALIDA, LA PISA: ver `Navegante.RumboParaSalirDeUnaSalida`.
+            if (_entorno.Mapas.RumboParaSalirDeUnaSalida(sentidos.Mapa, sentidos.Posicion) is > 0 and var rumbo)
+            {
+                var (dx, dy) = SentidosDelBot.Paso(rumbo);
+                Console.WriteLine($"[bot {Nombre}] encerrado en la salida {sentidos.Posicion} de m{sentidos.Mapa}: la pisa");
+                if (await UnPasoHaciaAsync(transporte, sentidos, dx, dy, ct) == Paso.SinConexion) return;
+                await Task.Delay(_rng.Next(600, 1_200), ct);
+                continue;
+            }
             if (Equiparse(transporte, sentidos)) { await Task.Delay(_rng.Next(400, 900), ct); continue; }
             // A CABALLO, AFUERA: ver `Montarse`.
             if (Montarse(transporte, sentidos)) { await Task.Delay(_rng.Next(400, 900), ct); continue; }
@@ -1871,7 +1880,9 @@ public sealed partial class Bot
         // viajes seguidos al de comidas y ninguno al tabernero, con la sed en cero y el hambre en 75. Sin tomar
         // no se recupera la energía; el hambre puede esperar.
         bool primeroLaBebida = vaPorBebida && sentidos.ConSed && !sentidos.ConHambre;
-        bool primeroLaComida = vaPorComida && sentidos.ConHambre && !sentidos.ConSed;
+        // Y CON LAS DOS EN CERO, PRIMERO LA COMIDA: sin prioridad servía cualquier mercader, y en la base del tester de la 1.1.21 (07/12)
+        // Hernán, con 115 monedas y el hambre y la sed en cero, iba al Herrero de Rinkel por el arma y volvía sin nada, cada vez.
+        bool primeroLaComida = vaPorComida && sentidos.ConHambre && !primeroLaBebida;
         // Y SIN POCIONES PROPIAS PARA PELEAR, LAS POCIONES ANTES QUE TODO: ver `PrimeroLasPociones`.
         bool primeroLasPociones = PrimeroLasPociones(vaPorPociones, sentidos.Suma(PocionPropia));
 

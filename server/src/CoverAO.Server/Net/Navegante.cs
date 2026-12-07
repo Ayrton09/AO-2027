@@ -1167,6 +1167,28 @@ public sealed class Navegante
     /// <summary>Lo calculado por mapa, con la versión del mapa con que se calculó. Se descarta cuando cambia un bloqueo o una salida.</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, ZonasDelMapa> _zonas = new();
 
+    /// <summary>
+    /// ¿ESTÁ ENCERRADO EN UNA SALIDA? Parado en una baldosa de salida con las cuatro de al lado salidas o paredes: el camino no cruza
+    /// salidas (<see cref="Camino"/>), así que de ahí no sale a ningún lado. Pasa al entrar al mundo en la esquina donde se cruzan dos
+    /// filas de salidas, como Petra en (9,7) de Tiama en la base del tester (07/12). Devuelve el rumbo a una salida de al lado para
+    /// pisarla (el servidor lo pasa al otro mapa), o 0 si no está encerrado.
+    /// </summary>
+    public byte RumboParaSalirDeUnaSalida(int mapa, (byte X, byte Y) donde)
+    {
+        var z = ZonasDe(mapa);
+        if (!z.EsSalida(donde.X, donde.Y)) return 0;
+        byte salida = 0;
+        for (byte rumbo = 1; rumbo <= 4; rumbo++)
+        {
+            var (dx, dy) = SentidosDelBot.Paso(rumbo);
+            int nx = donde.X + dx, ny = donde.Y + dy;
+            if (!z.PuedePisar(nx, ny)) continue;
+            if (!z.EsSalida(nx, ny)) return 0;
+            if (salida == 0) salida = rumbo;
+        }
+        return salida;
+    }
+
     private ZonasDelMapa ZonasDe(int mapa)
     {
         int version = _datos.VersionDelMapa(mapa);
