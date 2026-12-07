@@ -1819,8 +1819,11 @@ public sealed partial class Bot
         // Y LA VERDE Y LA AMARILLA DEL GUERRERO, que vende el mismo Alquimista: ver `LeFaltanLasDeAtributo`.
         bool vaPorAtributo = !_pagaPrimeroProvisiones && !enApuro && hayLugar && LeFaltanLasDeAtributo(sentidos)
                              && VuelveAlMostrador(PlataDe(sentidos), _plataQueNoAlcanzo);
-        bool vaPorComida = faltaComida && !enApuro;
-        bool vaPorBebida = faltaBebida && !enApuro;
+        // Y NO VUELVE POR LA COMIDA NI LA BEBIDA CON LA MISMA PLATA CON LA QUE NO LE ALCANZÓ: ver `VuelveAlMostrador`. En la base del tester
+        // de la 1.1.21 (07/12), Nadia, Bauti, Hernán y otros, con 5 a 11 monedas y el préstamo ya pedido, iban al de comidas cada
+        // minuto y medio sin llevarse nada, y entre viaje y viaje no salían a cazar: con más plata, que la junta cazando, vuelve.
+        bool vaPorComida = faltaComida && !enApuro && VuelveAlMostrador(PlataDe(sentidos), _plataQueNoAlcanzo);
+        bool vaPorBebida = faltaBebida && !enApuro && VuelveAlMostrador(PlataDe(sentidos), _plataQueNoAlcanzo);
         // Y EL ARMA, SI HAY QUIEN LE VENDA UNA QUE SIRVA: ver `PrimeroElArma`. Alcanza con el MAPA, como con el pergamino
         // (ver `HayDondeComprarElPergamino`): los herreros están adentro de edificios.
         double sobraParaElArma = PlataParaElArma(sentidos);
@@ -2217,7 +2220,7 @@ public sealed partial class Bot
         }
 
         bool compro = await VenderYComprarAsync(transporte, sentidos, t.Quien.FichaNpc, ct);
-        bool habiaLoQueBuscaba = !compro && MostradorOfreceReposicion(sentidos, vaPorPociones, vaPorAntidoto);
+        bool habiaLoQueBuscaba = !compro && MostradorOfreceReposicion(sentidos, vaPorPociones, vaPorAntidoto, vaPorComida, vaPorBebida);
         if (compro) _plataQueNoAlcanzo = -1;
         Console.WriteLine($"[bot {Nombre}] en el mostrador {t.Quien.FichaNpc} de m{sentidos.Mapa}: {(compro ? "compró" : "no compró nada")}");
         // Sólo el que viajó a comprar: el que fue a cazar y compró de paso sigue cazando (ver `SaleDelPozo`).
@@ -2396,7 +2399,7 @@ public sealed partial class Bot
         precio > 0 && Math.Max(oro * 0.8, oro - 1) - reserva >= precio;
 
     /// <summary>
-    /// ¿VUELVE POR POCIONES O POR EL ANTÍDOTO? No con la misma plata (o menos) con la que llegó a un mostrador y no se llevó nada
+    /// ¿VUELVE POR POCIONES, EL ANTÍDOTO, LA COMIDA O LA BEBIDA? No con la misma plata (o menos) con la que llegó a un mostrador y no se llevó nada
     /// (<paramref name="laQueNoAlcanzo"/>, -1 si la última vez compró): <see cref="LeAlcanzaParaUna"/> mira el precio más barato del
     /// mundo, y en el mostrador que le toca sale más. Con más plata, sí.
     ///
@@ -2405,9 +2408,12 @@ public sealed partial class Bot
     /// </summary>
     public static bool VuelveAlMostrador(int plata, int laQueNoAlcanzo) => laQueNoAlcanzo < 0 || plata > laQueNoAlcanzo;
 
-    internal bool MostradorOfreceReposicion(SentidosDelBot sentidos, bool vaPorPociones, bool vaPorAntidoto) =>
+    internal bool MostradorOfreceReposicion(SentidosDelBot sentidos, bool vaPorPociones, bool vaPorAntidoto,
+                                            bool vaPorComida = false, bool vaPorBebida = false) =>
         (vaPorPociones && sentidos.EnLaTienda(obj => PocionPropia(obj) > 0) is not null)
-        || (vaPorAntidoto && sentidos.EnLaTienda(obj => AntidotoPropio(obj) > 0) is not null);
+        || (vaPorAntidoto && sentidos.EnLaTienda(obj => AntidotoPropio(obj) > 0) is not null)
+        || (vaPorComida && sentidos.EnLaTienda(obj => ComidaPropia(obj) > 0) is not null)
+        || (vaPorBebida && sentidos.EnLaTienda(obj => BebidaPropia(obj) > 0) is not null);
 
     /// <summary>La plata con la que salió del último mostrador que ofrecía la reposición y del que no se llevó nada.
     /// -1 si compró (ver <see cref="VuelveAlMostrador"/>).</summary>
