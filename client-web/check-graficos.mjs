@@ -339,4 +339,31 @@ if (rotas.length) {
     process.exit(1);
   }
 }
+// LOS GRÁFICOS MODERNOS (Opciones → Video → Gráficos). El cliente recorta cada hoja moderna con la escala que dice
+// `graficos-modernos/indice.json`, así que esa escala tiene que ser EXACTAMENTE la relación entre la hoja moderna y la
+// clásica: si no, cada sprite sale corrido o cortado. `tools/hd/modernos.mjs` lo controla al instalar, pero un índice
+// editado a mano o un png reemplazado después no pasaban por ningún lado. También se mira el sentido contrario: un png
+// moderno que el índice no nombra no se ve nunca.
+{
+  const dir = join(A, 'graficos-modernos');
+  const indice = existsSync(join(dir, 'indice.json')) ? JSON.parse(readFileSync(join(dir, 'indice.json'), 'utf8')) : {};
+  const tamano = (p) => { const b = readFileSync(p).subarray(0, 24); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  const errores = [];
+  for (const [n, k] of Object.entries(indice)) {
+    const moderna = join(dir, `${n}.png`), clasica = join(A, 'graficos', `${n}.png`);
+    if (!Number.isInteger(k) || k < 1) { errores.push(`${n}: escala ${k} en el índice`); continue; }
+    if (!existsSync(moderna)) { errores.push(`${n}: está en el índice y no hay ${n}.png moderno`); continue; }
+    if (!existsSync(clasica)) { errores.push(`${n}: no hay hoja clásica con ese número`); continue; }
+    const [mw, mh] = tamano(moderna), [cw, ch] = tamano(clasica);
+    if (mw !== cw * k || mh !== ch * k) errores.push(`${n}: mide ${mw}x${mh}, con escala ${k} tiene que medir ${cw * k}x${ch * k}`);
+  }
+  const sueltas = existsSync(dir) ? readdirSync(dir).filter((f) => /^\d+\.png$/.test(f) && !(f.slice(0, -4) in indice)) : [];
+  for (const f of sueltas) errores.push(`${f}: hay un png moderno que el índice no nombra`);
+  if (errores.length) {
+    console.error(`FALLO: ${errores.length} problema(s) en los gráficos modernos:`);
+    for (const e of errores.slice(0, 20)) console.error('  ' + e);
+    process.exit(1);
+  }
+  console.log(`check-graficos: ${Object.keys(indice).length} hojas modernas, cada una a la escala que dice su índice`);
+}
 console.log('OK: todo lo que un jugador puede ver está definido y tiene su lámina');
