@@ -86,6 +86,7 @@ public sealed class LaVueltaALaNeutralTests : IDisposable
         await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
         Assert.Equal(Cities.DeadTile(Cities.Rinkel), p.Pos);
         Assert.Equal(Cities.Ullathorpe, p.HomeCity);   // el hogar no se le toca: lo cambia él con el sacerdote
+        EsperaDelEscritor.Hasta(() => red.Dijo(Aviso));
         Assert.True(red.Dijo(Aviso));
     }
 
@@ -96,6 +97,7 @@ public sealed class LaVueltaALaNeutralTests : IDisposable
         var (p, sesion, red) = Renegado(vivo: true, new WorldPos(218, 46, 40));
         await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
         Assert.Equal(Cities.SpawnTile(Cities.Rinkel), p.Pos);
+        EsperaDelEscritor.Hasta(() => red.Dijo(Aviso));
         Assert.True(red.Dijo(Aviso));
     }
 
@@ -116,6 +118,7 @@ public sealed class LaVueltaALaNeutralTests : IDisposable
         var (p, sesion, red) = Renegado(vivo: false, new WorldPos(15, 50, 50));
         await Mandar(sesion, (byte)ClientPacketId.RegresarHogar);
         Assert.Equal(Cities.DeadTile(Cities.Rinkel), p.Pos);
+        EsperaDelEscritor.Hasta(() => red.Dijo(Aviso));
         Assert.True(red.Dijo(Aviso));
     }
 
