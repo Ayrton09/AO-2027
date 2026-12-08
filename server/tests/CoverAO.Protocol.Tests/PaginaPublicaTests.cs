@@ -32,19 +32,22 @@ public class PaginaPublicaTests : IDisposable
         string archivo = Path.Combine(_root, "grande.json");
         File.WriteAllText(archivo, string.Concat(Enumerable.Range(0, 400_000).Select(i => $"{i % 977},")));
         var info = new FileInfo(archivo);
+        // El tamaño y la fecha se leen ACÁ, una vez: la primera lectura de un FileInfo no es segura entre hilos, y si la hacen
+        // los 16 a la vez alguno puede ver tamaño 0 y fecha vacía, pedir otro archivo y comprimirlo aparte.
+        long largo = info.Length, fecha = info.LastWriteTimeUtc.Ticks;
         var server = new StaticFileServer(0, _root, 7667);
         using var juntos = new System.Threading.Barrier(16);
 
         var gz = Enumerable.Range(0, 16).Select(_ => System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
             juntos.SignalAndWait();
-            return server.GzipDe(archivo, info.Length, info.LastWriteTimeUtc.Ticks);
+            return server.GzipDe(archivo, largo, fecha);
         }, System.Threading.Tasks.TaskCreationOptions.LongRunning)).ToArray();
         var comprimidos = await System.Threading.Tasks.Task.WhenAll(gz);
 
         Assert.Equal(1, server.Compresiones);
         Assert.All(comprimidos, c => Assert.Same(comprimidos[0], c));
-        Assert.Same(comprimidos[0], server.GzipDe(archivo, info.Length, info.LastWriteTimeUtc.Ticks));
+        Assert.Same(comprimidos[0], server.GzipDe(archivo, largo, fecha));
         Assert.Equal(1, server.Compresiones);
     }
 
