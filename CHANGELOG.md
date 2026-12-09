@@ -2,6 +2,15 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.23 (2026-12-09)
+
+### Bots
+
+- Sólo se mudan a una ciudad de su misma tierra si llegan sin cruzar lo que los mata. De Illiandor a Suramei, los de poca vida ya no se meten en el Sendero de los Ents.
+- La mudanza que se corta a mitad de camino se retoma enseguida.
+- Sin nada que cazar en su tierra, o desnudos y sin quien les venda ropa, y sin plata para el pase, el pirata los cruza gratis a Rinkel. Sólo a los bots.
+- Varados en el mar abierto ya no intentan usar la runa, que ahí no anda.
+
 ## 1.1.22 (2026-12-07)
 
 ### Bots
