@@ -264,6 +264,28 @@ public class LosPasajesQueCruzanPidenNavegacionTests : IDisposable
         Assert.Equal(Rinkel, p.Pos.Map);
     }
 
+    /// <summary>
+    /// EL BOT SIN SALIDA EN SU TIERRA (decisión del autor del 09/12): con hambre y sed bien, el pirata lo cruza sólo mientras el bot avisa
+    /// por su transporte que no tiene salida (<see cref="TransporteDeBot.SinSalidaEnSuTierra"/>).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Al_bot_sin_salida_el_pirata_lo_cruza_solo_mientras_lo_avisa(bool avisa)
+    {
+        var (p, _, _) = EnElPuerto(new ServerIni(), OracARinkel, navegacion: 0);
+        var transporte = new TransporteDeBot("Merlin") { SinSalidaEnSuTierra = avisa };
+        var sesion = new ClientSession(transporte, _dispatcher!) { Player = p };
+        p.Connection = sesion;
+        p.FactionStatus = Player.StatusCiudadano;
+
+        Usar(sesion);
+
+        var hasta = DateTime.UtcNow.AddSeconds(avisa ? 15 : 2);
+        while (p.Pos.Map != Rinkel && DateTime.UtcNow < hasta) await Task.Delay(20);
+        Assert.Equal(avisa, p.Pos.Map == Rinkel);
+    }
+
     /// <summary>Y al jugador en la misma situación, no: el atajo es sólo para los bots.</summary>
     [Fact]
     public async Task Al_jugador_en_la_misma_situacion_le_pide_la_navegacion()

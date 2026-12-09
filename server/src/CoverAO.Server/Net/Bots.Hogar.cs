@@ -30,10 +30,10 @@ public sealed partial class Bot
     /// ¿LLEGA A PIE AL HOGAR NUEVO SIN CRUZAR LO QUE LO MATA? Por el camino de siempre del viaje (<paramref name="caminoDeSiempre"/>,
     /// <see cref="PorElCaminoDeSiempre"/>: ningún mapa donde nace lo que lo mata de dos golpes), en <see cref="SaltosHastaElHogarNuevo"/>,
     /// salvo el primer mapa que cruza: desde ahí el viaje vuelve a buscar el camino. De Illiandor a Suramei hay dos: el Sendero del este
-    /// (277 a 279, con Osos Pardos que pegan hasta 135) y la costa (421 a 499) con el Bosque de Suramei (282 y 283, con Ents que pegan
-    /// hasta 90, 180 en dos golpes). En `suramei0912a`, Xena (201 de vida) fue por la costa, 12 mapas, y se mudó; los de 136 a 174 de
-    /// vida (Anselmo, Nereo, Pancho, Queralt, Carmela, Urian) no pasaban ni uno ni otro, el viaje iba por el más corto, el Sendero, y lo
-    /// cortaban con un Ent a tiro. La salida de Illiandor (193) tiene Osos y la cruzan todos. El primer mapa, siempre que lo deje entrar (<paramref name="pisable"/>):
+    /// (277 a 279, con Ents, Tortugas Gigantes y Osos Pardos que pegan hasta 135) y la costa (421 a 499) con el Bosque de Suramei (282 y
+    /// 283, con Ents que pegan hasta 90, 180 en dos golpes). En `suramei0912a`, Xena (201 de vida) fue por la costa, 12 mapas, y se mudó;
+    /// los de 136 a 174 de vida (Anselmo, Nereo, Pancho, Queralt, Carmela, Urian) no pasaban ni uno ni otro, el viaje iba por el más
+    /// corto, el Sendero, y lo cortaban: cinco con un Ent a tiro y Pancho sin tramos, esquivando Tortugas. La salida de Illiandor (193) tiene Osos y la cruzan todos. El primer mapa, siempre que lo deje entrar (<paramref name="pisable"/>):
     /// al lado de Illiandor está el Dungeon de novatos.
     /// </summary>
     public static bool SeLlegaSinPeligro(GameData datos, Navegante mapas, int desde, (byte X, byte Y) donde, int destino,
@@ -308,8 +308,9 @@ public sealed partial class Bot
             && sentidos.Mapa != destino.Mapa)
         {
             Console.WriteLine($"[bot {Nombre}] no llegó al sacerdote de m{destino.Mapa} para mudarse (quedó en m{sentidos.Mapa})");
-            // Y SI AVANZÓ, LA RETOMA AL RATO (ver `VueltaDeLaMudanzaMs`), salvo que lo haya cortado lo que lo mata.
-            if (sentidos.Mapa != mapaDelViaje && !_cortoPorLoQueLoMata && _vueltasDeLaMudanza < VueltasDeLaMudanza)
+            // Y SI AVANZÓ, LA RETOMA AL RATO (ver `VueltaDeLaMudanzaMs`), salvo que lo haya cortado lo que lo mata o se le hayan ido los
+            // tramos esquivando peligros.
+            if (sentidos.Mapa != mapaDelViaje && !_cortoPorLoQueLoMata && !_agotadoPorPeligro && _vueltasDeLaMudanza < VueltasDeLaMudanza)
             {
                 _vueltasDeLaMudanza++;
                 _mudanzaPendiente = destino;
