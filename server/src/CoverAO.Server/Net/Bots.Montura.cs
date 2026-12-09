@@ -234,8 +234,19 @@ public sealed partial class Bot
         var datos = _entorno.Datos;
         // VARADO ES EL QUE ADEMÁS NO TIENE QUÉ COMER NI PLATA PARA EL PASE: el que caza con plata y provisiones donde no hay mercader (el 746, Umbral Negro) no
         // lo está. Sin esto, en `arreglo0712h` dieciséis bots dejaban la caza del 746 para usar la runa o ir al pirata.
-        if (!(FaltaComida(sentidos) || FaltaBebida(sentidos)) || PlataDe(sentidos) >= PlataDelPase
-            || !TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando)) return false;
+        if (PlataDe(sentidos) >= PlataDelPase) return false;
+        bool sinSalida = false;
+        if (!(FaltaComida(sentidos) || FaltaBebida(sentidos)) || !TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando))
+        {
+            // Y EL QUE NO TIENE SALIDA EN SU TIERRA: ver `SinSalidaEnSuTierra`.
+            if (SinSalidaEnSuTierra(sentidos) is not { } porQue) return false;
+            sinSalida = true;
+            int? afuera = CiudadesParaElHogar().Where(c => !datos.MismaTierra(c.Mapa, sentidos.Mapa)
+                                                          && !TierraQueNoLoAtiende(datos, _entorno.Ini, c.Mapa, _miBando))
+                .OrderByDescending(c => c.Ciudad == Cities.Rinkel).Select(c => (int?)c.Mapa).FirstOrDefault();
+            if (afuera is not { } a || !await AlPirataAsync(a, $"sin salida en m{sentidos.Mapa} ({porQue})")) return false;
+            return true;
+        }
         // LA RUNA, SÓLO DONDE LO SACA (`LaRunaLoSacaDe`): en el océano abierto (400 y 401, inseguros) no anda, y como el pedido salía
         // igual el bot la daba por usada. En `arreglo0712j` Petra dijo tres veces "usa la runa" en el 400 sin moverse de ahí.
         if (CiudadDeLaRuna() is { } casa && !TierraQueNoLoAtiende(datos, _entorno.Ini, Cities.SpawnTile(casa).Map, _miBando)
@@ -248,18 +259,54 @@ public sealed partial class Bot
                        && !TierraQueNoLoAtiende(datos, _entorno.Ini, h, _miBando) ? h
                        : CiudadesParaElHogar().Select(c => (int?)c.Mapa).FirstOrDefault();
         if (destino is not { } d) return false;
-        // SIN PIRATA EN ESTA TIERRA (el océano abierto, el 400 y el 401) no hay nada que hacer acá: sigue con lo suyo.
-        if (datos.MapSpawns.Where(kv => datos.MismaTierra(kv.Key, sentidos.Mapa) && kv.Value.Any(s => EsPirataHacia(datos, s.NpcIndex, kv.Key, d)))
-                .Select(kv => (int?)kv.Key).FirstOrDefault() is not { } delPirata) return false;
-        Console.WriteLine($"[bot {Nombre}] varado en m{sentidos.Mapa} donde no lo atienden: al pirata, a m{d}");
-        // ENCERRADO EN UN EDIFICIO, ABRE LA PUERTA QUE DA AL PIRATA: Rocío estaba en una casa de Orac con las cuatro puertas cerradas.
-        if (delPirata != sentidos.Mapa
-            && _entorno.Mapas.PuertaHacia(sentidos.Mapa, delPirata, sentidos.Posicion, pisable: Pisable(sentidos)) is null)
-            await AbrirLaPuertaQueAsync(transporte, sentidos,
-                puerta => _entorno.Mapas.AbrirlaDaSalidaHacia(sentidos.Mapa, sentidos.Posicion, puerta, delPirata, null, Pisable(sentidos)), cerrada, ct);
-        await CruzarConUnPaseAsync(transporte, sentidos, d, cerrada, ct, varado: true);
-        return true;
+        return await AlPirataAsync(d, $"varado en m{sentidos.Mapa} donde no lo atienden");
+
+        async Task<bool> AlPirataAsync(int d, string motivo)
+        {
+            // SIN PIRATA EN ESTA TIERRA (el océano abierto, el 400 y el 401) no hay nada que hacer acá: sigue con lo suyo.
+            if (datos.MapSpawns.Where(kv => datos.MismaTierra(kv.Key, sentidos.Mapa) && kv.Value.Any(s => EsPirataHacia(datos, s.NpcIndex, kv.Key, d)))
+                    .Select(kv => (int?)kv.Key).FirstOrDefault() is not { } delPirata) return false;
+            Console.WriteLine($"[bot {Nombre}] {motivo}: al pirata, a m{d}");
+            // ENCERRADO EN UN EDIFICIO, ABRE LA PUERTA QUE DA AL PIRATA: Rocío estaba en una casa de Orac con las cuatro puertas cerradas.
+            if (delPirata != sentidos.Mapa
+                && _entorno.Mapas.PuertaHacia(sentidos.Mapa, delPirata, sentidos.Posicion, pisable: Pisable(sentidos)) is null)
+                await AbrirLaPuertaQueAsync(transporte, sentidos,
+                    puerta => _entorno.Mapas.AbrirlaDaSalidaHacia(sentidos.Mapa, sentidos.Posicion, puerta, delPirata, null, Pisable(sentidos)), cerrada, ct);
+            transporte.SinSalidaEnSuTierra = sinSalida;
+            try { await CruzarConUnPaseAsync(transporte, sentidos, d, cerrada, ct, varado: true); }
+            finally { transporte.SinSalidaEnSuTierra = false; }
+            return true;
+        }
     }
+
+    /// <summary>
+    /// ¿NO TIENE SALIDA EN SU TIERRA? En un mapa seguro, sin nada que cazar en ella (<see cref="NadaQueCazarEnSuTierra"/>) o desnudo y
+    /// sin mercader al que llegue en la última salida de compras (<see cref="DesnudoSinMercaderMs"/>). Decisión del autor (09/12): sin
+    /// plata para el pase, el pirata lo cruza gratis, como al varado. En la base del tester, Duna e Ilse no tenían presa en toda Tiama, y
+    /// Gael y Zoe salían desnudos a comprar y volvían con "sin mercader al que se llegue": los cuatro, 30 minutos sin ganar nada en
+    /// `arreglo0712i`, `arreglo0712j` y `suramei0912b`. Devuelve el porqué, o null.
+    /// </summary>
+    private string? SinSalidaEnSuTierra(SentidosDelBot sentidos)
+    {
+        var datos = _entorno.Datos;
+        if (datos.IsPkMap(sentidos.Mapa)) return null;
+        if (NadaQueCazarEnSuTierra(datos, _entorno.Ini, sentidos.Mapa, sentidos.Nivel, sentidos.VidaMaxima)) return "nada que cazar";
+        return LaRopaEsEsencial(sentidos.Nivel, TieneRopaPropia(sentidos)) && _desnudoSinMercaderEn is var (m, cuando)
+               && datos.MismaTierra(m, sentidos.Mapa) && Environment.TickCount64 - cuando < DesnudoSinMercaderMs
+            ? "desnudo, sin mercader al que llegue" : null;
+    }
+
+    /// <summary>Dónde y cuándo salió desnudo a comprar y no llegó a ningún mercader (ver <see cref="SinSalidaEnSuTierra"/>).</summary>
+    private (int Mapa, long Cuando)? _desnudoSinMercaderEn;
+    private const int DesnudoSinMercaderMs = 15 * 60_000;
+
+    /// <summary>
+    /// ¿EN TODA SU TIERRA NO NACE NADA QUE SEA PRESA PARA ÉL (<see cref="EsPresaPara"/>, con pociones y antídoto) en un mapa al que lo
+    /// dejan entrar? En Tiama sólo hay Lobos Invernales (pegan hasta 40) y Huargos y Golems que lo matan: con menos de 200 de vida, nada.
+    /// </summary>
+    public static bool NadaQueCazarEnSuTierra(GameData datos, ServerIni? ini, int mapa, int nivel, int vidaMaxima) =>
+        !datos.MapSpawns.Any(kv => datos.MismaTierra(kv.Key, mapa) && PuedeEntrar(nivel, kv.Key, datos, ini)
+                                   && kv.Value.Any(s => EsPresaPara(datos.Npc((short)s.NpcIndex), vidaMaxima, nivel, true, true)));
 
     private long _proximoVarado;
     private const int EntreIntentosDelVaradoMs = 3 * 60_000;

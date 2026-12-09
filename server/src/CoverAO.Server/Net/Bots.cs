@@ -2169,6 +2169,8 @@ public sealed partial class Bot
                     && (_runaNoSirveParaComprar || !TieneRunaQueSirve(sentidos))
                     && await RescatarseAsync(transporte, sentidos, LoEsencial, cerrada, ct))
                 { llegoAlPueblo = true; continue; }
+                // Y DESNUDO, QUEDA ANOTADO: ver `SinSalidaEnSuTierra`.
+                if (desnudo) _desnudoSinMercaderEn = (sentidos.Mapa, Environment.TickCount64);
                 Fracaso("sin mercader al que se llegue"); return intento > 0;
             }
             // CRUZANDO POR LOS HECHIZOS, EL VIAJE TAMBIÉN: sin esto, en la ronda 227 Bruma encontró al Hechicero de Illiandor y 10 veces

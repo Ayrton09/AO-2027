@@ -37,6 +37,19 @@ public sealed class VaradoEnOracTests
     }
 
     [Fact]
+    public void En_Tiama_no_hay_presa_con_menos_de_200_de_vida_y_alrededor_de_Rinkel_si()
+    {
+        var datos = GameData.Load();
+        var ini = ServerIni.Cargar(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "hosting", "Server.ini.ejemplo"));
+        // Duna (198) e Ilse (179) en la base del tester; Mirta (211) y Enzo (231) sí cazan Lobos Invernales.
+        Assert.True(Bot.NadaQueCazarEnSuTierra(datos, ini, 218, 20, 198));
+        Assert.True(Bot.NadaQueCazarEnSuTierra(datos, ini, 218, 20, 179));
+        Assert.False(Bot.NadaQueCazarEnSuTierra(datos, ini, 218, 20, 211));
+        Assert.False(Bot.NadaQueCazarEnSuTierra(datos, ini, 20, 20, 179));
+        Assert.False(Bot.NadaQueCazarEnSuTierra(datos, ini, 99, 20, 198));
+    }
+
+    [Fact]
     public void Rocio_encerrada_en_la_casa_de_Orac_llega_al_pirata_abriendo_una_puerta()
     {
         var datos = GameData.Load();

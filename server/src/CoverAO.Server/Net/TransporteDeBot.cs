@@ -44,6 +44,10 @@ public sealed class TransporteDeBot : ITransport
     /// y pasa a la de la sesión cuando llega el <c>Logged</c>, exactamente como en un cliente de verdad.</summary>
     public volatile byte Clave = Crypto.DefaultKey;
 
+    /// <summary>El bot va al pirata porque en su tierra no tiene salida (ver <c>Bot.SinSalidaEnSuTierra</c>): el pirata lo cruza gratis.
+    /// Lo prende el bot sólo mientras compra y usa el pase.</summary>
+    public volatile bool SinSalidaEnSuTierra;
+
     /// <summary>Cada paquete que el servidor le manda a este bot, ya frameado y completo.</summary>
     public event Action<byte[]>? Recibido;
     internal event Action<short, short, long, bool>? VioCombateConCriatura;

@@ -14017,11 +14017,15 @@ public sealed partial class PacketDispatcher
     /// EL BOT VARADO (decisión del autor del 07/12, REGLA DE LA CASA sólo para los bots): vivo, con hambre o sed en cero, sin runa y en una tierra donde no lo
     /// atiende nadie (<see cref="Bot.TierraQueNoLoAtiende"/>). El pirata lo atiende aunque el puerto no sea de su bando y le da gratis
     /// el pase a una tierra donde sí lo atienden. A los jugadores no les cambia nada.
+    /// <para>Y EL QUE NO TIENE SALIDA EN SU TIERRA (decisión del autor del 09/12): sin nada que cazar o desnudo sin quien le venda ropa, y
+    /// sin plata para el pase. Eso lo sabe el bot (<c>Bot.SinSalidaEnSuTierra</c>), y lo avisa por su transporte.</para>
     /// </summary>
     private bool BotVarado(ClientSession session, Player p) =>
-        session.EsBot && p.IsAlive && (p.Hunger <= 0 || p.Thirst <= 0)
-        && !p.Inventory.Any(i => !i.IsEmpty && _data.Obj(i.ObjIndex) is { ObjType: Runa })
-        && Bot.TierraQueNoLoAtiende(_data, _ini, p.Pos.Map, (byte)p.FactionStatus);
+        session.EsBot && p.IsAlive
+        && (session.BotSinSalida
+            || ((p.Hunger <= 0 || p.Thirst <= 0)
+                && !p.Inventory.Any(i => !i.IsEmpty && _data.Obj(i.ObjIndex) is { ObjType: Runa })
+                && Bot.TierraQueNoLoAtiende(_data, _ini, p.Pos.Map, (byte)p.FactionStatus)));
 
     /// <summary>El gate de FACCIÓN del comercio (VB6 Protocol.bas:5203-5220 y Acciones.bas:180-197): si no te
     /// atiende, manda el <c>ChatOverHeadLocale(592, 4)</c> —"¡Largo de aquí!, no tengo ningún interés en
