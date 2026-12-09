@@ -16,6 +16,18 @@ public sealed class BotsJuntanFrutaTests
         Assert.Equal(va, Bot.VaPorLaFruta(faltaComida, plata, pasos));
 
     [Fact]
+    public void Con_lo_que_aparto_para_la_comida_no_va_lejos_por_fruta_salvo_que_con_esa_plata_ya_no_le_alcanzo()
+    {
+        // Tulio en `suramei0912d`: le quedó lo apartado para la comida mínima y se fue a juntar fruta a cuatro mapas.
+        Assert.False(Bot.NoLeAlcanzaParaLaComida(12, 10, -1));
+        Assert.True(Bot.NoLeAlcanzaParaLaComida(8, 10, -1));
+        Assert.False(Bot.NoLeAlcanzaParaLaComida(Bot.PlataDelPozo, int.MaxValue, -1));
+        // Y con la misma plata con la que no le alcanzó en el mostrador (en `tulio0912e`, 17 en el Alquimista), a la fruta.
+        Assert.True(Bot.NoLeAlcanzaParaLaComida(17, 10, 17));
+        Assert.False(Bot.NoLeAlcanzaParaLaComida(18, 10, 17));
+    }
+
+    [Fact]
     public void La_mayoria_de_la_fruta_del_mapa_se_pisa()
     {
         var d = GameData.Load();

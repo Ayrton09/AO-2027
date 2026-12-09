@@ -31,6 +31,17 @@ public sealed partial class Bot
     public static bool VaPorLaFruta(bool faltaComida, int plata, int pasosHastaLaFruta) =>
         faltaComida && (plata < PlataDelPozo || pasosHastaLaFruta <= RadioDeFrutaDePaso);
 
+    /// <summary>
+    /// ¿NO LE ALCANZA PARA LA COMIDA QUE LE FALTA? Con menos de <see cref="PlataDelPozo"/>, y menos de lo que cuesta llegar a la comida
+    /// mínima (<paramref name="loQueCuesta"/>, ver <see cref="ReservaPara"/>) o con la misma plata con la que ya no le alcanzó en un
+    /// mostrador (<paramref name="laQueNoAlcanzo"/>, ver <see cref="VuelveAlMostrador"/>), que no lo deja volver a comprar. La compra de
+    /// pociones aparta lo de la comida mínima, y con lo que quedaba el bot se iba a juntar fruta lejos: Tulio (clérigo de 92 de vida, 302
+    /// monedas del préstamo) en `suramei0912d` compró pociones en el Alquimista de Rinkel y dijo seis veces "sin plata para comer: va a
+    /// buscar fruta a m27", a cuatro mapas; en `tulio0912e`, ninguna.
+    /// </summary>
+    public static bool NoLeAlcanzaParaLaComida(int plata, int loQueCuesta, int laQueNoAlcanzo) =>
+        plata < PlataDelPozo && (plata < loQueCuesta || !VuelveAlMostrador(plata, laQueNoAlcanzo));
+
     private bool EsFrutaDelMapa(int obj) => _entorno.Datos.Obj(obj) is { IsFood: true, IsPickable: true };
 
     /// <summary>La fruta del mapa más cercana a la que se llega, que no juntó en los últimos diez minutos, a <paramref name="radio"/> pasos.</summary>
@@ -55,7 +66,7 @@ public sealed partial class Bot
             || cerrada.IsCompleted || ct.IsCancellationRequested
             || sentidos.RanurasOcupadas().Count >= GameLimits.MaxInventorySlots) return false;
         int plata = PlataDe(sentidos);
-        bool pobre = plata < PlataDelPozo;
+        bool pobre = NoLeAlcanzaParaLaComida(plata, ReservaPara(sentidos, comida: true, bebida: false), _plataQueNoAlcanzo);
         var fruta = FrutaMasCercana(sentidos, pobre ? RadioDeFrutaSinPlata : RadioDeFrutaDePaso);
         if (fruta is null)
         {
