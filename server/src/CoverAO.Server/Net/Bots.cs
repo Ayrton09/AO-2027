@@ -5408,6 +5408,9 @@ public sealed partial class Bot
     /// mata, a tiro (<see cref="LoPeligrosoEstaATiro"/>).</summary>
     private bool _cortoPorElHueco;
 
+    /// <summary>Si el último viaje (<see cref="IrHastaAsync"/>) lo cortó lo que lo mata, a tiro (<see cref="LoPeligrosoEstaATiro"/>).</summary>
+    private bool _cortoPorLoQueLoMata;
+
     /// <summary>Cuántos viajes fallidos al coto antes de volver a casa con la Runa.</summary>
     private const int CotosFallidosAntesDeLaRuna = 2;
 
@@ -8640,6 +8643,7 @@ public sealed partial class Bot
         int cortesPorPeligro = 0;
         _desdeAcaNoSeLlega = false;
         _agotadoPorPeligro = false;
+        _cortoPorLoQueLoMata = false;
         for (int tramos = 0; tramos < tramosDelViaje && !ct.IsCancellationRequested && !cerrada.IsCompleted; tramos++)
         {
             if (CortaElViajePorAgresion(sentidos, escapando, deMuerto)) return false;
@@ -8782,7 +8786,7 @@ public sealed partial class Bot
                 if (!escapando && !deMuerto && LoDelHuecoLePega(sentidos)) { _cortoPorElHueco = true; return false; }
                 // Y LO QUE LO MATA, A TIRO, TAMBIÉN: la vuelta del ciclo huye (ver `LoPeligrosoEstaATiro`).
                 if (!escapando && !deMuerto && LoPeligrosoEstaATiro(sentidos.Posicion, LoQueLoMataALaVista(sentidos)))
-                { _cortoPorElHueco = true; return false; }
+                { _cortoPorElHueco = _cortoPorLoQueLoMata = true; return false; }
                 if (CortaElViajePorAgresion(sentidos, escapando, deMuerto) || cortaSi?.Invoke() == true) return false;
                 if (_pasoTrabado)   // algo se paró en el camino: rodearlo
                 {

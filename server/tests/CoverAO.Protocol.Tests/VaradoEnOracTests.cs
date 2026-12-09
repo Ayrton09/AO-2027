@@ -26,6 +26,17 @@ public sealed class VaradoEnOracTests
     }
 
     [Fact]
+    public void En_el_oceano_abierto_la_runa_no_saca_al_varado_y_en_Tiama_si()
+    {
+        var datos = GameData.Load();
+        // Petra en `arreglo0712j`: "varado en m400 donde no lo atienden: usa la runa", tres veces, sin moverse.
+        Assert.False(Bot.LaRunaLoSacaDe(datos, 400, (91, 93), vivo: true));
+        Assert.False(Bot.LaRunaLoSacaDe(datos, 401, (50, 50), vivo: true));
+        Assert.True(Bot.LaRunaLoSacaDe(datos, 218, (63, 67), vivo: true));
+        Assert.True(Bot.LaRunaLoSacaDe(datos, 400, (91, 93), vivo: false));
+    }
+
+    [Fact]
     public void Rocio_encerrada_en_la_casa_de_Orac_llega_al_pirata_abriendo_una_puerta()
     {
         var datos = GameData.Load();

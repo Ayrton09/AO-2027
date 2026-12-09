@@ -72,4 +72,22 @@ public sealed class MudanzaPorLaCazaTests(ITestOutputHelper salida)
                                        pisable: m => Bot.PuedeEntrar(22, m, datos, ini), topeDeSaltos: Bot.SaltosHastaElHogarNuevo);
         Assert.True(camino is { Saltos: > Navegante.TopeDeMapas }, $"camino: {camino}");
     }
+
+    [Fact]
+    public void De_Illiandor_a_Suramei_sin_lo_que_lo_mata_de_dos_golpes_llega_con_201_de_vida_y_no_con_167()
+    {
+        // `suramei0912a`: Xena (nivel 20, 201 de vida) llegó por la costa y el Bosque de Suramei; Queralt (nivel 17, 167) cortó el viaje en
+        // el Sendero del este, a tiro de un Ent. Chela y Flora (nivel 24) llegaron.
+        var datos = GameData.Load();
+        var mapas = new Navegante(datos);
+        var ini = ServerIni.Cargar(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "hosting", "Server.ini.ejemplo"));
+        var illiandor = Cities.SpawnTile(Cities.Illiandor);
+        bool Llega(int nivel, int vida) =>
+            Bot.SeLlegaSinPeligro(datos, mapas, illiandor.Map, ((byte)illiandor.X, (byte)illiandor.Y), 184, m => Bot.PuedeEntrar(nivel, m, datos, ini),
+                                  Bot.PorElCaminoDeSiempre(datos, m => Bot.PuedeEntrar(nivel, m, datos, ini), _ => true, 184, vida, false));
+        Assert.True(Llega(20, 201));
+        Assert.True(Llega(24, 260));
+        Assert.False(Llega(17, 167));
+        Assert.False(Llega(19, 174));
+    }
 }

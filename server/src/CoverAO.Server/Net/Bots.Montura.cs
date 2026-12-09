@@ -236,8 +236,10 @@ public sealed partial class Bot
         // lo está. Sin esto, en `arreglo0712h` dieciséis bots dejaban la caza del 746 para usar la runa o ir al pirata.
         if (!(FaltaComida(sentidos) || FaltaBebida(sentidos)) || PlataDe(sentidos) >= PlataDelPase
             || !TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando)) return false;
+        // LA RUNA, SÓLO DONDE LO SACA (`LaRunaLoSacaDe`): en el océano abierto (400 y 401, inseguros) no anda, y como el pedido salía
+        // igual el bot la daba por usada. En `arreglo0712j` Petra dijo tres veces "usa la runa" en el 400 sin moverse de ahí.
         if (CiudadDeLaRuna() is { } casa && !TierraQueNoLoAtiende(datos, _entorno.Ini, Cities.SpawnTile(casa).Map, _miBando)
-            && UsarLaRuna(transporte, sentidos))
+            && LaRunaLoSacaDe(datos, sentidos.Mapa, sentidos.Posicion, sentidos.Vivo) && UsarLaRuna(transporte, sentidos))
         {
             Console.WriteLine($"[bot {Nombre}] varado en m{sentidos.Mapa} donde no lo atienden: usa la runa");
             return true;

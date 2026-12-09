@@ -26,8 +26,38 @@ public sealed partial class Bot
     /// </summary>
     public const int SaltosHastaElHogarNuevo = 16;
 
+    /// <summary>
+    /// ¿LLEGA A PIE AL HOGAR NUEVO SIN CRUZAR LO QUE LO MATA? Por el camino de siempre del viaje (<paramref name="caminoDeSiempre"/>,
+    /// <see cref="PorElCaminoDeSiempre"/>: ningún mapa donde nace lo que lo mata de dos golpes), en <see cref="SaltosHastaElHogarNuevo"/>,
+    /// salvo el primer mapa que cruza: desde ahí el viaje vuelve a buscar el camino. De Illiandor a Suramei hay dos: el Sendero del este
+    /// (277 a 279, con Osos Pardos que pegan hasta 135) y la costa (421 a 499) con el Bosque de Suramei (282 y 283, con Ents que pegan
+    /// hasta 90, 180 en dos golpes). En `suramei0912a`, Xena (201 de vida) fue por la costa, 12 mapas, y se mudó; los de 136 a 174 de
+    /// vida (Anselmo, Nereo, Pancho, Queralt, Carmela, Urian) no pasaban ni uno ni otro, el viaje iba por el más corto, el Sendero, y lo
+    /// cortaban con un Ent a tiro. La salida de Illiandor (193) tiene Osos y la cruzan todos. El primer mapa, siempre que lo deje entrar (<paramref name="pisable"/>):
+    /// al lado de Illiandor está el Dungeon de novatos.
+    /// </summary>
+    public static bool SeLlegaSinPeligro(GameData datos, Navegante mapas, int desde, (byte X, byte Y) donde, int destino,
+                                         Func<int, bool> pisable, Func<int, bool> caminoDeSiempre)
+    {
+        if (desde == destino) return true;
+        var vecinos = datos.MapExits.Where(kv => kv.Key.Map == desde).Select(kv => kv.Value.DestMap).ToHashSet();
+        return mapas.PuertaHacia(desde, destino, donde, pisable: m => m == destino || (vecinos.Contains(m) && pisable(m)) || caminoDeSiempre(m),
+                                 topeDeSaltos: SaltosHastaElHogarNuevo) is not null;
+    }
+
     private long _proximaMudanza;
     private int _intentosDeMudanza;
+
+    /// <summary>
+    /// LA MUDANZA QUE SE CORTÓ A MITAD DE CAMINO se retoma a los <see cref="VueltaDeLaMudanzaMs"/>, sin volver a decidir desde donde quedó, hasta
+    /// <see cref="VueltasDeLaMudanza"/> veces por sesión. En `suramei0912a` los de nivel 22 a 25 que iban de Illiandor a Suramei cortaban
+    /// el viaje en el Lago y en el Bosque de Suramei con un Ent que les pegaba (Chela, Flora, Milo, Druso, Gema, Gaspar, Dimas), y la
+    /// mudanza no se volvía a mirar hasta 20 minutos después.
+    /// </summary>
+    private const int VueltaDeLaMudanzaMs = 2 * 60_000, VueltasDeLaMudanza = 5;
+
+    private (int Mapa, byte Ciudad)? _mudanzaPendiente;
+    private int _vueltasDeLaMudanza;
     private bool _seMudoDeHogar;
 
     /// <summary>
@@ -186,6 +216,13 @@ public sealed partial class Bot
     private bool TieneRunaQueSirve(SentidosDelBot sentidos) =>
         sentidos.Ranura(obj => _entorno.Datos.Obj(obj) is { ObjType: ObjTypeRuna }) != 0 && !HogarEntreGuardias();
 
+    /// <summary>
+    /// ¿LA RUNA LO SACA DE ACÁ? Vivo, sólo en un mapa seguro o parado en una arena: en otro lado el servidor contesta el 468 y no lo mueve
+    /// (VB6 InvUsuario.bas:1356-1372, ver `PacketDispatcher`).
+    /// </summary>
+    public static bool LaRunaLoSacaDe(GameData datos, int mapa, (byte X, byte Y) donde, bool vivo) =>
+        !vivo || !datos.IsPkMap(mapa) || datos.IsArena(mapa, donde.X, donde.Y);
+
     /// <summary>Usar la runa, salvo con el hogar entre guardias (<see cref="HogarEntreGuardias"/>).</summary>
     private bool UsarLaRuna(TransporteDeBot transporte, SentidosDelBot sentidos) =>
         !HogarEntreGuardias() && Usar(transporte, sentidos, o => o.ObjType == ObjTypeRuna);
@@ -207,7 +244,8 @@ public sealed partial class Bot
     private async Task<bool> MudarseDeHogarAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
         long ahora = Environment.TickCount64;
-        if (_acompana is not null || _seMudoDeHogar || _intentosDeMudanza >= IntentosDeMudanza || ahora < _proximaMudanza
+        if (_acompana is not null || _seMudoDeHogar || (_intentosDeMudanza >= IntentosDeMudanza && _mudanzaPendiente is null)
+            || ahora < _proximaMudanza
             || !sentidos.Vivo || _miBando == 0 || sentidos.Nivel <= GameLimits.NewbieMaxLevel) return false;
         _proximaMudanza = ahora + EsperaDeLaMudanzaMs;
         if (_entorno.HogarDe(Nombre) is not { } miCiudad) return false;
@@ -215,36 +253,54 @@ public sealed partial class Bot
         int desde = sentidos.Mapa;
         bool puedeCruzar = sentidos.Skill(GameLimits.SkillNavegacion) >= _entorno.Ini.NavegacionParaCruzar
                            && PlataDe(sentidos) >= PlataDelPase;
-        // Y SÓLO ADONDE DESDE LA LLEGADA DE LA CIUDAD TIENE PARA CAZAR LO MISMO QUE DESDE DONDE ESTÁ: ver `LoQueSumaDesde`. Se medía desde
-        // el sacerdote, y los de Rinkel y Nueva Esperanza están detrás de puertas cerradas: desde ahí la cuenta daba 0 y ninguna ciudad le
-        // ganaba a la propia. En la base del tester de la 1.1.18 había 22 bots con el hogar en Tiama, una isla con unos ocho mapas de caza
-        // de cupo 1, y medido con 14 de ellos (`tiamaC`, 05/12), Tiama sumaba 3920 contra Rinkel y Nueva Esperanza en 0: no se iba nadie.
-        // La llegada (`Cities.SpawnTile`) es donde lo deja la runa, afuera del templo.
-        int aca = LoQueSumaDesde(sentidos, desde, sentidos.Posicion);
-        var candidatas = CiudadesParaElHogar()
-            .Where(c => datos.MismaTierra(c.Mapa, desde) || (puedeCruzar && HayPaseSinGuardias(datos, desde, c.Mapa, HayGuardiaQueLoAtaca)))
-            .Where(c => Cities.SpawnTile(c.Ciudad) is var llegada
-                        && LoQueSumaDesde(sentidos, llegada.Map, ((byte)llegada.X, (byte)llegada.Y)) >= aca)
-            .ToList();
-        // Y POR LA CAZA QUE LE TOCA: ver `NoPierdePlazas` y `CiudadConMasPlazas`.
-        var bots = HogaresDeLosOtros();
-        int plazasDeLaMia = PlazasDeLaCiudad(sentidos, miCiudad), botsEnLaMia = bots.GetValueOrDefault(miCiudad);
-        var conPlazas = candidatas.Select(c => (c.Mapa, c.Ciudad, Plazas: PlazasDeLaCiudad(sentidos, c.Ciudad))).ToList();
-        var sinPerder = conPlazas.Where(c => NoPierdePlazas(c.Plazas, bots.GetValueOrDefault(c.Ciudad), plazasDeLaMia, botsEnLaMia))
-            .Select(c => (c.Mapa, c.Ciudad));
-        var porLosBots = CiudadParaMudarse(sinPerder, miCiudad, bots, m => datos.MismaTierra(m, desde), Nombre);
-        bool porLaCaza = porLosBots is null;
-        if ((porLosBots ?? CiudadConMasPlazas(conPlazas, miCiudad, plazasDeLaMia, bots)) is not { } destino) return false;
-        _intentosDeMudanza++;
+        (int Mapa, byte Ciudad) destino;
+        if (_mudanzaPendiente is { } pendiente && datos.MismaTierra(pendiente.Mapa, desde))
+        {
+            destino = pendiente;
+            Console.WriteLine($"[bot {Nombre}] sigue la mudanza a m{destino.Mapa} desde m{desde}");
+        }
+        else if (_intentosDeMudanza < IntentosDeMudanza && ElegirLaMudanza() is { } elegida) destino = elegida;
+        else { _mudanzaPendiente = null; return false; }
+        _mudanzaPendiente = null;
+        (int Mapa, byte Ciudad)? ElegirLaMudanza()
+        {
+            // Y SÓLO ADONDE DESDE LA LLEGADA DE LA CIUDAD TIENE PARA CAZAR LO MISMO QUE DESDE DONDE ESTÁ: ver `LoQueSumaDesde`. Se medía desde
+            // el sacerdote, y los de Rinkel y Nueva Esperanza están detrás de puertas cerradas: desde ahí la cuenta daba 0 y ninguna ciudad le
+            // ganaba a la propia. En la base del tester de la 1.1.18 había 22 bots con el hogar en Tiama, una isla con unos ocho mapas de caza
+            // de cupo 1, y medido con 14 de ellos (`tiamaC`, 05/12), Tiama sumaba 3920 contra Rinkel y Nueva Esperanza en 0: no se iba nadie.
+            // La llegada (`Cities.SpawnTile`) es donde lo deja la runa, afuera del templo.
+            int aca = LoQueSumaDesde(sentidos, desde, sentidos.Posicion);
+            // EN SU MISMA TIERRA, SÓLO ADONDE LLEGA SIN CRUZAR LO QUE LO MATA: ver `SeLlegaSinPeligro`.
+            var candidatas = CiudadesParaElHogar()
+                .Where(c => datos.MismaTierra(c.Mapa, desde)
+                            ? SeLlegaSinPeligro(datos, _entorno.Mapas, desde, sentidos.Posicion, c.Mapa, Pisable(sentidos),
+                                                PorElCaminoDeSiempre(datos, Pisable(sentidos), _ => true, c.Mapa, sentidos.VidaMaxima, false))
+                            : puedeCruzar && HayPaseSinGuardias(datos, desde, c.Mapa, HayGuardiaQueLoAtaca))
+                .Where(c => Cities.SpawnTile(c.Ciudad) is var llegada
+                            && LoQueSumaDesde(sentidos, llegada.Map, ((byte)llegada.X, (byte)llegada.Y)) >= aca)
+                .ToList();
+            // Y POR LA CAZA QUE LE TOCA: ver `NoPierdePlazas` y `CiudadConMasPlazas`.
+            var bots = HogaresDeLosOtros();
+            int plazasDeLaMia = PlazasDeLaCiudad(sentidos, miCiudad), botsEnLaMia = bots.GetValueOrDefault(miCiudad);
+            var conPlazas = candidatas.Select(c => (c.Mapa, c.Ciudad, Plazas: PlazasDeLaCiudad(sentidos, c.Ciudad))).ToList();
+            var sinPerder = conPlazas.Where(c => NoPierdePlazas(c.Plazas, bots.GetValueOrDefault(c.Ciudad), plazasDeLaMia, botsEnLaMia))
+                .Select(c => (c.Mapa, c.Ciudad));
+            var porLosBots = CiudadParaMudarse(sinPerder, miCiudad, bots, m => datos.MismaTierra(m, desde), Nombre);
+            bool porLaCaza = porLosBots is null;
+            if ((porLosBots ?? CiudadConMasPlazas(conPlazas, miCiudad, plazasDeLaMia, bots)) is not { } elegida) return null;
+            _intentosDeMudanza++;
+            Console.WriteLine($"[bot {Nombre}] se muda de hogar a m{elegida.Mapa} (ciudad {elegida.Ciudad}) desde m{desde}" +
+                              (porLaCaza ? $" por la caza: {plazasDeLaMia} plazas para {botsEnLaMia + 1} bots en la suya" : ""));
+            return elegida;
+        }
         var templo = datos.MapSpawns[destino.Mapa].First(s => EsSacerdote((short)s.NpcIndex));
-        Console.WriteLine($"[bot {Nombre}] se muda de hogar a m{destino.Mapa} (ciudad {destino.Ciudad}) desde m{desde}" +
-                          (porLaCaza ? $" por la caza: {plazasDeLaMia} plazas para {botsEnLaMia + 1} bots en la suya" : ""));
         if (!datos.MismaTierra(sentidos.Mapa, destino.Mapa))
         {
             if (sentidos.Oro < PlataDelPase && TieneBanquero(sentidos.Mapa)) await RetirarParaComprarAsync(transporte, sentidos, cerrada, ct);
             if (sentidos.Oro < PlataDelPase || !await CruzarConUnPaseAsync(transporte, sentidos, destino.Mapa, cerrada, ct)) return true;
         }
         // Y LEJOS A PIE TAMBIÉN: ver `SaltosHastaElHogarNuevo`.
+        int mapaDelViaje = sentidos.Mapa;
         int saltos = _entorno.Mapas.PuertaHacia(sentidos.Mapa, destino.Mapa, sentidos.Posicion, pisable: Pisable(sentidos),
                                                 topeDeSaltos: SaltosHastaElHogarNuevo)?.Saltos ?? Navegante.TopeDeMapas;
         if (!await IrHastaAsync(transporte, sentidos, destino.Mapa, (byte)templo.X, (byte)templo.Y, cerrada, ct, RadioDelHogar,
@@ -252,6 +308,13 @@ public sealed partial class Bot
             && sentidos.Mapa != destino.Mapa)
         {
             Console.WriteLine($"[bot {Nombre}] no llegó al sacerdote de m{destino.Mapa} para mudarse (quedó en m{sentidos.Mapa})");
+            // Y SI AVANZÓ, LA RETOMA AL RATO (ver `VueltaDeLaMudanzaMs`), salvo que lo haya cortado lo que lo mata.
+            if (sentidos.Mapa != mapaDelViaje && !_cortoPorLoQueLoMata && _vueltasDeLaMudanza < VueltasDeLaMudanza)
+            {
+                _vueltasDeLaMudanza++;
+                _mudanzaPendiente = destino;
+                _proximaMudanza = Environment.TickCount64 + VueltaDeLaMudanzaMs;
+            }
             return true;
         }
         _proximoHogar = 0;
