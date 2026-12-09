@@ -10,6 +10,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 - La mudanza que se corta a mitad de camino se retoma enseguida.
 - Sin nada que cazar en su tierra, o desnudos y sin quien les venda ropa, y sin plata para el pase, el pirata los cruza gratis a otra tierra, a Rinkel si se puede. Sólo a los bots.
 - Varados en el mar abierto ya no intentan usar la runa, que ahí no anda.
+- Con la plata apartada para la comida ya no se van lejos a juntar fruta.
 
 ## 1.1.22 (2026-12-07)
 
