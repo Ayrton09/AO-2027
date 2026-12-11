@@ -8094,11 +8094,10 @@ public sealed partial class Bot
     private SpellInfo? QueEnsena(short obj) =>
         _entorno.Datos.Obj(obj) is { IsPergamino: true } o ? _entorno.Datos.Spell((short)o.HechizoIndex) : null;
 
-    /// <summary>¿Ese pergamino de la vitrina le sirve a este bot? Y si lo puede lanzar: ver <see cref="LoPuedeLanzar"/>. La clase no
-    /// se mira: el <c>ClasesProhibidas</c> de un pergamino no frena el aprenderlo, ni en el original (InvUsuario.bas:1819-1826, sólo
-    /// pide maná) ni acá.</summary>
+    /// <summary>¿Ese pergamino de la vitrina le sirve a este bot? Y si lo puede lanzar: ver <see cref="LoPuedeLanzar"/>. Con la clase
+    /// prohibida no: el servidor no deja aprenderlo (decisión del autor del 11/12/2026, el original sólo pedía maná).</summary>
     private bool LeSirveElPergamino(SentidosDelBot sentidos, short obj) =>
-        sentidos.UsaMana && ValeLaPenaElPergamino(QueEnsena(obj), sentidos.Hechizos(), PeleaConGente(sentidos.Nivel), SabeQuietar(sentidos))
+        sentidos.UsaMana && _entorno.Datos.Obj(obj) is { } pergamino && !pergamino.ClassForbidden(_clase) && ValeLaPenaElPergamino(QueEnsena(obj), sentidos.Hechizos(), PeleaConGente(sentidos.Nivel), SabeQuietar(sentidos))
         && LoPuedeLanzar(QueEnsena(obj)!, sentidos.EnergiaMaxima, sentidos.ManaMaximo, sentidos.Skill(GameLimits.SkillMagia));
 
     /// <summary>Para ir a comprar también hace falta espacio en el libro y no llevar ya un pergamino de ese hechizo.</summary>

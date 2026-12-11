@@ -98,6 +98,19 @@ public static class Equipment
     }
 
     /// <summary>
+    /// ¿ES DE SU EJÉRCITO? El equipo de facción (<see cref="ObjInfo.Faccion"/>) sólo lo usa el que está en ese ejército:
+    /// el de la Armada Real, el de la Milicia o el de la Legión del Caos. Ser ciudadano o republicano no alcanza.
+    /// Decisión del autor del 11/12/2026, sobre un reporte del tester; el original no lo aplica (ver el campo).
+    /// </summary>
+    public static bool LeSirveASuFaccion(ObjInfo o, byte statusDeFaccion) => o.Faccion switch
+    {
+        1 => statusDeFaccion == Player.StatusArmada,
+        2 => statusDeFaccion == Player.StatusMilicia,
+        3 => statusDeFaccion == Player.StatusCaos,
+        _ => true,
+    };
+
+    /// <summary>
     /// ¿QUÉ LE FALTA PARA MONTAR? Lo mismo que para el equipo, pero SÓLO AL SUBIRSE: al que ya está arriba no se le
     /// pregunta nada, o un personaje que dejó de cumplir —cambió de raza con una poción, o cambió la data— se quedaría
     /// trabado sobre el animal para siempre. Es el mismo orden del original, que envuelve con <c>If .flags.Montando

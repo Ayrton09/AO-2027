@@ -151,7 +151,11 @@ public sealed record ObjInfo(short Index, string Name, int ObjType, int MaxModif
     // el campo llegaba en el JSON del transcode y ObjInfo ni lo tenia, asi que pelear no cansaba y el combate
     // no tenia techo. El default de 10 es del cargador del original (FileIO.bas:999): al objeto que no trae la
     // clave le pone 10, no 0.
-    int StaRequerido = 10)
+    int StaRequerido = 10,
+    // `Faccion` (obj.dat): el ejército que puede usar el objeto, 1 Armada Real, 2 Milicia, 3 Legión del Caos. Lo
+    // traen 104 (97 armaduras, 6 armas y las Esposas). El original no lo aplica: `FaccionPuedeUsarItem` busca las
+    // claves `Real`/`Caos`/`Milicia`, que este install no escribe. Aplicarlo es una decisión del autor (11/12/2026).
+    int Faccion = 0)
 {
     /// <summary>
     /// ÍTEM DE NOVATO. El original lo decide por la clave <c>Newbie</c> del <c>obj.dat</c> (FileIO.bas:819) y con
@@ -1313,7 +1317,8 @@ public sealed partial class GameData
                 // El pasaje: las claves del .dat son `Desde`/`Map`/`X`/`Y`, no los nombres del campo.
                 Int(el, "Desde", "desde"), Int(el, "Map", "map", "MAP"), Int(el, "X", "x"), Int(el, "Y", "y"),
                 Int(el, "Destruir", "DESTRUIR", "destruir") == 1,          // no se puede tirar al piso
-                StaDeGolpe(Int(el, "StaRequerido", "STAREQUERIDO", "starequerido")));
+                StaDeGolpe(Int(el, "StaRequerido", "STAREQUERIDO", "starequerido")),
+                Int(el, "Faccion", "faccion"));
         }
 
         return map;

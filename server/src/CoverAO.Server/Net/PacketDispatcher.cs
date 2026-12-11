@@ -13646,6 +13646,9 @@ public sealed partial class PacketDispatcher
             {
                 // Sin maná no se aprende, y el original NO calla: manda el 393 (InvUsuario.bas:1827).
                 if (p.MaxMana <= 0) { session.Send(ServerMessages.LocaleMsg(393)); return; }
+                // LA CLASE DEL PERGAMINO: 84 traen `ClasesProhibidas` y el original no la mira (`AgregarHechizo` sólo pide
+                // maná). Aplicarla es una decisión del autor del 11/12/2026: hay hechizos para todos y otros que no. El GM pasa.
+                if (!p.IsGm && obj.ClassForbidden(p.Class)) { session.Send(ServerMessages.LocaleMsg(265)); return; }
                 short hIndex = (short)obj.HechizoIndex;
                 if (hIndex <= 0) return;
                 // `AgregarHechizo` (modHechizos.bas:230) y, se aprenda o no, el delta de la ranura con lo que quedó
@@ -14568,9 +14571,8 @@ public sealed partial class PacketDispatcher
             else
             {
                 // Restricciones de equipamiento (VB6 EquiparInvItem, InvUsuario.bas:909). Nivel/clase/raza/género
-                // solo se validan para un jugador normal (User), no para GMs (guard "Privilegios And User"). Las
-                // facciones de ejército (obj.Faccion → 439) se difieren: el slice no modela ese subsistema (todo
-                // char es ciudadano Status 0/1, sin Real/Caos/Milicia).
+                // solo se validan para un jugador normal (User), no para GMs (guard "Privilegios And User"). El
+                // ejército (439) también, aunque el original no lo aplique: ver `Equipment.LeSirveASuFaccion`.
                 if (!p.IsGm)
                 {
                     if (obj.MinLevel > 0 && p.Level < obj.MinLevel) { session.Send(ServerMessages.LocaleMsg(268, obj.MinLevel.ToString())); return; }  // nivel
@@ -14581,6 +14583,7 @@ public sealed partial class PacketDispatcher
                     // y no el catálogo, porque un obj.dat editado sí lo notaría.
                     if (!obj.IsMagicItem && obj.ClassForbidden(p.Class)) { session.Send(ServerMessages.LocaleMsg(265)); return; }   // clase prohibida
                     if (obj.IsArmor && obj.RaceForbidden(p.Race)) { session.Send(ServerMessages.LocaleMsg(266)); return; } // raza prohibida (armadura)
+                    if (!Equipment.LeSirveASuFaccion(obj, p.FactionStatus)) { session.Send(ServerMessages.LocaleMsg(439)); return; }   // "Tu alineación no puede usar este objeto."
                     // EL GÉNERO, SÓLO EN LA ARMADURA DE CUERPO: es la única rama del original que llama a
                     // `SexoPuedeUsarItem` (InvUsuario.bas:1151); el casco (:1193) y el escudo (:1230) no. Ver
                     // `Equipment.PuedeUsarloSuGenero` para de dónde sale el dato y por qué acá no es fiel al VB6.
