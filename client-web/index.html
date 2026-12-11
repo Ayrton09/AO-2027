@@ -1451,6 +1451,11 @@
     // El techo NO se toca solo: es una perilla, porque el que la baja cambia nitidez por velocidad y ésa es una
     // decisión de quien juega, no del cliente.
     let ssMax = Math.min(4, Math.max(1, Number(leerPref('ao_ssmax') ?? 4)));
+    // ESCALA DE LOS GRÁFICOS MODERNOS. Las hojas modernas vienen dibujadas al triple (`indice.json`), pero a 1080p el
+    // redondeo de `Z·dpr` (≈2,4) da 2 y el mundo se dibujaba al doble: la hoja se achicaba a dos tercios y el detalle que
+    // ganó se perdía antes de llegar a la pantalla. Con los modernos elegidos la escala redondea para ARRIBA hasta la de
+    // las hojas, sin pasar el techo de `ssMax`. Con los clásicos no cambia nada.
+    let ssModerno = 1;
     const canvas = document.getElementById('view');
     const ctx = canvas.getContext('2d');
     const stage = document.getElementById('stage');
@@ -1466,7 +1471,8 @@
       // SUPERSAMPLING: renderizamos a una escala ENTERA (SS art-px→device-px, suavizado) y el
       // navegador baja suave del backing al tamaño CSS. Así el pixel-art queda parejo y sin temblor a 1080p
       // (el zoom real 2.6× no es entero). SS ≈ Z·dpr redondeado, capado para no inflar el canvas de más.
-      SS = Math.max(1, Math.min(ssMax, Math.round(Z * dpr)));
+      const ssJusto = Math.round(Z * dpr);
+      SS = Math.max(1, Math.min(ssMax, ssModerno > 1 ? Math.max(ssJusto, Math.min(ssModerno, Math.ceil(Z * dpr))) : ssJusto));
       canvas.width = Math.round(VW * SS); canvas.height = Math.round(VH * SS);
       if (renderReady) draw();
     }
@@ -2483,9 +2489,15 @@
     const hayGraficosModernos = () => Object.keys(indiceModerno).length > 0;
     fetch('./assets/graficos-modernos/indice.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(i => {
       indiceModerno = i && typeof i === 'object' ? i : {};
+      ajustarEscalaModerna();
       // Lo que se cargó mientras llegaba el índice vino clásico: con los modernos elegidos, se vuelve a pedir.
       if (graficos === 'modernos' && hayGraficosModernos()) soltarTodasLasHojas();
     });
+    function ajustarEscalaModerna() {
+      const escalas = Object.values(indiceModerno).map(Number).filter(e => e > 0);
+      ssModerno = graficos === 'modernos' && escalas.length ? Math.max(...escalas) : 1;
+      resize();
+    }
     // VARIANTES DEL SUELO MODERNO. El mapa repite cada textura de piso cada 4 baldosas (el grh de cada baldosa es fijo), así
     // que todo lo que se distingue en un bloque, una mata o una piedra, vuelve a aparecer cada 4 baldosas y se ve la grilla.
     // Una hoja moderna puede traer variantes (`<N>-v1.png`, `<N>-v2.png`…, del mismo tamaño): el mismo dibujo con el borde de
@@ -8122,6 +8134,7 @@
           graficos = el.value === 'modernos' ? 'modernos' : 'clasicos';
           guardarPref('ao_graficos', graficos);
           soltarTodasLasHojas();
+          ajustarEscalaModerna();
           break;
         case 'interfaz':
           interfaz = el.value === 'clasica' ? 'clasica' : 'moderna';
