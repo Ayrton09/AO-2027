@@ -108,6 +108,7 @@ public static class PlantillaDeCombate
             if (!esDelTipo(o)) continue;
             if (o.MinLevel > nivel) continue;
             if (o.ClassForbidden(clase) || o.RaceForbidden(raza)) continue;
+            if (o.Faccion != 0) continue;   // el equipo de un ejército no: el armado no está enlistado
             int v = puntaje(o);
             if (v <= 0 || v <= mejorPuntaje) continue;
             mejor = (short)idx;

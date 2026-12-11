@@ -1,4 +1,6 @@
 using System.Linq;
+using CoverAO.Protocol;
+using CoverAO.Server.Net;
 using CoverAO.Server.Data;
 using CoverAO.Server.Game;
 using Xunit;
@@ -11,8 +13,91 @@ namespace CoverAO.Protocol.Tests;
 /// esa clase. <b>No es paridad:</b> el original no aplica ninguna de las dos (busca la facción con otras claves y
 /// <c>AgregarHechizo</c> sólo pide maná).
 /// </summary>
-public class EquipoDeFaccionYPergaminosTests
+public class EquipoDeFaccionYPergaminosTests : IDisposable
 {
+    private readonly GameData _datos = GameData.Load();
+    private readonly World _world = new();
+    private readonly GameLoop _loop = new();
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Task _corriendo;
+    private readonly PacketDispatcher _dispatcher;
+
+    private sealed class Transporte : ITransport
+    {
+        public string RemoteEndpoint => "test";
+        public ValueTask<int> ReceiveAsync(byte[] buffer, CancellationToken ct) => new(0);
+        public void Send(byte[] data) { }
+        public void Close(string reason) { }
+    }
+
+    public EquipoDeFaccionYPergaminosTests()
+    {
+        var leveling = new Leveling(_datos.LevelExp);
+        _dispatcher = new PacketDispatcher(_world, _loop, new Persistence(AlmacenSqlite.EnMemoria(), leveling), _datos, leveling);
+        _corriendo = _loop.RunAsync(_cts.Token);
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        try { _corriendo.Wait(TimeSpan.FromSeconds(5)); } catch { /* cancelado */ }
+    }
+
+    /// <summary>Un humano de nivel 50 con el objeto en la ranura 1, sin nada puesto.</summary>
+    private (Player Jugador, ClientSession Sesion) Personaje(byte clase, byte status, short obj, byte privilegios = 1)
+    {
+        var p = new Player
+        {
+            CharIndex = _world.AllocateCharIndex(), Name = "Aldo" + _world.AllocateCharIndex(), Account = "aldo",
+            Pos = new WorldPos(1, 50, 50), Heading = 2, Hp = 100, MaxHp = 100, Mana = 1000, MaxMana = 1000, Level = 50,
+            Class = clase, Race = 1, Gender = 1, FactionStatus = status, Privileges = privilegios,
+        };
+        p.Inventory[1] = new InventorySlot { ObjIndex = obj, Amount = 1 };
+        var sesion = new ClientSession(new Transporte(), _dispatcher);
+        sesion.Player = p;
+        p.Connection = sesion;
+        _world.Add(p);
+        return (p, sesion);
+    }
+
+    private async Task Mandar(ClientSession sesion, params byte[] paquete)
+    {
+        _dispatcher.HandleOne(sesion, new ByteQueueReader(paquete));
+        await Task.Delay(300);
+    }
+
+    /// <summary>Una armadura de la Armada Real que un guerrero humano de nivel 50 puede ponerse en todo lo demás.</summary>
+    private ObjInfo ArmaduraDeLaArmada() => _datos.Objects.Values.First(o => o.Faccion == 1 && o.IsArmor
+        && Equipment.QueLeFaltaParaUsarlo(o, 50, GameLimits.ClaseGuerrero, 1) == 0
+        && Equipment.PuedeUsarloSuGenero(Equipment.GeneroDeLaPrenda(o), 1));
+
+    [Theory]
+    [InlineData(Player.StatusCiudadano, 1, false)]   // ciudadano sin enlistarse: no
+    [InlineData(Player.StatusCaos, 1, false)]        // del otro ejército: no
+    [InlineData(Player.StatusArmada, 1, true)]       // de la Armada: sí
+    [InlineData(Player.StatusCiudadano, 8, true)]    // un Dios pasa
+    public async Task El_equipo_de_la_armada_lo_pone_solo_la_armada(byte status, byte privilegios, bool seLoPone)
+    {
+        var (p, sesion) = Personaje(GameLimits.ClaseGuerrero, status, (short)ArmaduraDeLaArmada().Index, privilegios);
+        await Mandar(sesion, (byte)ClientPacketId.EquipItem, 1);
+        Assert.Equal(seLoPone, p.Inventory[1].Equipped);
+    }
+
+    /// <summary>Saeta Ígnea: el guerrero no la aprende y el pergamino le queda; el mago sí; el Dios guerrero también.</summary>
+    [Theory]
+    [InlineData(GameLimits.ClaseGuerrero, 1, false)]
+    [InlineData(GameLimits.ClaseMago, 1, true)]
+    [InlineData(GameLimits.ClaseGuerrero, 8, true)]
+    public async Task El_pergamino_de_clase_prohibida_no_se_aprende(byte clase, byte privilegios, bool loAprende)
+    {
+        var saeta = _datos.Objects.Values.First(o => o.IsPergamino && o.ClassForbidden(GameLimits.ClaseGuerrero)
+                                                     && !o.ClassForbidden(GameLimits.ClaseMago));
+        var (p, sesion) = Personaje(clase, Player.StatusCiudadano, (short)saeta.Index, privilegios);
+        await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
+        Assert.Equal(loAprende, p.Spells.Contains((short)saeta.HechizoIndex));
+        Assert.Equal(loAprende ? 0 : 1, p.Inventory[1].Amount);
+    }
+
     private static GameData Datos()
     {
         var data = GameData.Load();
@@ -50,7 +135,8 @@ public class EquipoDeFaccionYPergaminosTests
         Assert.True(Equipment.LeSirveASuFaccion(o, Player.StatusArmada));
     }
 
-    /// <summary>Los pergaminos traen la clase: Resucitar sólo para el Clérigo, Saeta Ígnea no para el Guerrero.</summary>
+    /// <summary>Los pergaminos traen la clase: Resucitar sólo para el Clérigo y el Nigromante, y hay pergaminos que el
+    /// Guerrero no aprende y el Mago sí.</summary>
     [Fact]
     public void Los_pergaminos_traen_las_clases_que_no_los_aprenden()
     {

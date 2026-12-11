@@ -10400,7 +10400,9 @@ public sealed partial class PacketDispatcher
             //
             // Lo que esas rutinas hacen además —desequipar la armadura/escudo faccionario y
             // `QuitarItemsFaccionarios`— es MUERTO POR DATA en este install: ningún objeto del obj.dat trae
-            // las banderas Real/Caos/Milicia (el mismo motivo por el que el LocaleMsg 260 no se porta).
+            // las banderas Real/Caos/Milicia (el mismo motivo por el que el LocaleMsg 260 no se porta). La data
+            // marca el ejército con `Faccion`, que desde el 11/12/2026 frena el PONÉRSELO (ver
+            // `Equipment.LeSirveASuFaccion`); lo que ya tenía puesto el que se va, por ahora le queda.
             if (!eraCivilPuro) session.Send(ServerMessages.LocaleMsg(384));
             // Y el CharStatus sale DOS VECES cuando la baja es de una facción: uno lo manda `Expulsar*`
             // (ModFacciones.bas:622) y el otro el propio HandleRetirarFaccion al salir del Select
