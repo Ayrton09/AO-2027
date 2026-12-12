@@ -44,12 +44,13 @@ public class EquipoDeFaccionYPergaminosTests : IDisposable
     }
 
     /// <summary>Un humano de nivel 50 con el objeto en la ranura 1, sin nada puesto.</summary>
-    private (Player Jugador, ClientSession Sesion) Personaje(byte clase, byte status, short obj, byte privilegios = 1)
+    private (Player Jugador, ClientSession Sesion) Personaje(byte clase, byte status, short obj, byte privilegios = 1,
+                                                             short mapa = 1, byte x = 50)
     {
         var p = new Player
         {
             CharIndex = _world.AllocateCharIndex(), Name = "Aldo" + _world.AllocateCharIndex(), Account = "aldo",
-            Pos = new WorldPos(1, 50, 50), Heading = 2, Hp = 100, MaxHp = 100, Mana = 1000, MaxMana = 1000, Level = 50,
+            Pos = new WorldPos(mapa, x, 50), Heading = 2, Stamina = 500, MaxStamina = 500, Hp = 100, MaxHp = 100, Mana = 1000, MaxMana = 1000, Level = 50,
             Class = clase, Race = 1, Gender = 1, FactionStatus = status, Privileges = privilegios,
         };
         p.Inventory[1] = new InventorySlot { ObjIndex = obj, Amount = 1 };
@@ -100,6 +101,37 @@ public class EquipoDeFaccionYPergaminosTests : IDisposable
         Assert.True(p.Inventory[1].IsEmpty, "la armadura puesta sigue en la mochila");
         Assert.True(p.Inventory[2].IsEmpty, "la de la Armada guardada sigue en la mochila");
         Assert.Equal(127, p.Inventory[3].ObjIndex);
+    }
+
+    /// <summary>El ciudadano que nunca estuvo en un ejército y renuncia a la ciudadanía no pierde nada: en el original sólo las
+    /// ramas `Expulsar*` le sacan el equipo, y el equipo de facción se cae al morir, así que se puede juntar del piso.</summary>
+    [Fact]
+    public async Task El_civil_que_se_retira_no_pierde_el_equipo_de_faccion()
+    {
+        var armadura = (short)ArmaduraDeLaArmada().Index;
+        var (p, sesion) = Personaje(GameLimits.ClaseGuerrero, Player.StatusCiudadano, armadura);
+        await Mandar(sesion, (byte)ClientPacketId.RetirarFaccion);
+        Assert.Equal(Player.StatusCriminal, p.FactionStatus);
+        Assert.Equal(armadura, p.Inventory[1].ObjIndex);
+    }
+
+    /// <summary>El de la Armada que le pega a un ciudadano en un mapa con PvP queda criminal y sin la armadura puesta, y el
+    /// cuerpo vuelve al de sin ropa.</summary>
+    [Fact]
+    public async Task El_de_la_armada_que_ataca_a_un_aliado_pierde_la_armadura()
+    {
+        const short Desierto = 15;   // mapa con PvP
+        var (p, sesion) = Personaje(GameLimits.ClaseGuerrero, Player.StatusArmada, (short)ArmaduraDeLaArmada().Index, mapa: Desierto);
+        await Mandar(sesion, (byte)ClientPacketId.EquipItem, 1);
+        Assert.True(p.Inventory[1].Equipped, "premisa: el de la Armada se la puso");
+        short vestido = p.Body;
+        Personaje(GameLimits.ClaseGuerrero, Player.StatusCiudadano, 127, mapa: Desierto, x: 51);
+        p.CombatMode = true;
+
+        await Mandar(sesion, (byte)ClientPacketId.attack);
+        Assert.Equal(Player.StatusCriminal, p.FactionStatus);
+        Assert.True(p.Inventory[1].IsEmpty, "la armadura de la Armada sigue en la mochila");
+        Assert.NotEqual(vestido, p.Body);
     }
 
     /// <summary>Saeta Ígnea: el guerrero no la aprende y el pergamino le queda; el mago sí; el Dios guerrero también.</summary>

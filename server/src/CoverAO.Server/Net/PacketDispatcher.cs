@@ -8896,9 +8896,10 @@ public sealed partial class PacketDispatcher
         // cada golpe le repetía el aviso y le volvía a difundir el estado. Ver `Player.AtacarloEsAtacarAUnAliado`.
         if (!Player.AtacarloEsAtacarAUnAliado(p.FactionStatus, target.FactionStatus) || AtWar(p, target)) return;
         if (!_ini.AtacarAliadoVuelveCriminal) return;   // regla de la casa: con 0, como el fuente del original
+        bool eraDelEjercito = p.FactionStatus is Player.StatusArmada or Player.StatusMilicia or Player.StatusCaos;
         p.CambiarFaccion(Player.StatusCriminal);
         p.FactionRank = 0;   // atacar a un legal expulsa de la Armada
-        SacarseLoDeOtroEjercito(session, p);
+        if (eraDelEjercito) SacarseLoDeOtroEjercito(session, p);   // al civil no le quita nada (VB6 VolverCriminal, Case Else)
         session.Send(ServerMessages.ConsoleMsg("Has atacado a un aliado. Ahora eres CRIMINAL.", FuenteInfo));
         // VB6: el recolor del nick viaja en CharStatus (charIndex + status), no en el tag completo.
         _world.BroadcastToObservers(p.Pos, ServerMessages.CharStatus(p.CharIndex, (byte)p.FactionStatus)); // pasa a CRIMINAL
@@ -10393,7 +10394,7 @@ public sealed partial class PacketDispatcher
                              : real == Player.StatusArmada ? Player.StatusCiudadano
                              : Player.StatusCriminal);
             p.FactionRank = 0;
-            SacarseLoDeOtroEjercito(session, p);
+            if (!eraCivilPuro) SacarseLoDeOtroEjercito(session, p);   // sólo las ramas `Expulsar*` le quitan el equipo
             if (eraCivilPuro) p.HomeCity = Cities.Rinkel;   // VB6 Case Else: Hogar = cRinkel al perder la ciudadanía
             // EL AVISO DE LA BAJA (LocaleMsg 384). Lo mandan las TRES ramas de expulsión —Real, Caos y
             // Milicia (ModFacciones.bas:616, :638 y :672)— y NINGUNA de las civiles: al ciudadano puro que
