@@ -8898,6 +8898,7 @@ public sealed partial class PacketDispatcher
         if (!_ini.AtacarAliadoVuelveCriminal) return;   // regla de la casa: con 0, como el fuente del original
         p.CambiarFaccion(Player.StatusCriminal);
         p.FactionRank = 0;   // atacar a un legal expulsa de la Armada
+        SacarseLoDeOtroEjercito(session, p);
         session.Send(ServerMessages.ConsoleMsg("Has atacado a un aliado. Ahora eres CRIMINAL.", FuenteInfo));
         // VB6: el recolor del nick viaja en CharStatus (charIndex + status), no en el tag completo.
         _world.BroadcastToObservers(p.Pos, ServerMessages.CharStatus(p.CharIndex, (byte)p.FactionStatus)); // pasa a CRIMINAL
@@ -10392,6 +10393,7 @@ public sealed partial class PacketDispatcher
                              : real == Player.StatusArmada ? Player.StatusCiudadano
                              : Player.StatusCriminal);
             p.FactionRank = 0;
+            SacarseLoDeOtroEjercito(session, p);
             if (eraCivilPuro) p.HomeCity = Cities.Rinkel;   // VB6 Case Else: Hogar = cRinkel al perder la ciudadanía
             // EL AVISO DE LA BAJA (LocaleMsg 384). Lo mandan las TRES ramas de expulsión —Real, Caos y
             // Milicia (ModFacciones.bas:616, :638 y :672)— y NINGUNA de las civiles: al ciudadano puro que
@@ -10402,7 +10404,7 @@ public sealed partial class PacketDispatcher
             // `QuitarItemsFaccionarios`— es MUERTO POR DATA en este install: ningún objeto del obj.dat trae
             // las banderas Real/Caos/Milicia (el mismo motivo por el que el LocaleMsg 260 no se porta). La data
             // marca el ejército con `Faccion`, que desde el 11/12/2026 frena el PONÉRSELO (ver
-            // `Equipment.LeSirveASuFaccion`); lo que ya tenía puesto el que se va, por ahora le queda.
+            // `Equipment.LeSirveASuFaccion`), y al que se va se le saca y se le borra: `SacarseLoDeOtroEjercito`.
             if (!eraCivilPuro) session.Send(ServerMessages.LocaleMsg(384));
             // Y el CharStatus sale DOS VECES cuando la baja es de una facción: uno lo manda `Expulsar*`
             // (ModFacciones.bas:622) y el otro el propio HandleRetirarFaccion al salir del Select
@@ -14644,6 +14646,32 @@ public sealed partial class PacketDispatcher
             // que es justamente por qué el original usa esos paquetes. Es emisión DE MÁS, la clase que sólo caza
             // el oráculo y sólo si el barrido pasa por equipar.
         });
+    }
+
+    /// <summary>
+    /// AL QUE DEJA EL EJÉRCITO SE LE SACA LO DEL EJÉRCITO, como en el original: primero lo desequipa (el <c>Desequipar</c>
+    /// de <c>ExpulsarFaccionReal</c>/<c>Caos</c>, ModFacciones.bas:607-616) y después lo borra de la mochila
+    /// (<c>QuitarItemsFaccionarios</c>, :834). Allá no andaba porque buscaba las claves <c>Real</c>/<c>Caos</c>/<c>Milicia</c>
+    /// y la data trae <c>Faccion</c>; aplicarlo es una decisión del autor del 11/12/2026. La bóveda no se toca, como allá.
+    /// El GM no pierde nada: su status vivo es el del color del nick.
+    /// </summary>
+    private void SacarseLoDeOtroEjercito(ClientSession session, Player p)
+    {
+        if (p.IsGm) return;
+        for (int i = 1; i <= GameLimits.MaxInventorySlots; i++)
+        {
+            var inv = p.Inventory[i];
+            if (inv.IsEmpty || _data.Obj(inv.ObjIndex) is not { } o || Equipment.LeSirveASuFaccion(o, p.FactionStatus)) continue;
+            if (inv.Equipped)
+            {
+                ClearEquipAnim(p, o);
+                AplicarBonusDeEquipo(p, o, poniendose: false);
+                if ((!p.Mounted && !p.Navigating) || o.IsHelmet || o.IsShield || o.IsKnuckles || o.IsMagicItem)
+                    BroadcastEquipChange(p, o, false);
+            }
+            p.Inventory[i] = default;
+            session.Send(ServerMessages.ChangeInventorySlot((byte)i, 0, 0, false, 0f, 0));
+        }
     }
 
     /// <summary>

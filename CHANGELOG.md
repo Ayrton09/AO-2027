@@ -7,6 +7,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 ### Objetos
 
 - El equipo de facción sólo lo pueden usar los de ese ejército: el de la Armada Real, el de la Milicia o el de la Legión del Caos.
+- Al dejar el ejército, o al ser expulsado, se pierde el equipo de facción que se lleva encima. Lo de la bóveda no se toca.
 - Los pergaminos de hechizos respetan la clase: hay hechizos que aprende cualquiera y otros que sólo algunas clases.
 
 ## 1.1.23 (2026-12-09)

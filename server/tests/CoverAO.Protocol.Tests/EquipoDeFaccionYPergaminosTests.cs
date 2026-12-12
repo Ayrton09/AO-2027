@@ -83,6 +83,25 @@ public class EquipoDeFaccionYPergaminosTests : IDisposable
         Assert.Equal(seLoPone, p.Inventory[1].Equipped);
     }
 
+    /// <summary>El de la Armada que se retira pierde la armadura, puesta o no, como en el original.</summary>
+    [Fact]
+    public async Task Al_retirarse_de_la_armada_se_le_borra_lo_de_la_armada()
+    {
+        var (p, sesion) = Personaje(GameLimits.ClaseGuerrero, Player.StatusArmada, (short)ArmaduraDeLaArmada().Index);
+        await Mandar(sesion, (byte)ClientPacketId.EquipItem, 1);
+        Assert.True(p.Inventory[1].Equipped, "premisa: el de la Armada se la puso");
+
+        var repuesto = (short)_datos.Objects.Values.First(o => o.Faccion == 1 && o.Index != p.Inventory[1].ObjIndex).Index;
+        p.Inventory[2] = new InventorySlot { ObjIndex = repuesto, Amount = 1 };   // otra de la Armada, guardada
+        p.Inventory[3] = new InventorySlot { ObjIndex = 127, Amount = 1 };        // un hacha: no es de ningún ejército
+
+        await Mandar(sesion, (byte)ClientPacketId.RetirarFaccion);
+        Assert.Equal(Player.StatusCiudadano, p.FactionStatus);
+        Assert.True(p.Inventory[1].IsEmpty, "la armadura puesta sigue en la mochila");
+        Assert.True(p.Inventory[2].IsEmpty, "la de la Armada guardada sigue en la mochila");
+        Assert.Equal(127, p.Inventory[3].ObjIndex);
+    }
+
     /// <summary>Saeta Ígnea: el guerrero no la aprende y el pergamino le queda; el mago sí; el Dios guerrero también.</summary>
     [Theory]
     [InlineData(GameLimits.ClaseGuerrero, 1, false)]
