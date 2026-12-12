@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
-## 1.1.24
+## 1.1.24 (2026-12-11)
 
 ### Objetos
 
