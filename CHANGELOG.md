@@ -2,6 +2,13 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.25
+
+### App y servidor
+
+- La app de escritorio usa una versión más nueva de Electron, con las correcciones de seguridad del navegador que trae adentro.
+- El servidor guarda las partidas con la última versión de SQLite.
+
 ## 1.1.24 (2026-12-11)
 
 ### Objetos

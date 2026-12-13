@@ -35,7 +35,7 @@ public class AlmacenSqliteTests : IDisposable
         con.Open();
         using var comando = con.CreateCommand();
         comando.CommandText = "SELECT sqlite_version()";
-        Assert.Equal("3.54.1", comando.ExecuteScalar());
+        Assert.Equal("3.55.0", comando.ExecuteScalar());
     }
 
     [Fact]
