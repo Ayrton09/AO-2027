@@ -50,8 +50,8 @@ public class ElBancoDelBotTests
     [Theory]
     [InlineData(15, 50_000, 0, 8_000, 100_000, false)]   // el novato no
     [InlineData(16, 50_000, 0, 8_000, 100_000, true)]
-    [InlineData(16, 9_999, 0, 8_000, 100_000, false)]    // sobran 1999
-    [InlineData(16, 10_000, 0, 8_000, 100_000, true)]    // sobran 2000
+    [InlineData(16, 8_099, 0, 8_000, 100_000, false)]    // sobran 99
+    [InlineData(16, 8_100, 0, 8_000, 100_000, true)]     // sobran 100: el pobre también guarda (16/12)
     [InlineData(16, 100_000, 0, 8_000, 100_000, true)]   // con el tope justo se cae todo
     [InlineData(16, 162_370, 0, 8_878, 100_000, false)]  // Milo en la ronda 42: a salvo con más que el tope
     [InlineData(16, 50_000, 0, 8_000, 0, false)]         // la regla apagada

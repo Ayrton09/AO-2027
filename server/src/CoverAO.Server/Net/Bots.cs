@@ -1226,6 +1226,19 @@ public sealed partial class Bot
                 continue;
             }
 
+            // DESNUDO Y SIN ARMA NO SALE A CAZAR: ver `NoCazaDesnudo`.
+            if (NoCazaDesnudo(sentidos.Nivel, TieneRopaPropia(sentidos),
+                              PeleaConHechizos(_clase) || LoMejorQueTiene(sentidos, EsArma) > 0 || LoMejorQueTiene(sentidos, o => o.IsKnuckles) > 0))
+            {
+                if (Environment.TickCount64 >= _avisoDesnudoSinCaza)
+                {
+                    Console.WriteLine($"[bot {Nombre}] desnudo y sin arma en m{sentidos.Mapa}: no sale a cazar (oro {sentidos.Oro})");
+                    _avisoDesnudoSinCaza = Environment.TickCount64 + 5 * 60_000;
+                }
+                await QuedarseAsync(sentidos, _rng.Next(3_000, 6_000), ct);
+                continue;
+            }
+
             // La vida máxima se lee ANTES de buscar: adentro de la búsqueda el modelo está bajo su candado, y
             // preguntarle otra cosa desde ahí ata dos lecturas que no tienen por qué ir juntas.
             int vidaMaxima = sentidos.VidaMaxima;
@@ -2384,6 +2397,19 @@ public sealed partial class Bot
     /// poder pegar, gastó 112 pociones en 25 minutos sin subir y la mató un Águila con la energía en cero (`tardeN24`).</para>
     /// </summary>
     public static bool LaRopaEsEsencial(int nivel, bool tieneRopaPropia) => nivel > GameLimits.NewbieMaxLevel && !tieneRopaPropia;
+
+    /// <summary>
+    /// EL DESNUDO SIN ARMA NO SALE A CAZAR (decisión del autor, 16/12): pasado el novato, sin ropa propia y sin con qué pegar (arma,
+    /// nudillos, o hechizos si es de los que pelean con ellos, <see cref="PeleaConHechizos"/>). Primero junta para vestirse: el mandado
+    /// (que al bot desnudo se le da aunque tenga energía, <c>MandadoParaVestirse.Necesita</c>), el préstamo o lo de la bóveda. En la
+    /// base del tester del 16/12, 6 de los 10 Sastres estaban pobres, con deudas y de 29 a 77 muertes: Petra, desnuda y sin arma,
+    /// cazaba en el 19 como el arruinado sin nada flojo (<see cref="ArruinadoSinNadaFlojo"/>) y moría una y otra vez. Defenderse de
+    /// lo que lo ataca sigue igual.
+    /// </summary>
+    public static bool NoCazaDesnudo(int nivel, bool tieneRopaPropia, bool tieneConQuePegar) =>
+        LaRopaEsEsencial(nivel, tieneRopaPropia) && !tieneConQuePegar;
+
+    private long _avisoDesnudoSinCaza;
 
     /// <summary>
     /// ¿EN EL MOSTRADOR, LA ROPA ANTES QUE LA COMIDA Y LA BEBIDA? Desnudo (<see cref="LaRopaEsEsencial"/>), sí: la comida se compra con

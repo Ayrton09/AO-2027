@@ -6,7 +6,7 @@ public sealed partial class PacketDispatcher
 {
     private void EncargarMandado(ClientSession session, Player p)
     {
-        if (!PuedeHacerMandado(p, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        if (!PuedeHacerMandado(session, p, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
             || !_ini.MercaderLeVende(_data.MapBattleMode(p.Pos.Map), p.FactionStatus)
             || !_data.MapSpawns.TryGetValue(p.Pos.Map, out var nacen)
             || !nacen.Any(s => MandadoParaVestirse.VendeRopaBasica(_data, _data.Npc(s.NpcIndex), p.Level, p.Class, p.Race, p.Gender))) return;
@@ -22,7 +22,7 @@ public sealed partial class PacketDispatcher
             || !MandadoParaVestirse.VendeRopaBasica(_data, sastre.Template, p.Level, p.Class, p.Race, p.Gender)) return;
 
         long ahora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (!PuedeHacerMandado(p, ahora)) return;
+        if (!PuedeHacerMandado(session, p, ahora)) return;
 
         session.MandadoPendiente = null;
         p.UltimoMandado = ahora;
@@ -56,8 +56,8 @@ public sealed partial class PacketDispatcher
         _economia?.Anotar($"prestamo {p.Name}: recibe {monto} oro en m{p.Pos.Map}");
     }
 
-    private bool PuedeHacerMandado(Player p, long ahora) =>
-        MandadoParaVestirse.Necesita(p.Level, p.Stamina, p.Gold, p.Bank)
+    private bool PuedeHacerMandado(ClientSession session, Player p, long ahora) =>
+        MandadoParaVestirse.Necesita(p.Level, p.Stamina, p.Gold, p.Bank, session.EsBot)
         && MandadoParaVestirse.EsPueblo(_data, p.Pos.Map)
         && MandadoParaVestirse.PuedeVolverACobrar(p.UltimoMandado, ahora)
         && !p.Inventory.Concat(p.BankInventory).Any(i => !i.IsEmpty

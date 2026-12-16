@@ -10216,6 +10216,13 @@ public sealed partial class PacketDispatcher
                 // MIENTRAS ESPERA, EL SACERDOTE NO LO ATIENDE: las dos ramas del original piden `Resucitando = False`
                 // (Acciones.bas:311 y :315). Ni lo vuelve a revivir ni lo cura.
                 if (p.Resucitando) return;
+                // Y AL BOT VIVO SIN SALIDA NI PIRATA, LO MANDA A SU HOGAR: ver `BotSinSalidaNiPirata`.
+                if (BotSinSalidaNiPirata(session, p) is { } aCasa)
+                {
+                    _economia?.Anotar($"sacerdote {p.Name}: sin salida en m{p.Pos.Map}, a m{aCasa.Map}");
+                    WarpUserChar(p, aCasa, fx: true);
+                    return;
+                }
                 if (!p.IsAlive)
                 {
                     RevivirUsuario(_world, p);   // arranca la espera: el bucle lo levanta a los ~2,5 s
@@ -14034,6 +14041,22 @@ public sealed partial class PacketDispatcher
             || ((p.Hunger <= 0 || p.Thirst <= 0)
                 && !p.Inventory.Any(i => !i.IsEmpty && _data.Obj(i.ObjIndex) is { ObjType: Runa })
                 && Bot.TierraQueNoLoAtiende(_data, _ini, p.Pos.Map, (byte)p.FactionStatus)));
+
+    /// <summary>
+    /// EL BOT SIN SALIDA NI PIRATA (decisión del autor del 16/12, REGLA DE LA CASA sólo para los bots): vivo, con hambre o sed en cero,
+    /// sin runa, en una tierra donde no le vende comida nadie y sin pirata que lo cruce (<see cref="Bot.SinSalidaNiPirata"/>). El
+    /// sacerdote, con el doble clic, lo manda a la ciudad de su vuelta (<see cref="CiudadDeLaVuelta"/>), si ahí lo atienden. Devuelve
+    /// adónde, o null. A los jugadores no les cambia nada.
+    /// </summary>
+    private WorldPos? BotSinSalidaNiPirata(ClientSession session, Player p)
+    {
+        if (!session.EsBot || !p.IsAlive || p.JailMinutesLeft > 0) return null;
+        bool tieneRuna = p.Inventory.Any(i => !i.IsEmpty && _data.Obj(i.ObjIndex) is { ObjType: Runa });
+        if (!Bot.SinSalidaNiPirata(_data, _ini, p.Pos.Map, (byte)p.FactionStatus, p.Hunger <= 0 || p.Thirst <= 0, tieneRuna)) return null;
+        var destino = Cities.SpawnTile(CiudadDeLaVuelta(p.HomeCity, (byte)p.FactionStatus, p.Level, _data, _ini));
+        return _data.MismaTierra(destino.Map, p.Pos.Map) || Bot.TierraQueNoLoAtiende(_data, _ini, destino.Map, (byte)p.FactionStatus)
+            ? null : destino;
+    }
 
     /// <summary>El gate de FACCIÓN del comercio (VB6 Protocol.bas:5203-5220 y Acciones.bas:180-197): si no te
     /// atiende, manda el <c>ChatOverHeadLocale(592, 4)</c> —"¡Largo de aquí!, no tengo ningún interés en

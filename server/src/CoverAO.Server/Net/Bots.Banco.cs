@@ -17,8 +17,13 @@ namespace CoverAO.Server.Net;
 /// </summary>
 public sealed partial class Bot
 {
-    /// <summary>Con menos de esto de más encima no se va al banquero a depositar: el viaje por unas monedas no vale.</summary>
-    private const int MinimoParaDepositar = 2_000;
+    /// <summary>
+    /// Con menos de esto de más encima no se va al banquero a depositar: el viaje por unas monedas no vale. Eran 2.000, y el bot pobre
+    /// no guardaba nunca: en la base del tester del 16/12 Ilse, Sastre de nivel 20, salió de Rinkel con 500 encima y banco 0 y los
+    /// perdió todos al morir en el 19 (debajo de <c>OroQueSeCaeAlMorir</c> se cae todo). Decisión del autor (16/12): con menos de
+    /// 100.000 encima, guarda lo que no es de las compras.
+    /// </summary>
+    private const int MinimoParaDepositar = PlataDelPozo;
 
     /// <summary>El tipo de NPC del banquero (VB6 <c>eNPCType.Banquero</c>).</summary>
     private const int NpcTypeBanquero = 4;

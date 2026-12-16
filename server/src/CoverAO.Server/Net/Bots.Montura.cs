@@ -232,6 +232,11 @@ public sealed partial class Bot
         if (ahora < _proximoVarado || _acompana is not null || !sentidos.Vivo || sentidos.Nivel <= GameLimits.NewbieMaxLevel) return false;
         _proximoVarado = ahora + EntreIntentosDelVaradoMs;
         var datos = _entorno.Datos;
+        // SIN PIRATA NI RUNA, EL SACERDOTE LO MANDA A CASA: ver `SinSalidaNiPirata`. Antes de mirar la plata: la del banco no le sirve
+        // donde nadie le vende.
+        if (SinSalidaNiPirata(datos, _entorno.Ini, sentidos.Mapa, _miBando, sentidos.ConHambre || sentidos.ConSed,
+                              sentidos.CuantoTiene(o => datos.Obj(o)?.ObjType == ObjTypeRuna) > 0))
+            return await AlSacerdoteSinSalidaAsync(transporte, sentidos, cerrada, ct);
         // VARADO ES EL QUE ADEMÁS NO TIENE QUÉ COMER NI PLATA PARA EL PASE: el que caza con plata y provisiones donde no hay mercader (el 746, Umbral Negro) no
         // lo está. Sin esto, en `arreglo0712h` dieciséis bots dejaban la caza del 746 para usar la runa o ir al pirata.
         if (PlataDe(sentidos) >= PlataDelPase) return false;
@@ -310,6 +315,39 @@ public sealed partial class Bot
 
     private long _proximoVarado;
     private const int EntreIntentosDelVaradoMs = 3 * 60_000;
+
+    /// <summary>
+    /// ¿SIN SALIDA NI PIRATA? Vivo, con hambre o sed en cero, sin runa, en una tierra donde no le vende comida nadie
+    /// (<see cref="TierraQueNoLoAtiende"/>) y sin pirata que lo cruce. Decisión del autor (16/12, regla de la casa sólo para los bots):
+    /// el sacerdote lo manda a su hogar, como el pirata cruza gratis al varado (07/12). En la base del tester del 16/12 Pampa, Mago
+    /// renegado de nivel 17, estaba en las Ruinas del Destino (839) con el hambre y la sed en cero, 28.400 en el banco y nada que
+    /// comprar: ahí hay banqueros y sacerdote, pero ni mercader ni criaturas, y a pie no llega a ningún pueblo que le venda.
+    /// El servidor mira lo mismo (<c>PacketDispatcher.BotSinSalidaNiPirata</c>).
+    /// </summary>
+    public static bool SinSalidaNiPirata(GameData datos, ServerIni? ini, int mapa, byte bando, bool conHambreOSed, bool tieneRuna) =>
+        conHambreOSed && !tieneRuna && TierraQueNoLoAtiende(datos, ini, mapa, bando)
+        && !datos.MapSpawns.Any(kv => datos.MismaTierra(kv.Key, mapa) && kv.Value.Any(s => datos.Npc((short)s.NpcIndex) is { NpcType: TipoPirata }));
+
+    /// <summary>Va al sacerdote más cercano de su tierra y le hace doble clic: ver <see cref="SinSalidaNiPirata"/>.</summary>
+    private async Task<bool> AlSacerdoteSinSalidaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
+    {
+        var datos = _entorno.Datos;
+        int desde = sentidos.Mapa;
+        if (!(sentidos.MasCercano(EsSacerdote) is { } c && AlAlcanceDelAltar(sentidos, c.Quien)))
+        {
+            if (_entorno.Mapas.DondeHay(sentidos.Mapa, sentidos.Posicion, f => EsSacerdote((short)f), m => datos.MismaTierra(m, desde),
+                                        Pisable(sentidos)) is not { } templo)
+            {
+                Console.WriteLine($"[bot {Nombre}] sin salida ni pirata en m{desde}: no encuentra sacerdote");
+                return false;
+            }
+            if (!await IrHastaAsync(transporte, sentidos, templo.Mapa, templo.X, templo.Y, cerrada, ct, RadioDelAltar)) return false;
+        }
+        Console.WriteLine($"[bot {Nombre}] sin salida ni pirata en m{desde}: el sacerdote lo manda a casa");
+        PedirResurreccion(transporte, sentidos);
+        await Task.Delay(_rng.Next(1_500, 2_500), ct);
+        return true;
+    }
 
     /// <summary>
     /// LO QUE TIRA PARA HACERLE LUGAR AL PASE: la ranura que menos vale en total (precio por cantidad), entre lo que no lleva puesto y no

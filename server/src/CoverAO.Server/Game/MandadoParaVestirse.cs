@@ -9,8 +9,13 @@ internal static class MandadoParaVestirse
     internal const int EsperaEntrePagosSeg = 30 * 60;
     internal const string Encargo = "Banquero: Llevá este encargo al sastre de este pueblo. Te va a pagar al entregarlo.";
 
-    internal static bool Necesita(int nivel, int energia, int oro, long banco) =>
-        nivel > GameLimits.NewbieMaxLevel && energia < 10 && oro < OroParaVestirse
+    /// <summary>
+    /// ¿Necesita el mandado? Sin energía, sin plata para vestirse ni en el banco. Y EL BOT, AUNQUE TENGA ENERGÍA (decisión del autor del
+    /// 16/12, regla de la casa sólo para los bots): el bot desnudo y sin arma ya no sale a cazar (<c>Bot.NoCazaDesnudo</c>), así que no
+    /// gasta la energía, y sin el mandado no juntaba para vestirse. Que no tenga ropa lo mira quien llama.
+    /// </summary>
+    internal static bool Necesita(int nivel, int energia, int oro, long banco, bool esBot = false) =>
+        nivel > GameLimits.NewbieMaxLevel && (energia < 10 || esBot) && oro < OroParaVestirse
         && banco < OroParaVestirse - oro;
 
     internal static bool PuedeVolverACobrar(long ultimo, long ahora) =>

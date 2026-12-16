@@ -110,7 +110,7 @@ public sealed partial class Bot
     private async Task<bool> HacerElMandadoAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
         if (Environment.TickCount64 < _proximoMandado || _acompana is not null
-            || !MandadoParaVestirse.Necesita(sentidos.Nivel, sentidos.EnergiaEnPuntos, sentidos.Oro, Math.Max(0, sentidos.Banco))
+            || !MandadoParaVestirse.Necesita(sentidos.Nivel, sentidos.EnergiaEnPuntos, sentidos.Oro, Math.Max(0, sentidos.Banco), esBot: true)
             || TieneRopaPropia(sentidos)) return false;
 
         _proximoMandado = Environment.TickCount64 + 90_000;
