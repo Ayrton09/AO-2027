@@ -43,7 +43,7 @@ public sealed partial class PacketDispatcher
         bool otraVez = session.EsBot && p.DeudaConElBanco > 0
             && Game.PrestamoDelBanco.LePrestaAlBot(monto, p.Level, p.Gold, p.Bank, p.Hunger <= 0 || p.Thirst <= 0,
                                                    session.UltimoPrestamoDeBot == 0 ? long.MaxValue : ahora - session.UltimoPrestamoDeBot);
-        if (!p.IsAlive || !(otraVez || Game.PrestamoDelBanco.LePresta(monto, p.Level, p.Gold, p.Bank, p.DeudaConElBanco))
+        if (!p.IsAlive || !(otraVez || Game.PrestamoDelBanco.LePresta(monto, p.Level, p.Gold, p.Bank, p.DeudaConElBanco, session.EsBot))
             || p.Gold + (long)monto > MaxOro) return;
         if (otraVez) session.UltimoPrestamoDeBot = ahora;
         p.Gold += monto;

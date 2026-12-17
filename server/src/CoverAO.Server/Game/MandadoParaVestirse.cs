@@ -15,7 +15,7 @@ internal static class MandadoParaVestirse
     /// gasta la energía, y sin el mandado no juntaba para vestirse. Que no tenga ropa lo mira quien llama.
     /// </summary>
     internal static bool Necesita(int nivel, int energia, int oro, long banco, bool esBot = false) =>
-        nivel > GameLimits.NewbieMaxLevel && (energia < 10 || esBot) && oro < OroParaVestirse
+        PrestamoDelBanco.PasoElNovato(nivel, esBot) && (energia < 10 || esBot) && oro < OroParaVestirse
         && banco < OroParaVestirse - oro;
 
     internal static bool PuedeVolverACobrar(long ultimo, long ahora) =>

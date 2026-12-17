@@ -2193,8 +2193,11 @@ public sealed partial class Bot
                 && sentidos.Mapa != lugar.Mapa)
             {
                 if (CortaParaAcompanar()) return true;
-                // Y SI SE AGOTÓ ESQUIVANDO PELIGROS CON LO ESENCIAL FALTANDO, EL RESCATE: ver `AgotadoPorPeligro`.
-                if (_agotadoPorPeligro && LeFaltaLoEsencial() && sentidos.Vivo
+                // Y SI SE AGOTÓ ESQUIVANDO PELIGROS CON LO ESENCIAL FALTANDO, EL RESCATE: ver `AgotadoPorPeligro`. Y TAMBIÉN SI EL
+                // VIAJE NI ARRANCÓ CON EL HAMBRE O LA SED EN CERO (decisión del autor del 16/12): en la base del tester de la 1.1.25,
+                // Nereo y Gonzo, en el rincón del Puerto de Illiandor cuya única salida a la comida cruza los Osos Pardos del 193,
+                // daban "no llegó al mapa 194" todo el día. El rescate cruza el peligro y puede morir, como el del varado.
+                if ((_agotadoPorPeligro || sentidos.ConHambre || sentidos.ConSed) && LeFaltaLoEsencial() && sentidos.Vivo
                     && await RescatarseAsync(transporte, sentidos, LoEsencial, cerrada, ct))
                 { llegoAlPueblo = true; continue; }
                 Fracaso($"no llegó al mapa {lugar.Mapa}"); return true;
@@ -2272,7 +2275,16 @@ public sealed partial class Bot
         Charlar(transporte, sentidos);
         if (CortaParaAcompanar()) return true;
         // EL UMBRAL DEL MOSTRADOR, sólo si ofrecía lo que buscaba. Una visita también puede ser para vender o buscar equipo.
-        if (habiaLoQueBuscaba && sentidos.Vivo && sentidos.Salud >= TomaPocion)
+        // CON LA MOCHILA LLENA NO ES LA PLATA (base del tester de la 1.1.25): el servidor no vende lo que no se apila sin una ranura
+        // libre, y marcarlo como "no le alcanzó" lo dejaba sin volver al mostrador hasta juntar más oro, que sin comer no juntaba. Se
+        // guarda en la bóveda lo que no usa y se vuelve a intentar.
+        bool sinLugar = !compro && ConLaMochilaLlena(sentidos.RanurasOcupadas().Count);
+        if (sinLugar && _acompana is null && sentidos.Vivo)
+        {
+            Console.WriteLine($"[bot {Nombre}] con la mochila llena en m{sentidos.Mapa}: guarda en la bóveda para hacer lugar");
+            await GuardarLoQueNoUsaAsync(transporte, sentidos, cerrada, ct);
+        }
+        else if (habiaLoQueBuscaba && sentidos.Vivo && sentidos.Salud >= TomaPocion)
             _plataQueNoAlcanzo = PlataDe(sentidos);
         await Task.Delay(_rng.Next(600, 1_500), ct);
         // Y AL SUBASTADOR, A PUBLICAR LO QUE NO LE VENDIÓ AL MERCADER Y A MIRAR QUÉ LE CONVIENE: ver `PasarPorLaSubastaAsync`.

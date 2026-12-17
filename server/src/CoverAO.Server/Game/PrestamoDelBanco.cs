@@ -22,8 +22,16 @@ public static class PrestamoDelBanco
     public const int TieneMenosDe = 100;
 
     /// <summary>¿Le presta? Con el préstamo prendido, pasado el novato, sin deuda y sin nada.</summary>
-    public static bool LePresta(int monto, int nivel, long oro, long banco, long deuda) =>
-        monto > 0 && nivel > GameLimits.NewbieMaxLevel && deuda <= 0 && oro + banco < TieneMenosDe;
+    public static bool LePresta(int monto, int nivel, long oro, long banco, long deuda, bool esBot = false) =>
+        monto > 0 && PasoElNovato(nivel, esBot) && deuda <= 0 && oro + banco < TieneMenosDe;
+
+    /// <summary>
+    /// EL BOT, DESDE EL ÚLTIMO NIVEL DE NOVATO (decisión del autor del 16/12, regla de la casa sólo para los bots). En la base del tester
+    /// de la 1.1.25, Cora, maga de nivel 15 con 4 monedas y el hambre y la sed en cero, no tenía préstamo ni mandado (empezaban en el 16)
+    /// y sin comer no tenía energía para cazar y llegar al 16. Al jugador no le cambia nada.
+    /// </summary>
+    public static bool PasoElNovato(int nivel, bool esBot) =>
+        esBot ? nivel >= GameLimits.NewbieMaxLevel : nivel > GameLimits.NewbieMaxLevel;
 
     /// <summary>
     /// AL BOT SIN NADA, OTRA VEZ (decisión del autor del 07/12). En la base del tester de la 1.1.21, Numa, Petra y Mirta en Tiama, con el
@@ -33,7 +41,7 @@ public static class PrestamoDelBanco
     /// jugadores no les cambia nada.
     /// </summary>
     public static bool LePrestaAlBot(int monto, int nivel, long oro, long banco, bool sinComerOTomar, long msDesdeElUltimo) =>
-        monto > 0 && nivel > GameLimits.NewbieMaxLevel && oro + banco < TieneMenosDe && sinComerOTomar
+        monto > 0 && PasoElNovato(nivel, esBot: true) && oro + banco < TieneMenosDe && sinComerOTomar
         && msDesdeElUltimo >= EntrePrestamosDeBotMs;
 
     /// <summary>Cada cuánto, como mucho, el banquero le vuelve a prestar a un bot que debe (<see cref="LePrestaAlBot"/>).</summary>

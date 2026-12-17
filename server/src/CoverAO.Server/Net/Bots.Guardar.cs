@@ -165,10 +165,14 @@ public sealed partial class Bot
         return true;
     }
 
-    /// <summary>Al terminar las compras en un pueblo con banquero: abre la bóveda y deja <see cref="LoQueGuarda"/>.</summary>
+    /// <summary>
+    /// Al terminar las compras en un pueblo con banquero: abre la bóveda y deja <see cref="LoQueGuarda"/>. EL NOVATO, SÓLO CON LA MOCHILA
+    /// LLENA: en la base del tester de la 1.1.25, Hilda, Sabino, Calia y Brenda (nivel 13) tenían las 25 ranuras ocupadas con equipo,
+    /// ninguna pila de comida ni de bebida, y el mercader no les podía vender nada.
+    /// </summary>
     private async Task GuardarLoQueNoUsaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
-        if (sentidos.Nivel <= GameLimits.NewbieMaxLevel || !sentidos.Vivo || _acompana is not null || !TieneBanquero(sentidos.Mapa)
+        if ((sentidos.Nivel <= GameLimits.NewbieMaxLevel && !ConLaMochilaLlena(sentidos.RanurasOcupadas().Count)) || !sentidos.Vivo || _acompana is not null || !TieneBanquero(sentidos.Mapa)
             || cerrada.IsCompleted || ct.IsCancellationRequested) return;
         List<(byte Ranura, short Obj, int Cantidad)> Que() => LoQueGuarda(_entorno.Datos, sentidos.Mochila(), _clase == ClaseSastre,
             TiraConArco(_clase), obj => QuedaEnLaMochila(sentidos, obj), obj => GuardaLoDelOficio(sentidos, obj),

@@ -67,7 +67,7 @@ public sealed class PozoSinCupoTests
         Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 5, 0, sinComerOTomar: true, media - 1));
         Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 60, 40, sinComerOTomar: true, long.MaxValue));
         Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 20, 5, 0, sinComerOTomar: false, long.MaxValue));
-        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 15, 5, 0, sinComerOTomar: true, long.MaxValue));
+        Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(300, 14, 5, 0, sinComerOTomar: true, long.MaxValue));   // desde el 15 sí: ver `PasoElNovato`
         Assert.False(CoverAO.Server.Game.PrestamoDelBanco.LePrestaAlBot(0, 20, 5, 0, sinComerOTomar: true, long.MaxValue));
     }
 

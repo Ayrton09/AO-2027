@@ -31,7 +31,7 @@ public sealed partial class Bot
     {
         if (sentidos.Oro + Math.Max(0, sentidos.Banco) >= PrestamoDelBanco.TieneMenosDe) _debeAlBanco = false;
         if (Environment.TickCount64 < _proximoPrestamo || _acompana is not null || !sentidos.Vivo
-            || !PrestamoDelBanco.LePresta(_entorno.Ini.PrestamoDelBanco, sentidos.Nivel, sentidos.Oro, Math.Max(0, sentidos.Banco), 0)
+            || !PrestamoDelBanco.LePresta(_entorno.Ini.PrestamoDelBanco, sentidos.Nivel, sentidos.Oro, Math.Max(0, sentidos.Banco), 0, esBot: true)
             // EL QUE YA DEBE, SÓLO CON HAMBRE O SED: ver `VuelveAPedirPrestado`.
             || !VuelveAPedirPrestado(_debeAlBanco, sentidos.ConHambre, sentidos.ConSed))
             return false;

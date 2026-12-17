@@ -239,7 +239,10 @@ public sealed partial class Bot
             return await AlSacerdoteSinSalidaAsync(transporte, sentidos, cerrada, ct);
         // VARADO ES EL QUE ADEMÁS NO TIENE QUÉ COMER NI PLATA PARA EL PASE: el que caza con plata y provisiones donde no hay mercader (el 746, Umbral Negro) no
         // lo está. Sin esto, en `arreglo0712h` dieciséis bots dejaban la caza del 746 para usar la runa o ir al pirata.
-        if (PlataDe(sentidos) >= PlataDelPase) return false;
+        // Y EL RICO CON EL HAMBRE O LA SED EN CERO TAMBIÉN (decisión del autor del 16/12, sólo bots): en la base del tester de la 1.1.25,
+        // Braulio, renegado con 1,5 millones en Orac, donde nadie le vende comida y el pirata no le vende el pase a su bando, se quedó
+        // todo el día sin comer. El servidor ya lo cruza como varado (`BotVarado` no mira la plata).
+        if (PlataDe(sentidos) >= PlataDelPase && !(sentidos.ConHambre || sentidos.ConSed)) return false;
         bool sinSalida = false;
         if (!(FaltaComida(sentidos) || FaltaBebida(sentidos)) || !TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando))
         {

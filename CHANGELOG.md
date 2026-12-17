@@ -2,6 +2,15 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.1.26
+
+### Bots
+
+- El bot con la mochila llena guarda en la bóveda lo que no usa para poder comprar comida y bebida.
+- El bot con hambre o sed donde nadie le vende usa el pase del pirata aunque tenga plata.
+- El bot sin camino seguro hasta la comida se arriesga a cruzar.
+- El bot de nivel 15 ya puede pedir el préstamo del banco y hacer el mandado.
+
 ## 1.1.25 (2026-12-16)
 
 ### App y servidor
