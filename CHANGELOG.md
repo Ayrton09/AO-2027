@@ -2,6 +2,14 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.0 (2026-12-17)
+
+### Gráficos
+
+- Gráficos modernos, redibujados en alta resolución: el suelo, la nieve, los pisos, los árboles, los objetos y los techos del mundo; los personajes con su ropa, cabeza, casco, arma y escudo; las criaturas y los NPC; los íconos de los objetos; los efectos de los hechizos y las partículas.
+- Los gráficos modernos vienen activados. Los clásicos se eligen en Opciones → Video → Gráficos.
+- Con los gráficos modernos el mundo se dibuja con más resolución, para que se vea el detalle de las hojas nuevas.
+
 ## 1.1.26 (2026-12-16)
 
 ### Bots
