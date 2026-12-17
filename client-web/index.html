@@ -2483,8 +2483,9 @@
     // los modernos, un juego remasterizado aparte (`assets/graficos-modernos/`) con su índice: qué hojas hay y a qué escala (2 =
     // el doble de ancho y de alto). Con los modernos elegidos, la hoja que no tiene versión moderna se ve clásica, así que se
     // pueden ir sumando de a poco. Sin índice, o vacío, la opción ni aparece. Se cambia desde el menú, no en vivo: hay un solo
-    // juego de hojas cargado a la vez.
-    let graficos = leerPref('ao_graficos') === 'modernos' ? 'modernos' : 'clasicos';
+    // juego de hojas cargado a la vez. DE ENTRADA, LOS MODERNOS (decisión del autor, 1.2.0): el que nunca eligió los ve modernos, y el
+    // que eligió los clásicos los sigue viendo clásicos.
+    let graficos = leerPref('ao_graficos') === 'clasicos' ? 'clasicos' : 'modernos';
     let indiceModerno = {};
     const hayGraficosModernos = () => Object.keys(indiceModerno).length > 0;
     fetch('./assets/graficos-modernos/indice.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(i => {
