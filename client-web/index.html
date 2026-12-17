@@ -6373,7 +6373,7 @@
     const ALFA_DE_PARTICULA = 0.65;
     // dt real entre frames de partículas. Se mide acá y no con el dt del limitador de FPS porque `__draw()`
     // fuerza frames fuera del loop (lo usan las mediciones) y ahí el dt del loop no avanza.
-    let partT = 0, partCv = null, partCx = null, avisoParticulas = false;
+    let partT = 0, partCv = null, partCx = null, avisoParticulas = false, escalaParticulas = 1;
     // Tope de partículas dibujadas por frame. El peor caso REAL del mundo son 1.170 simultáneas (el mapa 23,
     // con 24 emisores de niebla) y a ese volumen el frame no cierra ni con el offscreen. El tope se eligió
     // midiendo, y cuando entra en juego se AVISA en el chat: un recorte callado se lee como "esto es todo lo
@@ -6396,15 +6396,19 @@
       const g = staticGrh(grhIndex);
       const hoja = g && sheets[g.file];
       if (!g || !hoja) { if (g) loadSheet(g.file); return null; }   // sin la hoja todavía: se reintenta solo
+      // EL TEÑIDO VA A LA RESOLUCIÓN DE LA HOJA. Con una hoja moderna (al triple o al cuádruple) teñir en un
+      // lienzo del tamaño clásico la achicaba antes de llegar a la pantalla, y la partícula o el aura se veían
+      // igual que la clásica. `w` y `h` siguen en art-px: quien la dibuja la escala como antes.
+      const k = escalaDe(hoja);
       const cv = document.createElement('canvas');
-      cv.width = Math.max(1, g.w); cv.height = Math.max(1, g.h);
+      cv.width = Math.max(1, Math.round(g.w * k)); cv.height = Math.max(1, Math.round(g.h * k));
       const cx = cv.getContext('2d');
       cx.imageSmoothingEnabled = false;   // copia 1:1: sin esto `dGrh` achica el recorte y la estira
-      dGrh(cx, hoja, g, 0, 0, g.w, g.h);
+      dGrh(cx, hoja, g, 0, 0, cv.width, cv.height);
       cx.globalCompositeOperation = 'multiply';
       cx.fillStyle = rgb; cx.fillRect(0, 0, cv.width, cv.height);
       cx.globalCompositeOperation = 'destination-in';   // recorta con el alpha del sprite
-      dGrh(cx, hoja, g, 0, 0, g.w, g.h);
+      dGrh(cx, hoja, g, 0, 0, cv.width, cv.height);
       hecho = { cv, w: g.w, h: g.h };
       tinteCache.set(clave, hecho);
       return hecho;
@@ -6520,9 +6524,10 @@
       partCx.globalAlpha = ALFA_DE_PARTICULA;
       if (p.ang > 0 && p.ang <= 360) {
         const a = (p.ang + 180) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
-        partCx.setTransform(co, si, -si, co, x + w / 2, y + h / 2);
+        partCx.setTransform(co * escalaParticulas, si * escalaParticulas, -si * escalaParticulas, co * escalaParticulas,
+          (x + w / 2) * escalaParticulas, (y + h / 2) * escalaParticulas);
         partCx.drawImage(t.cv, -w / 2, -h / 2, w, h);
-        partCx.setTransform(1, 0, 0, 1, 0, 0);
+        partCx.setTransform(escalaParticulas, 0, 0, escalaParticulas, 0, 0);
       } else partCx.drawImage(t.cv, x, y, w, h);
       partCx.globalAlpha = 1;
       dibujadasEnElCuadro++;
@@ -6591,12 +6596,18 @@
       // mundo, el mapa 23), porque cada `drawImage` con blend aditivo va contra un canvas grande y con la
       // transformada de supersample encima. Sin escala y en un buffer chico, el costo por partícula se
       // desploma y el composite es uno solo.
-      if (!partCv || partCv.width !== VW || partCv.height !== VH) {
-        partCv = document.createElement('canvas'); partCv.width = VW; partCv.height = VH;
+      //
+      // CON LOS GRÁFICOS MODERNOS EL BUFFER VA A LA ESCALA DEL MUNDO (`SS`): a escala 1 las texturas nuevas de
+      // las partículas se achicaban a la resolución clásica y no se notaban. Con los clásicos sigue en 1.
+      escalaParticulas = graficos === 'modernos' && hayGraficosModernos() ? SS : 1;
+      const pw = Math.round(VW * escalaParticulas), ph = Math.round(VH * escalaParticulas);
+      if (!partCv || partCv.width !== pw || partCv.height !== ph) {
+        partCv = document.createElement('canvas'); partCv.width = pw; partCv.height = ph;
         partCx = partCv.getContext('2d');
       }
       partCx.setTransform(1, 0, 0, 1, 0, 0);
-      partCx.clearRect(0, 0, VW, VH);
+      partCx.clearRect(0, 0, pw, ph);
+      partCx.setTransform(escalaParticulas, 0, 0, escalaParticulas, 0, 0);
       dibujadasEnElCuadro = 0;
       for (const [clave, g] of emisores) {
         if (!enPantalla(g.tx, g.ty)) continue;
@@ -6609,7 +6620,7 @@
       const dibujadas = dibujadasEnElCuadro;
       if (dibujadas) {
         const q = ctx.imageSmoothingEnabled;
-        ctx.imageSmoothingEnabled = false;                      // 1:1, no hay nada que resamplear
+        ctx.imageSmoothingEnabled = escalaParticulas !== 1 && q;   // a escala 1 es 1:1 y no hay nada que resamplear
         // LA CAPA SE PEGA ADITIVA, no encima. Las 131 definiciones del original son aditivas y acá se
         // acumulaban bien en el lienzo aparte... pero después se pegaba con el modo normal, y `lighter` suma
         // TAMBIÉN EL ALFA: noventa partículas de "Fog" —color (12,12,12), casi negro— saturan el alfa en 1 con
@@ -6618,7 +6629,7 @@
         // vuelve a ser un velo.
         const modo = ctx.globalCompositeOperation;
         ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(partCv, 0, 0);
+        ctx.drawImage(partCv, 0, 0, VW, VH);
         ctx.globalCompositeOperation = modo;
         ctx.imageSmoothingEnabled = q;
       }
