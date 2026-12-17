@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
-## 1.1.26
+## 1.1.26 (2026-12-16)
 
 ### Bots
 
