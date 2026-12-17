@@ -167,8 +167,8 @@ public sealed partial class Bot
 
     /// <summary>
     /// Al terminar las compras en un pueblo con banquero: abre la bóveda y deja <see cref="LoQueGuarda"/>. EL NOVATO, SÓLO CON LA MOCHILA
-    /// LLENA: en la base del tester de la 1.1.25, Hilda, Sabino, Calia y Brenda (nivel 13) tenían las 25 ranuras ocupadas con equipo,
-    /// ninguna pila de comida ni de bebida, y el mercader no les podía vender nada.
+    /// LLENA: en el mundo del tester del 16/12, Hilda, Sabino, Calia y Brenda (nivel 13) amanecieron con las 25 ranuras ocupadas, sin
+    /// lugar para la comida o la bebida que les faltaba, y el mercader no les podía vender.
     /// </summary>
     private async Task GuardarLoQueNoUsaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {

@@ -2275,10 +2275,11 @@ public sealed partial class Bot
         Charlar(transporte, sentidos);
         if (CortaParaAcompanar()) return true;
         // EL UMBRAL DEL MOSTRADOR, sólo si ofrecía lo que buscaba. Una visita también puede ser para vender o buscar equipo.
-        // CON LA MOCHILA LLENA NO ES LA PLATA (base del tester de la 1.1.25): el servidor no vende lo que no se apila sin una ranura
-        // libre, y marcarlo como "no le alcanzó" lo dejaba sin volver al mostrador hasta juntar más oro, que sin comer no juntaba. Se
-        // guarda en la bóveda lo que no usa y se vuelve a intentar.
-        bool sinLugar = !compro && ConLaMochilaLlena(sentidos.RanurasOcupadas().Count);
+        // CON LA MOCHILA LLENA NO ES LA PLATA (mundo del tester del 16/12): el servidor no vende lo que no se apila sin una ranura
+        // libre, y marcarlo como "no le alcanzó" lo dejaba sin volver al mostrador hasta juntar más oro, que sin comer no juntaba: aunque
+        // después liberara ranuras tomando pociones, la marca seguía. Se guarda en la bóveda lo que no usa y se vuelve a intentar. Se mira
+        // lo que le sigue faltando y no si compró: apilar la comida que ya tenía no le hace lugar a la bebida.
+        bool sinLugar = ConLaMochilaLlena(sentidos.RanurasOcupadas().Count) && (FaltaComida(sentidos) || FaltaBebida(sentidos));
         if (sinLugar && _acompana is null && sentidos.Vivo)
         {
             Console.WriteLine($"[bot {Nombre}] con la mochila llena en m{sentidos.Mapa}: guarda en la bóveda para hacer lugar");

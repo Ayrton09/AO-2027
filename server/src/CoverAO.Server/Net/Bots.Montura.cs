@@ -242,7 +242,8 @@ public sealed partial class Bot
         // Y EL RICO CON EL HAMBRE O LA SED EN CERO TAMBIÉN (decisión del autor del 16/12, sólo bots): en la base del tester de la 1.1.25,
         // Braulio, renegado con 1,5 millones en Orac, donde nadie le vende comida y el pirata no le vende el pase a su bando, se quedó
         // todo el día sin comer. El servidor ya lo cruza como varado (`BotVarado` no mira la plata).
-        if (PlataDe(sentidos) >= PlataDelPase && !(sentidos.ConHambre || sentidos.ConSed)) return false;
+        if (PlataDe(sentidos) >= PlataDelPase
+            && !((sentidos.ConHambre || sentidos.ConSed) && TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando))) return false;
         bool sinSalida = false;
         if (!(FaltaComida(sentidos) || FaltaBebida(sentidos)) || !TierraQueNoLoAtiende(datos, _entorno.Ini, sentidos.Mapa, _miBando))
         {
