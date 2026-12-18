@@ -307,12 +307,16 @@ public sealed partial class Bot
                     continue;
                 }
                 int antes = sentidos.CuantoTiene(o => o == obj);
-                if (!transporte.Mandar(Paquete(ClientPacketId.BankExtractItem, w => w.WriteByte(b.Ranura).WriteInteger(b.Cantidad)))) return;
+                // LA HERRAMIENTA DE REPUESTO, DE A UNA (mundo del tester del 18/12): retirando la pila entera, el Minero quedaba con dos
+                // piquetes en la mochila, guardaba los dos (`GuardaElRepuesto`) y volvía a retirarlos, todo el día: 9 de 10 Mineros sin
+                // ganar experiencia. Con una en la mochila y el repuesto en la bóveda no se guarda ni se vuelve a buscar.
+                short cuantos = obj == HerramientaConRepuesto ? (short)1 : b.Cantidad;
+                if (!transporte.Mandar(Paquete(ClientPacketId.BankExtractItem, w => w.WriteByte(b.Ranura).WriteInteger(cuantos)))) return;
                 for (int espera = 0; espera < 12 && sentidos.CuantoTiene(o => o == obj) == antes && SigueEnElBanco(); espera++) await Task.Delay(250, ct);
                 if (!SigueEnElBanco()) return;
                 bool retiro = sentidos.CuantoTiene(o => o == obj) > antes;
                 if (retiro && _clase == ClaseHerrero && EsLingote(obj)) _proximaFabricacion = 0;
-                if (retiro && sentidos.EnLaBoveda(obj) is null) _porRetirar.Remove(obj);
+                if (retiro && (obj == HerramientaConRepuesto || sentidos.EnLaBoveda(obj) is null)) _porRetirar.Remove(obj);
                 Console.WriteLine($"[bot {Nombre}] retira de la bóveda obj {obj}" + (retiro ? "" : ": sigue pendiente"));
                 await Task.Delay(_rng.Next(400, 900), ct);
             }

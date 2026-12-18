@@ -42,14 +42,19 @@ public sealed partial class Bot
     /// (se defiende poco); el que pelea con magia o con el combo contra un Guerrero o un Gladiador, 3 menos (pegan de cerca y aguantan
     /// mucho), y contra un Nigromante, el que pelea con magia, 3 menos (es un mago más fuerte). Al que está para rematar
     /// (<see cref="VidaParaRematar"/>), siempre. Sin el nivel o la ficha, primero la mira (true, como antes).
+    ///
+    /// <para>LOS 3 MÁS CONTRA UN OFICIO, SÓLO CONTRA UN JUGADOR (decisión del autor del 18/12): en el día del tester con la 1.2.0, los
+    /// bots de oficio, que se quedan cerca del nivel 20, eran la presa preferida de los renegados en el corredor entre pueblos (el
+    /// Leñador moría 75 veces por día). Contra otro bot de oficio se anima como contra cualquiera.</para>
     /// </summary>
-    public static bool SeAnimaContra(byte miClase, int miNivel, short? nivelRival, (byte Clase, int Vida)? ficha, int niveles)
+    public static bool SeAnimaContra(byte miClase, int miNivel, short? nivelRival, (byte Clase, int Vida)? ficha, int niveles,
+                                     bool rivalEsBot = false)
     {
         if (nivelRival is not { } nivel || ficha is not { } f) return true;
         if (f.Vida <= VidaParaRematar) return true;
         bool conMagia = miClase is GameLimits.ClaseMago or GameLimits.ClaseBardo or GameLimits.ClaseDruida or GameLimits.ClaseNigromante;
         bool deCerca = miClase is GameLimits.ClaseClerigo or GameLimits.ClaseAsesino or GameLimits.ClasePaladin or GameLimits.ClaseLadron;
-        if (f.Clase is >= 11 and <= 16) niveles += 3;
+        if (f.Clase is >= 11 and <= 16) { if (!rivalEsBot) niveles += 3; }
         else if ((conMagia || deCerca) && f.Clase is GameLimits.ClaseGuerrero or GameLimits.ClaseGladiador) niveles -= 3;
         else if (conMagia && f.Clase == GameLimits.ClaseNigromante) niveles -= 3;
         if (nivel == SentidosDelBot.NivelEscondido) return niveles >= NivelesParaElEscondido;
@@ -77,7 +82,8 @@ public sealed partial class Bot
     /// <summary>¿Se anima contra esa persona, con su carácter y con o sin un aliado cerca?</summary>
     private bool SeAnimaConEsta(SentidosDelBot s, short quien) =>
         SeAnimaContra(_clase, s.Nivel, s.NivelDe(quien, NivelVistoMs), s.FichaDe(quien, NivelVistoMs),
-                      NivelesQueSeAnima(Animo, HayAliadoCerca(s, quien)));
+                      NivelesQueSeAnima(Animo, HayAliadoCerca(s, quien)),
+                      rivalEsBot: s.NombreDe(quien) is { } nombre && _entorno.EnElMundo.ContainsKey(nombre));
 
     /// <summary>¿Sale a buscar a uno cuyo nivel dice la ficha escondido? Sólo el que se anima con el nivel escondido.</summary>
     private bool SeAnimaConElEscondido(SentidosDelBot s, short quien) =>

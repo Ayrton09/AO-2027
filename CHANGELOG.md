@@ -2,6 +2,14 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.1
+
+### Bots
+
+- Los bots ya no eligen a los bots de oficio como presa fácil. Contra los jugadores no cambia.
+- El bot sin equipo y sin plata caza primero donde no se pelea entre gente.
+- Los Mineros ya no se quedan sacando y guardando el piquete de repuesto en el banco.
+
 ## 1.2.0 (2026-12-17)
 
 ### Gráficos

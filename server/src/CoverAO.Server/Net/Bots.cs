@@ -4859,7 +4859,15 @@ public sealed partial class Bot
                                  EligePorLoQueSuma(nivel));
         if (hallado is null)
         {
-            hallado = CotoComoSiempre(_ => false, out porElOro, out porLoQueRinde);
+            // EL DESNUDO SIN ORO, PRIMERO DONDE NO SE PELEA ENTRE GENTE (decisión del autor del 18/12): en el día del tester con la 1.2.0,
+            // Cora y otros nueve, sin equipo ni plata, cazaban en el corredor entre pueblos (98, 19, 13, 27), donde los renegados los
+            // mataban una y otra vez. Si no llega a ningún coto así, sigue como siempre.
+            if (DesnudoSinOro(sentidos))
+            {
+                hallado = CotoComoSiempre(m => _entorno.Datos.IsPkMap(m), out porElOro, out porLoQueRinde);
+                if (hallado is { } seguro) Console.WriteLine($"[bot {Nombre}] desnudo y sin oro: caza en m{seguro.Mapa}, donde no se pelea entre gente");
+            }
+            hallado ??= CotoComoSiempre(_ => false, out porElOro, out porLoQueRinde);
             if (hallado is null && !entrenar && paraSuOficio.Count == 0
                 && CazaSinMirarElCupo(PlataDe(sentidos), FaltaComida(sentidos), FaltaBebida(sentidos)))
             {
@@ -6658,6 +6666,10 @@ public sealed partial class Bot
     /// para vender no valía (<see cref="ValeElViajeParaVender"/>) y con la mochila llena no compraba nada, así que no pasaba por el pueblo.
     /// </summary>
     public static bool ConLaMochilaLlena(int ranurasOcupadas) => ranurasOcupadas >= GameLimits.MaxInventorySlots;
+
+    /// <summary>¿Está sin ropa propia (pasado el novato) y sin plata para vestirse? Ver la elección del coto en <see cref="BuscarDondeCazarAsync"/>.</summary>
+    private bool DesnudoSinOro(SentidosDelBot s) =>
+        LaRopaEsEsencial(s.Nivel, TieneRopaPropia(s)) && PlataDe(s) < MandadoParaVestirse.OroParaVestirse;
 
     public static bool ValeElViajeParaVender(long loQueSacaria, int oro) => loQueSacaria > 0 && loQueSacaria * VecesElOroParaVender >= oro;
 
