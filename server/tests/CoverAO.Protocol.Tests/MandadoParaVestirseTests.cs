@@ -48,7 +48,9 @@ public sealed class MandadoParaVestirseTests : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _fin.Cancel();
-        await _corriendo.WaitAsync(TimeSpan.FromSeconds(5));
+        // El bucle termina por la cancelación: eso es lo esperado al cerrar, no un error del caso.
+        try { await _corriendo.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (OperationCanceledException) { }
         _db.Dispose();
         _fin.Dispose();
     }
