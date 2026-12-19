@@ -2,6 +2,43 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.2 (2026-12-19)
+
+### Pergaminos del Guerrero
+
+- El Guerrero dejó de vender Espíritu de Leviathan, Temple, Plegaria, Sacrificio Impío y Furor Ígneo. Solo admitían a Guerreros y Mercenarios, dos clases sin maná que no podían aprenderlos.
+- Si ya tenés alguno, lo conservás. Al intentar usarlo aparece un aviso, sin consumir el pergamino ni ocupar un espacio en el libro de hechizos. Los mercaderes tampoco aceptan estos cinco pergaminos para revenderlos.
+- El libro ahora comprueba que el hechizo exista antes de aprenderlo. Si falta en los datos del servidor, el pergamino queda intacto.
+
+### Criaturas y combate
+
+- El Hechicero de Fuego del Salón Elemental ahora lanza Ráfaga ígnea. Antes intentaba usar un hechizo inexistente y perdía el turno.
+- Si una criatura tiene una lista de hechizos incompleta, elige entre los que funcionan. Si ninguno existe y te tiene al lado, puede aprovechar el turno para golpearte. Se mantiene la regla de los mapas sin magia.
+- Los guardias vuelven a evaluar sus ataques cuando se recargan los hechizos. Si conviven guardias anteriores y posteriores a una recarga de NPC, cada uno usa los hechizos de su propia ficha.
+
+### Modo espectador para GM
+
+- Si el personaje que observás también está cerca de tu GM, ahora ves sus hechizos, auras, partículas, diálogos y números de daño o curación en la escena que estás mirando. Los efectos en curso se mantienen al renovar la vista.
+- Al seguir a alguien a otro mapa, cambiar de objetivo con las flechas o volver a tu personaje, el cliente revisa la memoria usada por los gráficos. Si supera el límite, libera las hojas que quedaron atrás y las vuelve a cargar cuando hacen falta.
+
+### Gráficos y mapas
+
+- Renovamos 31 hojas de suelos modernos, entre ellas caminos, pastos, tierra y piedra. Conservan los bordes y las transparencias para encajar con las baldosas vecinas. Los suelos clásicos siguen disponibles en Opciones → Video → Gráficos.
+- La Sierpe y el Demonio ya no desaparecen por instantes al caminar. Quitamos los cuadros vacíos de sus animaciones en gráficos clásicos y modernos.
+- Corregimos el recorte de gráficos en Tundra Marabel, Lagunas Solitarias, Cascadas de Nix y otros mapas, y en las animaciones del Jabalí Salvaje y el Rey Dragón. La parte visible conserva su tamaño y posición.
+- Si se apaga una fogata y se enciende otra en otro lugar, las llamas aparecen en la baldosa correcta aunque siga habiendo la misma cantidad de objetos en el suelo.
+- En Puente Rismont retiramos ocho referencias a un objeto sin ficha ni gráfico. El servidor ya las ignoraba y se conservaron todos los objetos visibles.
+
+### Para quienes administran un servidor
+
+- El comando `/reloadnpcs` conserva las probabilidades de botín que se cargaron al iniciar desde `[DROPSNPC]` en `Server.ini`. Antes, las criaturas nuevas podían volver a los valores originales y dar un botín distinto al de las que ya estaban en el mapa.
+- Se respetan tanto el 0 % y el 100 % como las probabilidades individuales de un objeto que aparece varias veces en la misma ficha. Si editás el archivo de configuración, reiniciá el servidor para aplicar los valores nuevos.
+- Actualizá el servidor y la app a la 1.2.2 para jugar juntos. Quienes ya tienen la app reciben el aviso por el canal habitual de actualizaciones.
+
+### Mantenimiento
+
+- Mejoramos las comprobaciones del archivo de configuración distribuido, de los sonidos de criaturas en Linux y de los 34 colores y estilos del chat. También se verifica que dos altas simultáneas no superen el límite de diez personajes por cuenta.
+
 ## 1.2.1 (2026-12-18)
 
 ### Bots
