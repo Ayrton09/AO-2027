@@ -29,6 +29,11 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 - Si se apaga una fogata y se enciende otra en otro lugar, las llamas aparecen en la baldosa correcta aunque siga habiendo la misma cantidad de objetos en el suelo.
 - En Puente Rismont retiramos ocho referencias a un objeto sin ficha ni gráfico. El servidor ya las ignoraba y se conservaron todos los objetos visibles.
 
+### Actualizaciones de seguridad
+
+- La app de Windows y Linux pasa a Electron 45.8.2, con nuevas versiones de Chromium y Node.js. No tenés que instalarlos por separado. También actualizamos la herramienta que comprueba versiones al armar los instaladores.
+- Los paquetes del servidor incluyen .NET 10.0.16, que corrige problemas de seguridad en el manejo de conexiones y en la lectura de archivos ZIP y datos JSON. Si alojás una partida, actualizá el paquete completo para recibir estas correcciones.
+
 ### Para quienes administran un servidor
 
 - El comando `/reloadnpcs` conserva las probabilidades de botín que se cargaron al iniciar desde `[DROPSNPC]` en `Server.ini`. Antes, las criaturas nuevas podían volver a los valores originales y dar un botín distinto al de las que ya estaban en el mapa.
