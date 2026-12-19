@@ -141,6 +141,20 @@ const ROTAS_EN_EL_ORIGINAL = new Map([['efecto 44', 'el grh 16230 no existe en e
 const rotas = [];      // alcanzables: el jugador ve el hueco
 const muertas = [];    // nadie las usa (y el original tampoco las define)
 let mirados = 0;
+const dimensiones = new Map();
+function tamano(p) {
+  if (!dimensiones.has(p)) {
+    const b = readFileSync(p);
+    dimensiones.set(p, [b.readUInt32BE(16), b.readUInt32BE(20)]);
+  }
+  return dimensiones.get(p);
+}
+// Márgenes del atlas clásico. check-interacciones verifica el destino dibujado en ambas escalas.
+const conMargen = new Map([
+  [696, [178, 256]], [2215, [32, 31]], [21006, [64, 64]],
+  [31788, [48, 35]], [31793, [48, 35]], [31798, [48, 35]], [31803, [48, 33]],
+  [22303, [289, 297]], [22304, [289, 297]], [22305, [289, 297]],
+]);
 
 const verGrh = (idx, quien, alcanzable, vistos = new Set()) => {
   if (!idx) return;                       // 0 = "nada", es válido en la data del original
@@ -157,7 +171,13 @@ const verGrh = (idx, quien, alcanzable, vistos = new Set()) => {
     return;
   }
   if (g.file === undefined) { anotar(`${quien}: el gráfico ${idx} no tiene lámina ni cuadros`); return; }
-  if (!laminas.has(`${g.file}.png`)) anotar(`${quien}: el gráfico ${idx} pide la lámina ${g.file}.png, que no está`);
+  if (!laminas.has(`${g.file}.png`)) { anotar(`${quien}: el gráfico ${idx} pide la lámina ${g.file}.png, que no está`); return; }
+  const [ancho, alto] = tamano(join(A, 'graficos', `${g.file}.png`));
+  if (g.x < 0 || g.y < 0 || g.x + g.w > ancho || g.y + g.h > alto) {
+    const margen = conMargen.get(+idx);
+    if (!margen || Math.min(g.w, ancho - g.x) !== margen[0] || Math.min(g.h, alto - g.y) !== margen[1])
+      anotar(`${quien}: el gráfico ${idx} desborda la lámina ${g.file} de ${ancho}×${alto}`);
+  }
   if (!(g.w > 0 && g.h > 0)) anotar(`${quien}: el gráfico ${idx} mide ${g.w}x${g.h}`);
 };
 
@@ -290,6 +310,20 @@ if (sinDefinir.length) {
   for (const f of sinDefinir) console.error('  ' + f);
   process.exit(1);
 }
+// Cada gráfico de mapa se revisa una sola vez, incluidos los cuadros de animación.
+const deMapas = new Set();
+for (const archivo of readdirSync(A).filter(f => /^map\d+\.json$/.test(f))) {
+  const mapa = leer(archivo);
+  const revisar = idx => {
+    if (!idx || deMapas.has(idx)) return;
+    deMapas.add(idx);
+    verGrh(idx, archivo, true);
+  };
+  for (const fila of mapa.ground) for (const idx of fila) revisar(idx);
+  for (const capa of ['objects', 'decorations', 'roofs', 'objs'])
+    for (const [, , idx] of mapa[capa] || []) revisar(idx);
+}
+console.log(`check-graficos: ${deMapas.size} gráficos distintos en las capas de mapas`);
 if (rotas.length) {
   console.error(`FALLO: ${rotas.length} gráfico(s) que un jugador PUEDE ver no están definidos`);
   for (const f of rotas.slice(0, 40)) console.error('  ' + f);
@@ -322,8 +356,7 @@ if (rotas.length) {
   for (const [f, [cw, ch]] of caja) {
     const p = join(A, 'graficos', `${f}.png`);
     if (!laminas.has(`${f}.png`)) continue;
-    const cab = readFileSync(p).subarray(0, 24);
-    const w = cab.readUInt32BE(16), h = cab.readUInt32BE(20);
+    const [w, h] = tamano(p);
     const usados = Math.min(w, cw + HD) * Math.min(h, ch + HD) * 4;
     total += w * h * 4;
     sobra += w * h * 4 - usados;
@@ -347,7 +380,6 @@ if (rotas.length) {
 {
   const dir = join(A, 'graficos-modernos');
   const indice = existsSync(join(dir, 'indice.json')) ? JSON.parse(readFileSync(join(dir, 'indice.json'), 'utf8')) : {};
-  const tamano = (p) => { const b = readFileSync(p).subarray(0, 24); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   const errores = [];
   for (const [n, k] of Object.entries(indice)) {
     const moderna = join(dir, `${n}.png`), clasica = join(A, 'graficos', `${n}.png`);

@@ -363,6 +363,26 @@ public class ElMercaderComoElOriginalTests : IDisposable
     }
 
     [Fact]
+    public async Task El_pergamino_retirado_no_vuelve_al_mostrador_por_reventa()
+    {
+        const short furor = 1024;
+        var (npc, p, s, t) = TiendaConCliente(Ficha((PocionRoja, 100)) with { TipoItems = GameLimits.TipoItemsCualquiera });
+        p.Inventory[1] = new InventorySlot { ObjIndex = furor, Amount = 1 };
+        int oro = p.Gold;
+        await AbrirTienda(p, s, npc);
+        Assert.Contains(ServerPacketId.CommerceInit, t.Ids());
+        t.Recibidos.Clear();
+
+        await Vender(s, 1, 1);
+
+        Assert.Contains(ServerPacketId.LocaleMsg, t.Ids());
+        Assert.Equal(oro, p.Gold);
+        Assert.Equal(furor, p.Inventory[1].ObjIndex);
+        Assert.Equal(1, p.Inventory[1].Amount);
+        Assert.DoesNotContain(npc.Stock!, slot => slot.ObjIndex == furor);
+    }
+
+    [Fact]
     public async Task Vender_manda_el_inventario_el_oro_y_la_ranura_sin_texto()
     {
         var (npc, p, s, t) = TiendaConCliente(Ficha((PocionRoja, 100)) with { TipoItems = GameLimits.TipoItemsCualquiera });

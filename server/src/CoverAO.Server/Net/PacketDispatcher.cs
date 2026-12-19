@@ -13656,13 +13656,17 @@ public sealed partial class PacketDispatcher
             // pergamino. Es LA PALANCA de la magia: sin esto el spellset queda congelado en el inicial.
             if (obj.IsPergamino)
             {
+                if (obj.PergaminoRetirado || obj.HechizoIndex is <= 0 or > short.MaxValue || _data.Spell(obj.HechizoIndex) is null)
+                {
+                    session.Send(ServerMessages.ConsoleMsg("Este pergamino no está disponible. Lo conservás en tu inventario.", 0));
+                    return;
+                }
                 // Sin maná no se aprende, y el original NO calla: manda el 393 (InvUsuario.bas:1827).
                 if (p.MaxMana <= 0) { session.Send(ServerMessages.LocaleMsg(393)); return; }
                 // LA CLASE DEL PERGAMINO: 84 traen `ClasesProhibidas` y el original no la mira (`AgregarHechizo` sólo pide
                 // maná). Aplicarla es una decisión del autor del 11/12/2026: hay hechizos para todos y otros que no. El GM pasa.
                 if (!p.IsGm && obj.ClassForbidden(p.Class)) { session.Send(ServerMessages.LocaleMsg(265)); return; }
                 short hIndex = (short)obj.HechizoIndex;
-                if (hIndex <= 0) return;
                 // `AgregarHechizo` (modHechizos.bas:230) y, se aprenda o no, el delta de la ranura con lo que quedó
                 // (InvUsuario.bas:1825): con el hechizo ya sabido o sin lugar, la ranura sale igual, sin cambios.
                 if (p.Spells.Skip(1).Take(GameLimits.MaxUserSpells).Contains(hIndex))
@@ -14234,7 +14238,8 @@ public sealed partial class PacketDispatcher
             var mercader = _world.NpcByIndex(p.TradingWith);
             if (mercader is null || DistanciaVB6(p.Pos, mercader.Pos) > DistanciaDeOperar) return;
             var aVender = _data.Obj(inv.ObjIndex);
-            if (aVender is not null && (!mercader.Template.CompraObjeto(aVender.ObjType, inv.ObjIndex)
+            // Lo vendido entra en el mostrador. Evitar que las técnicas retiradas vuelvan a ofrecerse por reventa.
+            if (aVender is not null && (aVender.PergaminoRetirado || !mercader.Template.CompraObjeto(aVender.ObjType, inv.ObjIndex)
                 || (aVender.ObjType == Pasaje && _data.EsPirataDeLaRed(mercader)
                     && mercader.Template.StockItems?.Any(s => s.ObjIndex == inv.ObjIndex) != true)))
             {

@@ -59,7 +59,7 @@ public class SonidoDeCriaturaTests
     public void Las_criaturas_con_la_grafia_rara_igual_suenan()
     {
         var data = LoadOrSkip();
-        var json = System.IO.File.ReadAllText(System.IO.Path.Combine(data.SourceDir!, "npcs.json"));
+        var json = System.IO.File.ReadAllText(System.IO.Path.Combine(data.SourceDir!, "NPCs.json"));
         var doc = System.Text.Json.JsonDocument.Parse(json);
         int comprobadas = 0;
         foreach (var el in doc.RootElement.GetProperty("NPC").EnumerateArray())
@@ -99,7 +99,7 @@ public class SonidoDeCriaturaTests
     public void Cada_clave_va_a_su_campo()
     {
         var data = LoadOrSkip();
-        var json = System.IO.File.ReadAllText(System.IO.Path.Combine(data.SourceDir!, "npcs.json"));
+        var json = System.IO.File.ReadAllText(System.IO.Path.Combine(data.SourceDir!, "NPCs.json"));
         var doc = System.Text.Json.JsonDocument.Parse(json);
         int comprobados = 0;
         foreach (var el in doc.RootElement.GetProperty("NPC").EnumerateArray())

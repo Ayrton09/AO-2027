@@ -284,6 +284,14 @@ public sealed class NpcSystem
     public void Update(long tick, bool pausado = false)
     {
         _tick = tick;
+        // Una recarga reemplaza los diccionarios. Los guardias vivos pueden seguir con su ficha anterior.
+        if (!ReferenceEquals(_fichasVistas, _data.Npcs) || !ReferenceEquals(_hechizosVistos, _data.Spells))
+        {
+            _fichasVistas = _data.Npcs;
+            _hechizosVistos = _data.Spells;
+            _fichaPelea.Clear();
+            _hechizosQueLastiman.Clear();
+        }
         // VENCIMIENTO DE LA PERTENENCIA (VB6 ValidarPermanenciaNpc, MODULO_NPCs.bas:1167, desde el loop
         // principal): al que dejó de golpear su criatura por más del intervalo, se le suelta. Vive adentro del
         // TIMER_AI (mMainLoop.bas:86), así que en pausa no corre.
@@ -694,9 +702,10 @@ public sealed class NpcSystem
         npc.OwnerCharIndex == 0 && npc.FactionEnlist == 0 && npc.FactionConvert == 0
         && FichaPelea(npc.Template);
 
-    /// <summary>La respuesta de <see cref="FichaDeGuardiaQuePelea"/> por ficha, calculada una vez. Sale de la ficha, de
-    /// los hechizos y del ini, que no cambian con el sistema armado; recalcularla por criatura y por vuelta
-    /// recorría los hechizos con LINQ y una clausura nueva, sobre las miles de criaturas del mundo.</summary>
+    private IReadOnlyDictionary<int, NpcInfo>? _fichasVistas;
+    private IReadOnlyDictionary<int, SpellInfo>? _hechizosVistos;
+
+    /// <summary>La respuesta por ficha hasta la próxima recarga, sin recorrer los hechizos en cada vuelta.</summary>
     private bool FichaPelea(NpcInfo ficha)
     {
         if (_fichaPelea.TryGetValue(ficha, out var ya)) return ya;
@@ -736,13 +745,26 @@ public sealed class NpcSystem
     /// <summary>Los hechizos de la ficha que le hacen algo a un jugador: daño, parálisis o inmovilización.</summary>
     private List<int> HechizosQueLastiman(Npc npc)
     {
-        if (_hechizosQueLastiman.TryGetValue(npc.Template.Index, out var ya)) return ya;
+        if (_hechizosQueLastiman.TryGetValue(npc.Template, out var ya)) return ya;
         var lista = (npc.Template.Spells ?? (IReadOnlyList<int>)Array.Empty<int>())
             .Where(id => _data.Spell((short)id) is { } s && Lastima(s)).ToList();
-        _hechizosQueLastiman[npc.Template.Index] = lista;
+        _hechizosQueLastiman[npc.Template] = lista;
         return lista;
     }
-    private readonly Dictionary<int, List<int>> _hechizosQueLastiman = new();
+    private readonly Dictionary<NpcInfo, List<int>> _hechizosQueLastiman = new(ReferenceEqualityComparer.Instance);
+
+    // Ante una referencia caída, sortear entre los válidos. Si no hay ninguno queda el golpe físico disponible.
+    // Se consulta la tabla vigente incluso para criaturas nacidas antes de /RELOADHECHIZOS.
+    private SpellInfo? ElegirHechizo(IReadOnlyList<int> lista)
+    {
+        if (lista.Count == 0) return null;
+        if (_data.Spell(lista[_rng.Next(lista.Count)]) is { } elegido) return elegido;
+        SpellInfo? alternativo = null;
+        int validos = 0;
+        foreach (var id in lista)
+            if (_data.Spell(id) is { } s && _rng.Next(++validos) == 0) alternativo = s;
+        return alternativo;
+    }
 
     /// <summary>¿El guardia va por este jugador? Las guardas de cualquier criatura (vivo, visible, no GM, fuera de
     /// la gracia de entrada, sin una forma que la asuste) y las de la regla: su facción está entre las enemigas del
@@ -1044,9 +1066,9 @@ public sealed class NpcSystem
     /// </summary>
     private void NpcLanzaHechizoSobreNpc(Npc npc, Npc victima)
     {
-        if (npc.Template.Spells is not { Count: > 0 } lista || !IntervaloPermiteAtacar(npc)) return;
-        var spell = _data.Spell((short)lista[_rng.Next(lista.Count)]);
-        if (spell is null) return;
+        if (npc.Template.Spells is not { Count: > 0 } lista || _tick < npc.NextAttackTick) return;
+        var spell = ElegirHechizo(lista);
+        if (spell is null || !IntervaloPermiteAtacar(npc)) return;
         if (spell.SubeHp == 2)
         {
             int dano = spell.MaxHp >= spell.MinHp ? _rng.Next(spell.MinHp, spell.MaxHp + 1) : spell.MinHp;
@@ -1476,13 +1498,12 @@ public sealed class NpcSystem
         // EL MISMO CONTADOR QUE EL GOLPE (VB6 modHechizos.bas:100: `If Not IntervaloPermiteAtacarNpc(...)
         // Then Exit Sub`). Se consume acá y no en el caller, igual que en el original, así que una criatura
         // maga castea O pega en una vuelta, nunca las dos cosas.
-        if (!IntervaloPermiteAtacar(npc)) return false;
+        if (_tick < npc.NextAttackTick) return false;
+        var spell = ElegirHechizo(entre ?? npc.Template.Spells!);
+        if (spell is null || !IntervaloPermiteAtacar(npc)) return false;
         // EL MAPA SIN MAGIA VA DESPUÉS DEL CONTADOR (:106): el hechizo no sale pero el turno se gastó, así que la
         // criatura maga tampoco pega. Donde un GM apagó la magia, la que castea queda inofensiva.
         if (_data.MapNoMagic(player.Pos.Map)) return true;
-        var lista = entre ?? npc.Template.Spells!;
-        var spell = _data.Spell((short)lista[_rng.Next(lista.Count)]);
-        if (spell is null) return false;
 
         var conn = player.Connection;
         if (spell.SubeHp == 1)          // hechizo que CURA (los sacerdotes se curan entre ellos)
@@ -1700,8 +1721,7 @@ public sealed class NpcSystem
     /// que salió no tiene efecto modelable sobre una criatura.</summary>
     private bool FamiliarLanzaSobreCriatura(Npc npc, Npc victima)
     {
-        var lista = npc.Template.Spells!;
-        var spell = _data.Spell((short)lista[_rng.Next(lista.Count)]);
+        var spell = ElegirHechizo(npc.Template.Spells!);
         if (spell is null) return false;
 
         if (spell.IsParalyze || spell.IsImmobilize)

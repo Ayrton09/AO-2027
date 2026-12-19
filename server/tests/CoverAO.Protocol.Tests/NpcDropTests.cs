@@ -82,6 +82,26 @@ public class NpcDropTests
         Assert.Equal(cae, new NpcDrop(976, 1, porcentaje).Cae(new AzarFijo(valor), multiplicador));
     }
 
+    [Fact]
+    public void La_recarga_conserva_los_ajustes_del_arranque_incluso_por_ocurrencia()
+    {
+        var datos = CargarDatos(ServerIni.Desde(IniFile.Parse("""
+            [DROPSNPC]
+            501.414=0
+            501.976=100
+            511.1081=70
+            511.1081.2=2,75
+            """)));
+        var anterior = datos.Npc(501)!;
+        Assert.True(datos.ReloadNpcs() > 0);
+        var nuevo = datos.Npc(501)!;
+        Assert.NotSame(anterior, nuevo);
+        Assert.Equal(0, nuevo.Drops!.Single(d => d.ObjIndex == 414).ProbTirar);
+        Assert.Equal(100, nuevo.Drops!.Single(d => d.ObjIndex == 976).ProbTirar);
+        Assert.Equal(1.5, nuevo.Drops!.Single(d => d.ObjIndex == 578).ProbTirar);
+        Assert.Equal([70, 2.75], datos.Npc(511)!.Drops!.Where(d => d.ObjIndex == 1081).Select(d => d.ProbTirar));
+    }
+
     private sealed class AzarFijo(double valor) : Random
     {
         public override double NextDouble() => valor;

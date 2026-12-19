@@ -175,6 +175,8 @@ public sealed record ObjInfo(short Index, string Name, int ObjType, int MaxModif
 
     /// <summary>Pergamino de hechizo (VB6 otPergaminos=24, Declares.bas:603): al usarlo, un caster aprende HechizoIndex.</summary>
     public bool IsPergamino => ObjType == 24;
+    // Estas técnicas solo admitían Guerrero y Mercenario, dos clases sin maná. Se conservan las copias en circulación.
+    public bool PergaminoRetirado => IsPergamino && Index is 879 or 1024 or 1102 or 1106 or 1119;
     /// <summary>Mineral crudo (VB6 otMinerales=23): se funde en LingoteIndex lingotes (Trabajo.bas DoLingotes).</summary>
     public bool IsMineral => ObjType == 23 && LingoteIndex > 0;
     /// <summary>Cofre de créditos de donador: poción (otPociones=11) con SubTipo 13 que otorga CuantoAumento créditos.</summary>
@@ -616,7 +618,7 @@ public sealed partial class GameData
     /// <summary>Inyecta un hechizo sin cargar el .dat entero (sólo para tests).</summary>
     public void AddSpellForTest(SpellInfo spell)
     {
-        var d = Spells as Dictionary<int, SpellInfo> ?? new Dictionary<int, SpellInfo>(Spells);
+        var d = new Dictionary<int, SpellInfo>(Spells);
         d[spell.Index] = spell;
         Spells = d;
     }
@@ -1111,11 +1113,21 @@ public sealed partial class GameData
     // (guardan la referencia), que es exactamente lo que pasa en el VB6: la recarga afecta a los que nazcan
     // después. Los ítems que ya están en un inventario tampoco cambian de índice, sólo de datos.
 
+    // Las probabilidades activas son las del arranque. /RELOADNPCS solo relee las fichas, sin releer el ini.
+    private IReadOnlyDictionary<(int Npc, int Objeto, int Ocurrencia), double>? _dropsDelInicio;
+
+    private void CargarNpcs(string dir)
+    {
+        var npcs = LoadNpcs(Path.Combine(dir, "NPCs.json"));
+        if (_dropsDelInicio is { Count: > 0 } cambios) AplicarDropsNpc(npcs, cambios);
+        Npcs = npcs;
+    }
+
     /// <summary>Recarga NPCs.json (VB6 CargaNpcsDat).</summary>
     public int ReloadNpcs()
     {
         if (DirDeRecarga is null) return -1;
-        Npcs = LoadNpcs(Path.Combine(DirDeRecarga, "NPCs.json"));
+        CargarNpcs(DirDeRecarga);
         if (_pasajesPorFaccion) ArmarMostradoresDePasajes();
         return Npcs.Count;
     }
@@ -1224,9 +1236,8 @@ public sealed partial class GameData
         data.ShieldMod = mods.GetValueOrDefault("modescudo", new());
         data.LifeMod = mods.GetValueOrDefault("modvida", new());   // MODVIDA: HP que gana por nivel cada clase
         data.Spells = LoadSpells(Path.Combine(dir, "Hechizos.json"));
-        var npcs = LoadNpcs(Path.Combine(dir, "NPCs.json"));
-        if (ini?.DropsNpc is { Count: > 0 } cambios) AplicarDropsNpc(npcs, cambios);
-        data.Npcs = npcs;
+        data._dropsDelInicio = ini?.DropsNpc;
+        data.CargarNpcs(dir);
         data.BlacksmithWeapons = LoadCraftIndices(Path.Combine(dir, "ArmasHerrero.json"), "Arma");
         data.BlacksmithArmors = LoadCraftIndices(Path.Combine(dir, "ArmadurasHerrero.json"), "Armadura");
         data.BlacksmithHelmets = LoadCraftIndices(Path.Combine(dir, "CascosHerrero.json"), "Casco");

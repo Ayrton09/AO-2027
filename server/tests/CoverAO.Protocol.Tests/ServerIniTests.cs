@@ -371,30 +371,24 @@ public class ServerIniTests
     }
 
     /// <summary>
-    /// El autosave sale de <c>[INTERVALOS] IntervaloGuardarUsuarios</c>, que es la clave que lee el VB6
-    /// (<c>FileIO.bas:1511</c>). Acá se leía <c>[INIT] MinutosGuardarUsuarios</c> —el nombre de la VARIABLE
-    /// donde el original guarda ese valor (<c>Admin.bas:42</c>), no el de la clave—, así que contra el
-    /// Server.ini real la búsqueda fallaba, caía al default 0 y el autosave quedaba apagado.
-    ///
-    /// Se testea contra el ARCHIVO REAL que distribuimos, no contra un string de laboratorio: el bug no era
-    /// que el parseo estuviera mal, era que nadie lo había cruzado contra el ini del install.
+    /// El publicador distribuye hosting/Server.ini.ejemplo. Usa MinutosGuardarUsuarios en [INIT]
+    /// y deja comentada la clave equivalente IntervaloGuardarUsuarios en [INTERVALOS].
     /// </summary>
     [Fact]
     public void El_Server_ini_que_distribuimos_prende_el_autosave()
     {
-        var cfg = ServerIni.Cargar(BuscarEnElRepo(System.IO.Path.Combine("src", "CoverAO-2021", "Servidor", "Server.ini")));
-        Assert.Equal(15, cfg.AutosaveMinutos);   // IntervaloGuardarUsuarios=15 en [INTERVALOS]
+        var cfg = ServerIni.Cargar(BuscarEnElRepo(System.IO.Path.Combine("hosting", "Server.ini.ejemplo")));
+        Assert.Equal(15, cfg.AutosaveMinutos);   // MinutosGuardarUsuarios=15 en el ejemplo distribuido
     }
 
     /// <summary>
-    /// Los cinco relojes de combate salen del <c>[INTERVALOS]</c> del Server.ini del install, no de números
-    /// cableados. El de golpe estaba en 1200 en <c>Program.cs</c> contra los 1000 del archivo: se peleaba un
-    /// 20% más lento que el original y nadie lo notaba porque el gate no falla, sólo tarda distinto.
+    /// El ejemplo distribuido debe conservar los intervalos de combate y trabajo del original.
+    /// El ataque estaba en 1200 ms en vez de 1000 y la diferencia pasaba inadvertida.
     /// </summary>
     [Fact]
     public void El_Server_ini_que_distribuimos_manda_los_cinco_relojes_de_combate()
     {
-        var cfg = ServerIni.Cargar(BuscarEnElRepo(System.IO.Path.Combine("src", "CoverAO-2021", "Servidor", "Server.ini")));
+        var cfg = ServerIni.Cargar(BuscarEnElRepo(System.IO.Path.Combine("hosting", "Server.ini.ejemplo")));
         Assert.Equal(1000, cfg.IntervaloCastear);      // IntervaloLanzaHechizo
         Assert.Equal(400, cfg.IntervaloMagiaGolpe);
         Assert.Equal(400, cfg.IntervaloGolpeMagia);

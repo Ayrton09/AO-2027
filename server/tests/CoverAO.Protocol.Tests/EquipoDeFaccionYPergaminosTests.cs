@@ -21,12 +21,20 @@ public class EquipoDeFaccionYPergaminosTests : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _corriendo;
     private readonly PacketDispatcher _dispatcher;
+    private Transporte _transporte = null!;
 
     private sealed class Transporte : ITransport
     {
         public string RemoteEndpoint => "test";
         public ValueTask<int> ReceiveAsync(byte[] buffer, CancellationToken ct) => new(0);
-        public void Send(byte[] data) { }
+        public List<string> Mensajes { get; } = [];
+        public void Send(byte[] data)
+        {
+            if (data[0] != (byte)ServerPacketId.ConsoleMsg) return;
+            var r = new ByteQueueReader(data);
+            r.ReadByte();
+            Mensajes.Add(r.ReadAsciiString());
+        }
         public void Close(string reason) { }
     }
 
@@ -54,7 +62,8 @@ public class EquipoDeFaccionYPergaminosTests : IDisposable
             Class = clase, Race = 1, Gender = 1, FactionStatus = status, Privileges = privilegios,
         };
         p.Inventory[1] = new InventorySlot { ObjIndex = obj, Amount = 1 };
-        var sesion = new ClientSession(new Transporte(), _dispatcher);
+        _transporte = new Transporte();
+        var sesion = new ClientSession(_transporte, _dispatcher);
         sesion.Player = p;
         p.Connection = sesion;
         _world.Add(p);
@@ -147,6 +156,36 @@ public class EquipoDeFaccionYPergaminosTests : IDisposable
         await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
         Assert.Equal(loAprende, p.Spells.Contains((short)saeta.HechizoIndex));
         Assert.Equal(loAprende ? 0 : 1, p.Inventory[1].Amount);
+    }
+
+    [Fact]
+    public void Ningun_mercader_ofrece_tecnicas_retiradas_ni_pergaminos_sin_hechizo()
+    {
+        Assert.NotNull(_datos.Npc(61));
+        foreach (var npc in _datos.Npcs.Values)
+        foreach (var venta in npc.StockItems ?? [])
+        {
+            if (_datos.Obj(venta.ObjIndex) is not { IsPergamino: true } p) continue;
+            Assert.False(p.PergaminoRetirado, $"NPC {npc.Index}, objeto {p.Index}");
+            Assert.NotNull(_datos.Spell(p.HechizoIndex));
+        }
+    }
+
+    [Theory]
+    [InlineData(879)]
+    [InlineData(1024)]
+    [InlineData(1102)]
+    [InlineData(1106)]
+    [InlineData(1119)]
+    public async Task Un_pergamino_retirado_avisa_y_se_conserva(short obj)
+    {
+        var (p, sesion) = Personaje(GameLimits.ClaseGuerrero, Player.StatusCiudadano, obj);
+        p.MaxMana = p.Mana = 0;
+        await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
+        Assert.Equal(obj, p.Inventory[1].ObjIndex);
+        Assert.Equal(1, p.Inventory[1].Amount);
+        Assert.DoesNotContain((short)_datos.Obj(obj)!.HechizoIndex, p.Spells);
+        Assert.Contains(_transporte.Mensajes, m => m.Contains("conservás"));
     }
 
     private static GameData Datos()

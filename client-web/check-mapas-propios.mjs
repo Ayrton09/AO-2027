@@ -33,13 +33,13 @@ function piezas(archivo, patron) {
   const c = piezas('./index.html', /<script type="module">([\s\S]*?)<\/script>/);
   const pedidos = [];
   const ctx = vm.createContext({
-    mapasPropios: new Set(), map: null, currentMap: 1, chars: new Map(), myCharIndex: 0, _marcaDeMapa: 0,
+    mapasPropios: new Set(), map: null, currentMap: 1, espectador: null, chars: new Map(), myCharIndex: 0, _marcaDeMapa: 0,
     dying: new Set(), emisores: new Map(), emisoresApagados: new Set(), cambiosDeBloqueo: new Map(),
     soltarHojasQueNadieUsa() {}, limpiarSuelo() {}, armarBloqueos() {}, mostrarCartelDeMapa() {}, ponerMusica() {}, draw() {},
     // Cada pedido queda colgado hasta que el test lo contesta, para poder elegir el orden en que llegan.
     fetch(url) { return new Promise((ok) => pedidos.push({ url, contestar: (cuerpo) => ok({ ok: true, json: async () => cuerpo }) })); },
   });
-  vm.runInContext([c.constante('urlDelMapa'), c.funcion('recargarSiEsPropio'), c.funcion('loadMap')].join('\n'), ctx);
+  vm.runInContext([c.constante('urlDelMapa'), c.funcion('recargarSiEsPropio'), c.funcion('cambioElMapaVisible'), c.funcion('loadMap')].join('\n'), ctx);
   const correr = (codigo) => vm.runInContext(codigo, ctx);
   const esperar = () => new Promise((r) => setTimeout(r, 0));
 

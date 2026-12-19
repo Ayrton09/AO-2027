@@ -1634,7 +1634,12 @@
     }
     const ground = new Map();      // "x,y" -> {objIndex, amount}  (dropped items, from ObjectCreate/Delete)
     const sueloOrdenado = new WeakMap();
-    function limpiarSuelo() { ground.clear(); sueloOrdenado.delete(ground); }
+    let emisoresDeObjetos = [], emisoresDeObjetosSello = '';
+    function cambioElSuelo() {
+      sueloOrdenado.delete(ground);
+      emisoresDeObjetosSello = '';
+    }
+    function limpiarSuelo() { ground.clear(); cambioElSuelo(); }
     // El grupo de partículas de cada BALDOSA: "x,y" -> grupo (ver `crearGrupo`). Es el `MapData(X, Y).particle_group`
     // del original, y por eso lo comparten los emisores que trae el mapa y los hechizos de área: uno pisa al otro.
     // Se declara ACÁ, con el resto del estado que se tira al cambiar de mapa, y no junto al código que la usa unas
@@ -1940,8 +1945,14 @@
     function dGrh(c2, sheet, g, dx, dy, dw, dh) {
       sheet._uso = _marcaDeMapa;   // la última vez que se dibujó, para saber cuál soltar (ver `soltarHojasQueNadieUsa`)
       const k = escalaDe(sheet);
-      const m = c2.imageSmoothingEnabled && g.w * k > 1 && g.h * k > 1 ? 0.5 : 0;
-      c2.drawImage(sheet, g.x * k + m, g.y * k + m, g.w * k - 2 * m, g.h * k - 2 * m, Math.round(dx), Math.round(dy), dw, dh);
+      // Algunas fichas clásicas incluyen un margen fuera de la hoja. Recortar origen y destino
+      // en la misma proporción, sin mover el ancla calculada con el tamaño lógico del sprite.
+      let w = g.w, h = g.h;
+      if (g.x + w > sheet._ancho) { w = sheet._ancho - g.x; dw *= w / g.w; }
+      if (g.y + h > sheet._alto) { h = sheet._alto - g.y; dh *= h / g.h; }
+      if (w <= 0 || h <= 0) return;
+      const m = c2.imageSmoothingEnabled && w * k > 1 && h * k > 1 ? 0.5 : 0;
+      c2.drawImage(sheet, g.x * k + m, g.y * k + m, w * k - 2 * m, h * k - 2 * m, Math.round(dx), Math.round(dy), dw, dh);
     }
     // Render un GrhIndex estático, escalado+centrado, dentro de un <canvas> chico del DOM (inventario/hotbar).
     // Devuelve false si la hoja aún no cargó (y dispara la carga) → el refresco posterior lo vuelve a pintar.
@@ -2077,7 +2088,9 @@
     function cerrarVistaEspectador(volverALaLista = true) {
       if (!espectador) return;
       const sinPersonaje = espectador.sinPersonaje;
+      const cambioDeMapa = espectador.mapa !== currentMap;
       espectador = null;
+      if (cambioDeMapa) cambioElMapaVisible();
       mostrarControlesEspectador(false);
       buildInv();
       buildSpellList();
@@ -2092,7 +2105,19 @@
 
     /** El personaje de ese número, del mundo propio o del que se observa. El número es único en todo el servidor, así que los
      *  avisos de un instante que el server le reenvía al espectador (golpes, hechizos, diálogos) encuentran a quien va. */
-    function personajeEn(ci) { return chars.get(ci) ?? espectador?.personajes.get(ci); }
+    function personajeEn(ci) { return espectador?.personajes.get(ci) ?? chars.get(ci); }
+
+    // Las dos vistas conservan sus posiciones. Los avisos de un mismo personaje se reflejan en ambas.
+    function enAmbasVistas(ci, actualizar) {
+      const observado = espectador?.personajes.get(ci), propio = chars.get(ci);
+      if (observado) actualizar(observado, espectador.personajes);
+      if (propio && propio !== observado) actualizar(propio, chars);
+    }
+
+    function cambioElMapaVisible() {
+      _marcaDeMapa++;
+      soltarHojasQueNadieUsa();
+    }
 
     function aplicarEscenaEspectador(f) {
       if (!f.objetivo) { cerrarVistaEspectador(); return; }
@@ -2111,6 +2136,7 @@
       }
 
       if (!espectador || espectador.mapa !== f.mapa) {
+        if (f.mapa !== (espectador?.mapa ?? currentMap)) cambioElMapaVisible();
         const vista = { mapa: f.mapa, sinPersonaje, terreno: null, personajes: new Map(), suelo: new Map(),
                         objetivo: espectador?.objetivo, panel: espectador?.panel };
         espectador = vista;
@@ -2183,7 +2209,7 @@
     function loadMap(n) {
       if (n === currentMap && map) return;                                             // already here
       currentMap = n;
-      _marcaDeMapa++; soltarHojasQueNadieUsa();
+      if (!espectador) cambioElMapaVisible();
       for (const ci of [...chars.keys()]) if (ci !== myCharIndex) chars.delete(ci);     // drop other-map entities
       // `emisores` también: su clave es "x,y" SIN el mapa, así que sin vaciarlo la antorcha de una baldosa se
       // encuentra con las partículas a medio vivir de lo que hubiera en esa misma baldosa del mapa anterior. Y
@@ -2473,6 +2499,9 @@
     function guardarHoja(n, hoja, bytes) {
       hoja._bytes = bytes;    // lo que ocupa DECODIFICADA, que es lo que pesa
       hoja._uso = _marcaDeMapa;
+      const k = escalaDe(hoja);
+      hoja._ancho = hoja.naturalWidth / k;
+      hoja._alto = hoja.naturalHeight / k;
       sheets[n] = hoja;
       // EL `loading` SE BORRA AL LLEGAR, no sólo al fallar: quedaba en `true` para siempre y, con la hoja ya
       // soltada, el guardia de `loadSheet` daba media vuelta y no se pedía nunca más.
@@ -5334,7 +5363,7 @@
         // Cambio de bando: el server manda solo el status nuevo, no el tag entero.
         case 'CharStatus': { const c = chars.get(f.charIndex); if (c) c.status = f.status; break; }
         // Borrar el chat que quedo flotando sobre la cabeza (al morir, al warpear, al desconectarse).
-        case 'RemoveCharDialog': { const c = personajeEn(f.charIndex); if (c) { c.chat = null; c.chatAt = 0; } break; }
+        case 'RemoveCharDialog': enAmbasVistas(f.charIndex, c => { c.chat = null; c.chatAt = 0; }); break;
         // Borra TODOS los diálogos: llega al warpear, para no llevarse puestos los del área que dejamos.
         case 'RemoveDialogs': for (const c of chars.values()) { c.chat = null; c.chatAt = 0; } break;
         // Un amigo se desconectó: el server sólo lo emite en ese caso, con mapa/x/y en 0. No hay nada que
@@ -5454,19 +5483,21 @@
         } break; }
         // El brillo del equipo epico (armas legendarias, armaduras doradas, orbes). Tipo: 1 arma, 2 cuerpo,
         // 3 escudo, 4 casco, 6 anillo; aura 0 lo apaga. Se guarda por tipo y el render usa la mayor.
-        case 'AuraToChar': { const c = personajeEn(f.charIndex); if (c) {
-          c.auras = c.auras || {};
-          if (f.aura) c.auras[f.tipo] = f.aura; else delete c.auras[f.tipo];
-        } break; }
+        case 'AuraToChar':
+          enAmbasVistas(f.charIndex, c => {
+            c.auras = c.auras || {};
+            if (f.aura) c.auras[f.tipo] = f.aura; else delete c.auras[f.tipo];
+          });
+          break;
         // x/y van TAMBIÉN adentro del valor. La clave del Map es la cadena "x,y" y el render la partía con
         // `key.split(',').map(Number)` en cada cuadro y en dos bucles distintos: cuatro arrays por ítem tirado
         // por cuadro para volver a los dos números que ya teníamos acá.
         case 'ObjectCreate':
           ground.set(f.x + ',' + f.y, { objIndex: f.objIndex, amount: f.amount, x: f.x, y: f.y });
-          sueloOrdenado.delete(ground);
+          cambioElSuelo();
           break;
         case 'ObjectDelete':
-          if (ground.delete(f.x + ',' + f.y)) sueloOrdenado.delete(ground);
+          if (ground.delete(f.x + ',' + f.y)) cambioElSuelo();
           break;
         // El teleport reubica sin pasar por la cola: lo que venga después no es confirmación de nada.
         // Teleporte a otro mapa. Además de cambiar el mapa hay que CORTAR el deslizamiento en curso: si no,
@@ -5495,7 +5526,7 @@
           saltarA(c, f.x, f.y);   // el server manda: se OBEDECE de una, sin deslizar (ver `saltarA`)
           break;
         }
-        case 'CharacterRemove': { const propio = chars.get(f.charIndex), c = propio ?? espectador?.personajes.get(f.charIndex);
+        case 'CharacterRemove': { const observado = espectador?.personajes.get(f.charIndex), c = observado ?? chars.get(f.charIndex);
           // EL PAQUETE DICE SI HAY FANTASMA. Trae un booleano `Desvanecido` y `HandleCharacterRemove`
           // (Protocol.bas:1822) sólo llama a `CrearFantasma` cuando viene en True; con False el personaje
           // desaparece en el mismo cuadro. El original manda False en un solo caso —al desconectarse, después
@@ -5510,7 +5541,7 @@
           // las piernas y deslizándose mientras se apagaba.
           // Y EL DEL QUE SE OBSERVA, TAMBIÉN (`ReenviarAlEspectador`), con el mapa en que se desvanece: el de la vista no es el propio.
           if (c && f.faded) { podarLoViejo(); c.diedAt = Date.now(); c.attackAt = 0; c.movedAt = 0; c.moveT0 = null;
-            c.mapaDelFantasma = propio ? currentMap : espectador.mapa; dying.set(f.charIndex, c); }
+            c.mapaDelFantasma = observado ? espectador.mapa : currentMap; dying.set(f.charIndex, c); }
           // Al OBSERVADO no se lo saca: la cámara lo sigue, y sin él saltaba a la esquina hasta la foto siguiente.
           chars.delete(f.charIndex); if (espectador && espectador.objetivo !== f.charIndex) espectador.personajes.delete(f.charIndex); break; }
         // EL TAG, EL COLOR Y EL DONADOR (VB6 HandleUpdateTagAndStatus + UpdateTagAndNameChar, TileEngine.bas:990).
@@ -5580,7 +5611,9 @@
         // otro emisor —el /LLUVIA de un GM— el original no dice nada por texto, sólo cambia el clima: callar acá
         // deja las dos rutas fieles.
         case 'RainToggle': raining = f.clima === 1; break;
-        case 'CreateFX': { const c = personajeEn(f.charIndex); if (c) { c.fxAt = Date.now(); c.fxIndex = f.fx; c.fxLoops = f.fxLoops; } break; }  // spell visual FX (fx index → fx.json → grh anim)
+        case 'CreateFX':
+          enAmbasVistas(f.charIndex, c => { c.fxAt = Date.now(); c.fxIndex = f.fx; c.fxLoops = f.fxLoops; });
+          break;
         // Station lists (from double-clicking a workbench / trainer / merchant): show a panel.
         case 'BlacksmithWeapons': showCraft('🔨 Herrería', f.items.map((it) => `${craftBtn(it.objIndex, CLIENT.CraftBlacksmith)} ${esc(itemName(it.objIndex))} · ${mats([[it.iron,'hierro'],[it.silver,'plata'],[it.gold,'oro']])}`), true); break;
         case 'BlacksmithArmors': showCraft('🔨 Herrería', f.items.map((it) => `${craftBtn(it.objIndex, CLIENT.CraftBlacksmith)} ${esc(itemName(it.objIndex))} · ${mats([[it.iron,'hierro'],[it.silver,'plata'],[it.gold,'oro']])}`), false); break;
@@ -5604,9 +5637,7 @@
         // Los modos 2 y 3 comparten formato: `id > 150` sale como "¡N!" y `id <= 0` es un FALLO — y ahí el texto
         // depende de quién falló ("*Fallas*" si sos vos, "*Falla*" si es otro). Nada de esto salía: la cura no
         // mostraba el número, el fallo no se veía y el golpe fuerte no se distinguía del flojo.
-        case 'ChatOverHeadLocale': {
-          const c = personajeEn(f.charIndex);
-          if (!c) break;
+        case 'ChatOverHeadLocale': enAmbasVistas(f.charIndex, (c, personajes) => {
           if (f.modo === 1) {
             const palabras = spellWords && spellWords[f.index];
             if (palabras) { c.chatText = palabras; c.chatColor = COLOR_PALABRAS; c.chatAt = Date.now(); }
@@ -5634,12 +5665,11 @@
             const dicho = f.index === 592 ? FRASE_GUI_592
                                           : (npcsIdx && npcsIdx[f.index] && npcsIdx[f.index].d);
             if (dicho) {
-              for (const otro of chars.values()) if (otro.esNpc && otro !== c) otro.chatAt = 0;
+              for (const otro of personajes.values()) if (otro.esNpc && otro !== c) otro.chatAt = 0;
               c.chatText = dicho; c.chatColor = '#ffffff'; c.chatAt = Date.now();
             }
           }
-          break;
-        }
+        }); break;
 
         // GM invisible: el server avisa por SetInvisible(63) y el web seguía dibujando al personaje.
         case 'SetInvisible': { const c = chars.get(f.charIndex); if (c) c.invisible = f.invisible;
@@ -5787,13 +5817,18 @@
         // veían. Cada paquete agrega UN grupo más (el personaje puede llevar varios: meditar y recibir un
         // hechizo), y el de quitar apaga el primero vivo con ese número (Char_Particle_Group_Remove).
         case 'EfectoCharParticula': {
-          const c = personajeEn(f.charIndex);
-          if (!c) break;
-          c.particula = f.remove ? 0 : f.particle;          // el `.Particula` del original, que mira MakeChar
           if (f.remove) {
-            const g = c.particulas && c.particulas.find((x) => x.id === f.particle && !x.destruir);
-            if (g) quitarGrupo(g);
+            // Puede haber empezado a meditar antes de activar la cámara.
+            enAmbasVistas(f.charIndex, c => {
+              c.particula = 0;
+              const g = c.particulas?.find(x => x.id === f.particle && !x.destruir);
+              if (g) quitarGrupo(g);
+            });
           } else {
+            // Los grupos sólo avanzan al dibujarse. No acumular una segunda simulación en la vista oculta.
+            const c = personajeEn(f.charIndex);
+            if (!c) break;
+            c.particula = f.particle;
             const g = crearGrupo(f.particle, Math.trunc(f.time), SUBIDA_DEL_PERSONAJE);
             if (g) (c.particulas = c.particulas || []).push(g);
           }
@@ -5809,7 +5844,7 @@
           // `ModeChat` y elige la fuente — 7 al hablar, 25 al gritar, 23 en el global, 22 en el privado— y
           // le pasa ESE color a `Char_Dialog_Create`. Acá el globo salía siempre del mismo crema, así que un
           // grito no se distinguía de un susurro.
-          if (c) { c.chatText = f.chat; c.chatColor = colorPorModo(f.mode); c.chatAt = Date.now(); }
+          enAmbasVistas(f.charIndex, otro => { otro.chatText = f.chat; otro.chatColor = colorPorModo(f.mode); otro.chatAt = Date.now(); });
           // EL SALDO DE LA CUENTA lo dice el banquero en su globo al depositar o retirar oro: con eso el panel del oro
           // se mantiene al día sin pedir nada.
           { const m = /Tenés (\d+) monedas de oro en tu cuenta/.exec(f.chat || ''); if (m) { bankGold = +m[1]; if (modalKind === 'bankgold') renderPanelDelOro(); } }
@@ -6420,7 +6455,6 @@
      * corre por frame y `ground` casi nunca cambia; con el mapa 23 en pantalla son 1.170 partículas y recorrer
      * el suelo de nuevo cada vuelta se nota.
      */
-    let emisoresDeObjetos = [], emisoresDeObjetosSello = '';
     let emisoresDe = '';   // de qué mapa son los `emisores` vivos: ver `dibujarParticulas`
     function particulasDelSuelo(suelo = ground) {
       // El sello lleva el tamaño de las DOS tablas que lee, no sólo el del suelo: `objParticulas` y `items`

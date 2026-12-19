@@ -269,6 +269,59 @@ public class LosGuardiasAtacanTests
         Assert.Equal(new WorldPos(Ciudad, 10, 10), guardia.Pos);
     }
 
+    [Fact]
+    public void Dos_plantillas_con_el_mismo_numero_no_comparten_hechizos()
+    {
+        var data = new GameData();
+        data.AddSpellForTest(new SpellInfo(2, "Golpe", 2, 40, 40, 0, 3));
+        data.AddSpellForTest(new SpellInfo(65, "Tornado", 0, 0, 0, 0, 4, Paraliza: 1));
+        var (world, sys, _) = Escena(Guardia(movement: 1, maxHit: 0, hechizos: [2]), data: data);
+        var uno = Jugador(world, "Uno", Player.StatusRepublicano, 10, 11);
+        Correr(sys, 10);
+        Assert.True(uno.Hp < uno.MaxHp);
+        sys.AddSpawn(Guardia(movement: 1, maxHit: 0, hechizos: [65]), new WorldPos(Ciudad, 70, 70), posOrig: true);
+        var dos = Jugador(world, "Dos", Player.StatusRepublicano, 70, 71);
+        Correr(sys, 10);
+        Assert.True(dos.IsParalyzed(_tick));
+        Assert.Equal(dos.MaxHp, dos.Hp);
+    }
+
+    [Fact]
+    public void El_guardia_reconsidera_su_ficha_cuando_cambian_los_hechizos()
+    {
+        var data = new GameData();
+        var (world, sys, _) = Escena(Guardia(movement: 1, maxHit: 0, hechizos: [2]), data: data);
+        var enemigo = Jugador(world, "Otro", Player.StatusRepublicano, 10, 11);
+        Correr(sys, 10);
+        Assert.Equal(enemigo.MaxHp, enemigo.Hp);
+        data.AddSpellForTest(new SpellInfo(2, "Golpe", 2, 40, 40, 0, 3));
+        Correr(sys, 10);
+        Assert.True(enemigo.Hp < enemigo.MaxHp);
+    }
+
+    [Fact]
+    public void El_hechicero_de_fuego_lanza_y_una_ficha_sin_magia_valida_golpea()
+    {
+        var data = GameData.Load();
+        var ficha = data.Npc(512)!;
+        Assert.Equal(94, Assert.Single(ficha.Spells!));
+        Assert.Equal(2, data.Spell(94)!.SubeHp);
+        foreach (var npc in data.Npcs.Values)
+            foreach (int h in npc.Spells ?? []) Assert.NotNull(data.Spell(h));
+
+        var (world, sys, fuego) = Escena(ficha, data: data);
+        fuego.Hostile = true;
+        var enemigo = Jugador(world, "Otro", Player.StatusRepublicano, 10, 11);
+        Correr(sys, 1);
+        Assert.InRange(enemigo.MaxHp - enemigo.Hp, 1, 65);
+        var (mundo, sistema, sinMagia) = Escena(ficha with { Spells = [48], PoderAtaque = 10000 }, data: data);
+        sinMagia.Hostile = true;
+        var blanco = Jugador(mundo, "Blanco", Player.StatusRepublicano, 10, 11);
+        Correr(sistema, 40);
+        Assert.Equal(sinMagia.CharIndex, blanco.AtacadoPorNpc);
+        Assert.True(blanco.Hp < blanco.MaxHp);
+    }
+
     /// <summary>Sin golpe ni un hechizo que lastime —los de Rinkel, los Cazadores y las Torres, cuyo único hechizo es
     /// un buff propio— el guardia se queda como en el original: no persigue a nadie para no hacerle nada.</summary>
     [Fact]

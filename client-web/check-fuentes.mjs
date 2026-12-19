@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
-const IND = join(AQUI, '..', 'CoverAO-2021', 'CoverAO-2021', 'Herramientas', 'Comprensor',
-                 'Descomprimido', 'init', 'fonttypes.ind');
+// Las 34 filas numéricas del fonttypes.ind clásico. La prueba funciona también en una copia limpia.
+const IND = join(AQUI, 'test', 'colores-chat.txt');
 
 // El .ind es `N=~r~g~b~negrita~cursiva` (el primer campo, antes del primer ~, viene vacío).
 const original = new Map();
@@ -24,8 +24,8 @@ for (const linea of readFileSync(IND, 'latin1').split(/\r?\n/)) {
   const campos = m[2].split('~');
   original.set(Number(m[1]), [1, 2, 3, 4, 5].map((k) => Number(campos[k]) || 0));
 }
-if (original.size === 0) {
-  console.error(`check-fuentes: no pude leer ninguna fuente de ${IND}`);
+if (original.size !== 34) {
+  console.error(`check-fuentes: esperaba 34 fuentes en ${IND}`);
   process.exit(1);
 }
 

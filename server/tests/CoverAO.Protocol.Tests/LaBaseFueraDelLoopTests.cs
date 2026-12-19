@@ -38,7 +38,7 @@ public class LaBaseFueraDelLoopTests : IDisposable
     {
         private readonly ManualResetEventSlim _suelto = new(true);
         private volatile string? _frenado;
-        private volatile string? _confirmacionFrenada;
+        private volatile string? _confirmacionFrenada, _otraConfirmacion;
         private volatile bool _llego;
 
         /// <summary>¿La lectura frenada ya llegó a la base? Desde ese momento el personaje está reservado.</summary>
@@ -46,8 +46,8 @@ public class LaBaseFueraDelLoopTests : IDisposable
 
         public void Frenar(string nombre) { _llego = false; _suelto.Reset(); _frenado = nombre; }
         /// <summary>Frena la confirmación del alta de <paramref name="nombre"/> (el "¿existe?" que va detrás del alta).</summary>
-        public void FrenarLaConfirmacion(string nombre) { _llego = false; _suelto.Reset(); _confirmacionFrenada = nombre; }
-        public void Soltar() { _frenado = null; _confirmacionFrenada = null; _suelto.Set(); }
+        public void FrenarLaConfirmacion(string nombre, string? otra = null) { _llego = false; _suelto.Reset(); _confirmacionFrenada = nombre; _otraConfirmacion = otra; }
+        public void Soltar() { _frenado = null; _confirmacionFrenada = _otraConfirmacion = null; _suelto.Set(); }
 
         public FichaDePersonaje? LeerPersonaje(string nombre)
         {
@@ -75,7 +75,8 @@ public class LaBaseFueraDelLoopTests : IDisposable
         public IEnumerable<string> NombresDeCuentas() => real.NombresDeCuentas();
         public bool ExistePersonaje(string nombre)
         {
-            if (string.Equals(nombre, _confirmacionFrenada, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(nombre, _confirmacionFrenada, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(nombre, _otraConfirmacion, StringComparison.OrdinalIgnoreCase))
             {
                 _llego = true;
                 _suelto.Wait(TimeSpan.FromSeconds(20));
@@ -406,8 +407,27 @@ public class LaBaseFueraDelLoopTests : IDisposable
             _db.CreateCharacter(cuenta, n, 1, race: 1, gender: 1, @class: 1, homeland: 1, head: 1);
         _db.EsperarEscriturasPendientes();
 
-        var a = Crear("Diez", "tcp:10.0.0.6:2222");
-        var b = Crear("Once", "tcp:10.0.0.7:2222");
+        // Sin estas barreras a veces uno ya había entrado antes del segundo hash. En ese caso el servidor
+        // rechaza por cuenta ocupada y el test nunca llega a disputar la última plaza en la base.
+        using var leidas = new CountdownEvent(2);
+        _almacen.AlLeerCuenta = _ => { if (!leidas.IsSet) leidas.Signal(); };
+        _almacen.FrenarLaConfirmacion("Diez", "Once");
+        var (a, b, ambasLeidas) = await EnElLoop(() =>
+        {
+            var uno = Crear("Diez", "tcp:10.0.0.6:2222");
+            var otro = Crear("Once", "tcp:10.0.0.7:2222");
+            // Las dos verificaciones se encolaron antes de la barrera y sus resultados vendrán después.
+            var listo = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _loop.Enqueue(() => listo.SetResult(leidas.Wait(TimeSpan.FromSeconds(5))));
+            return (uno, otro, listo.Task);
+        });
+        try
+        {
+            Assert.True(await ambasLeidas, "la cuenta no se leyó dos veces con nueve personajes");
+            Assert.True(await EsperarEnElLoop(() => _world.EstaEntrando("Diez") && _world.EstaEntrando("Once")),
+                "las dos altas no llegaron juntas a la confirmación");
+        }
+        finally { _almacen.AlLeerCuenta = null; _almacen.Soltar(); }
 
         Assert.True(await Esperar(() => a.Carteles().Contains(Limite) || b.Carteles().Contains(Limite)), "ninguno se enteró del tope");
         await Vueltas(5);
