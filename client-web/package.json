@@ -1,6 +1,6 @@
 {
   "name": "coverao-web-client",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "private": true,
   "type": "module",
   "description": "Fase 3 — cliente web de CoverAO (TypeScript). Arranca por el codec del protocolo.",
@@ -11,7 +11,6 @@
     "smoke:cierre": "node ws-close-reason.mjs"
   },
   "devDependencies": {
-    "typescript": "^7.0.2",
-    "typescript-api": "npm:typescript@^5.9.3"
+    "typescript": "^7.1.2"
   }
 }

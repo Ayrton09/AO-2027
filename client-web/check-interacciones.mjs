@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-// La API de TypeScript (createSourceFile) es la de la 5.9: la 7, que arma el cliente, no la trae.
-import ts from 'typescript-api';
+import * as ts from 'typescript/ast/is';
+import { analizarScript } from './test/analizar-script.mjs';
 import { ByteQueueWriter, xorBuffer } from './dist/src/codec/bytequeue.js';
 import { parseLocaleMsg, partesDelMensaje } from './dist/src/protocol/localeSmg.js';
 
 const html = readFileSync(process.argv[2] || new URL('./index.html', import.meta.url), 'utf8');
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
-const ast = ts.createSourceFile('index.js', script, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+const ast = analizarScript('index.js', script);
 const functions = new Map(ast.statements.filter(ts.isFunctionDeclaration).map(n => [n.name.text, n.getText(ast)]));
 function declaration(name) {
   for (const s of ast.statements.filter(ts.isVariableStatement))

@@ -1,6 +1,6 @@
 {
   "name": "coverao-escritorio",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "private": true,
   "description": "AO 2027 para escritorio. El cliente de cada servidor se verifica con la firma del autor.",
   "main": "main.js",
@@ -82,10 +82,10 @@
   "overrides": {
     "fast-uri@^3": "3.1.9",
     "semver@^7": "7.8.6",
-    "minimatch@^9 || ^10 || ^11": "11.0.10",
-    "tar@^7 || ^8": "8.0.4",
+    "minimatch@^9 || ^10 || ^11": "11.0.20",
+    "tar@^7 || ^8": "8.1.12",
     "cross-spawn@^7": "7.1.2",
-    "undici@^6": "6.29.1",
-    "undici@^7": "7.30.2"
+    "undici@^6": "6.29.2",
+    "undici@^7": "7.30.5"
   }
 }

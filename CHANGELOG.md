@@ -2,6 +2,24 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.3 (2026-12-21)
+
+### Cómo actualizar
+
+- Esta versión es de mantenimiento. Conservás tus personajes y tu progreso. Las reglas de combate, los drops y el comportamiento de los bots siguen igual.
+
+- **Si jugás en Windows o Linux**, cerrá y volvé a abrir la app para recibir el aviso de actualización firmado. El cliente y el servidor tienen que estar en la misma versión. Si el servidor sigue en la 1.2.2, esperá a que el administrador lo actualice antes de entrar con la 1.2.3.
+- **Si alojás una partida**, hacé una copia de seguridad, detené el servidor y actualizalo a la 1.2.3 conservando Server.ini y la carpeta data. No hace falta convertir la base de datos.
+
+### Servidor
+
+- Actualizamos los componentes de registro de eventos e inyección de dependencias de Microsoft de la 10.0.0 a la 10.0.16. Así quedan alineados con el entorno .NET 10 LTS que incluyen los paquetes para Windows y Linux. Si usás el servidor portable, ya viene con todo lo necesario.
+
+### Cliente y herramientas de compilación
+
+- Actualizamos las bibliotecas que usa el empaquetador para descargar, extraer y preparar los archivos de la aplicación. El cliente sigue usando Electron 45.8.2.
+- Pasamos de TypeScript 7.0.2 a 7.1.2. Adaptamos los controles de interacciones y mapas propios para que analicen el código con la misma versión que lo compila. Pudimos retirar la segunda copia de TypeScript 5.9.3 que necesitaban esos controles.
+
 ## 1.2.2 (2026-12-19)
 
 ### Pergaminos del Guerrero

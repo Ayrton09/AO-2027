@@ -8,12 +8,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import ts from 'typescript-api';
+import * as ts from 'typescript/ast/is';
+import { analizarScript } from './test/analizar-script.mjs';
 
 function piezas(archivo, patron) {
   const html = readFileSync(new URL(archivo, import.meta.url), 'utf8');
   const script = html.match(patron)[1];
-  const ast = ts.createSourceFile(archivo + '.js', script, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const ast = analizarScript(archivo + '.js', script);
   const funcion = (nombre) => {
     const f = ast.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === nombre);
     assert.ok(f, `falta la función ${nombre} en ${archivo}`);
@@ -29,8 +30,8 @@ function piezas(archivo, patron) {
 }
 
 // ── EL CLIENTE ───────────────────────────────────────────────────────────────────────────────────────────
+const c = piezas('./index.html', /<script type="module">([\s\S]*?)<\/script>/);
 {
-  const c = piezas('./index.html', /<script type="module">([\s\S]*?)<\/script>/);
   const pedidos = [];
   const ctx = vm.createContext({
     mapasPropios: new Set(), map: null, currentMap: 1, espectador: null, chars: new Map(), myCharIndex: 0, _marcaDeMapa: 0,
@@ -118,7 +119,7 @@ function piezas(archivo, patron) {
   const rangos = (texto) => JSON.stringify([...texto.matchAll(/(\d+), (\d+)/g)].map((r) => [+r[1], +r[2]]));
   const delEditor = rangos(e.constante('RANGOS_DE_AGUA'));
   assert.equal(delEditor, '[[1505,1520],[5665,5680],[13547,13562]]');
-  assert.equal(rangos(piezas('./index.html', /<script type="module">([\s\S]*?)<\/script>/).constante('RANGOS_DE_AGUA')), delEditor);
+  assert.equal(rangos(c.constante('RANGOS_DE_AGUA')), delEditor);
   assert.equal(rangos(readFileSync(new URL('./tools/mapas/aplicar-mapa.mjs', import.meta.url), 'utf8').match(/const RANGOS_DE_AGUA = (.*);/)[1]), delEditor);
   assert.equal(rangos(readFileSync(new URL('../server/src/CoverAO.Server/Data/MapasPropios.cs', import.meta.url), 'utf8').match(/RangosDeAgua = \{(.*)\};/)[1]), delEditor);
 
