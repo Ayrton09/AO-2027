@@ -26,7 +26,11 @@
 | **Windows** | [Instalador](https://github.com/Ayrton09/AO-2027/releases/latest/download/CoverAO-Setup.exe) | Ejecutá el instalador y abrí la app. |
 | **Linux** | [AppImage](https://github.com/Ayrton09/AO-2027/releases/latest/download/CoverAO-x86_64.AppImage) | Dale permiso de ejecución y abrí el archivo. |
 
-Abrí **Servidores** en el menú, agregá la dirección que te pasó quien hostea y entrá. Si el servidor corre en tu propia PC con la configuración de fábrica, usá `http://localhost:7669/`. Al abrir la dirección desde el navegador vas a ver la página de descarga.
+En **Jugar → Servidores públicos** podés ver los servidores aprobados, consultar su estado y guardar los que te interesen. Al abrir la pestaña, la app descarga el directorio desde GitHub y consulta cada servidor directamente. Cada uno recibe tu conexión y puede ver tu IP. La lista de tus guardados queda en tu PC.
+
+En **Jugar → Mis servidores** también podés agregar una dirección a mano. Si el servidor corre en tu PC con la configuración de fábrica, usá `http://localhost:7669/`. Al abrir la dirección desde el navegador vas a ver la página de descarga.
+
+Para [pedir el alta, cambio o baja de tu servidor](https://github.com/Ayrton09/AO-2027/issues/new?template=servidor.md), indicá el nombre y la URL pública HTTPS con dominio. El equipo revisa cada solicitud, verifica la autorización del administrador, la dirección pública y la respuesta del juego antes de editar [servidores.json](servidores.json) en `main`. El archivo admite hasta 32 entradas como `{"nombre":"Reino Norte","direccion":"https://ao.example.org/"}` dentro de la lista. Los cambios aparecen al actualizar el directorio una vez que GitHub renueva su caché.
 
 La app busca **actualizaciones firmadas** en este repositorio cada vez que la abrís.
 

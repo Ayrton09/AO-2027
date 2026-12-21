@@ -6,6 +6,29 @@ const estadoServidor = require('./estado-servidor');
 const fuente = fs.readFileSync(require.resolve('./main.js'), 'utf8');
 
 async function probar() {
+  const leer = (lista) => estadoServidor.directorio({
+    pedir: async (url, opciones) => {
+      assert.equal(url, 'https://raw.githubusercontent.com/Ayrton09/AO-2027/main/servidores.json');
+      assert.equal(opciones.redirect, 'error');
+      assert.equal(opciones.credentials, 'omit');
+      return { ok: true };
+    },
+    leerJson: async () => lista, esperaMs: 500,
+  });
+  const entradas = [
+    'https://AO.example.org:7669/mundo', 'https://ao.example.org:7669/mundo/',
+    'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://ao.local',
+    'http://ao.example.org', 'https://usuario:clave@ao.example.org', 'file:///tmp',
+    'https://ao.example.org/?token=prueba', 'https://ao.example.org/#privado',
+  ].map(direccion => ({ direccion, nombre: ' Reino  Norte ' }));
+  assert.deepEqual(await leer([...entradas, null, {}]), [
+    { direccion: 'https://ao.example.org:7669/mundo/', nombreDelServer: 'Reino Norte' },
+  ]);
+  assert.deepEqual(await leer([]), []);
+  await assert.rejects(leer({}), /inválido/);
+  await assert.rejects(leer([null]), /válidas/);
+  await assert.rejects(leer(Array(33).fill(entradas[0])), /inválido/);
+  await assert.rejects(estadoServidor.directorio({ pedir: async () => ({ ok: false }), esperaMs: 500 }), /disponible/);
   let modo = 'encendido';
   const config = { version: '1.0.31', wsPort: 7667, nombre: 'Reino de prueba' };
   const server = http.createServer((req, res) => {

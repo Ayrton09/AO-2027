@@ -107,7 +107,7 @@ function normalizar(texto) {
 
 let config = leerConfig();
 // LA LISTA DE SERVERS (el autor, 03/10: "si alguien me pasa una IP yo pueda entrar y fue"). Se agregan por dirección y quedan
-// guardados; no hay un central que los liste. El server elegido antes de la lista entra como el primero.
+// guardados aparte del directorio público. El server elegido antes de la lista entra como el primero.
 // De cada server se guarda la dirección y el nombre que mandó él; el que le ponía el jugador (`nombre`, de antes) se descarta.
 config.servidores = Array.isArray(config.servidores)
   ? config.servidores.filter((s) => normalizar(s?.direccion)).map((s) => ({
@@ -588,13 +588,17 @@ delMenu('actualizacion', () => !!lista);
 
 delMenu('actualizar-ahora', () => { if (!instalar(true)) return false; app.quit(); return true; });
 
-delMenu('listar', () => ({ servidores: config.servidores, ultimo: config.servidor ?? null, porDefecto: SERVIDOR_POR_DEFECTO }));
+delMenu('listar', () => ({ servidores: config.servidores, ultimo: config.servidor ?? null, porDefecto: SERVIDOR_POR_DEFECTO, version: app.getVersion() }));
+delMenu('directorio', () => estadoServidor.directorio({
+  pedir: fetch, leerJson: jsonConTope, esperaMs: ESPERA_DE_LA_CONSULTA_MS,
+}));
 
-// Se agrega sólo la dirección: el nombre lo manda el server (ver nombreValido) y se guarda al consultarlo.
-delMenu('agregar', (_e, texto) => {
+// Al guardar desde el directorio se conserva el nombre incluso si está apagado.
+delMenu('agregar', (_e, texto, nombre) => {
   const direccion = normalizar(texto);
   if (!direccion) return { error: 'Esa dirección no es válida. Probá con algo como localhost:7669 o https://mi-server.com.' };
-  if (!config.servidores.some((s) => s.direccion === direccion)) config.servidores.push({ direccion });
+  if (!config.servidores.some((s) => s.direccion === direccion))
+    config.servidores.push({ direccion, nombreDelServer: nombreValido(nombre) });
   guardarConfig(config);
   return { direccion };
 });

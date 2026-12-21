@@ -2,6 +2,20 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.4 (2026-12-21)
+
+### Elegí dónde jugar
+
+- En **Jugar → Servidores públicos** podés buscar partida sin pedir una IP. Cada fila muestra el nombre, la dirección, la versión y el tiempo de respuesta. Si el servidor comparte su actividad, también ves cuántos jugadores hay y podés abrir el Top.
+- La luz roja indica que el servidor no responde. Conserva su nombre. Si está en línea pero usa otra versión, ves cuál tenés instalada y el botón Entrar queda deshabilitado.
+- Usá **Guardar** para agregar un servidor a **Mis servidores**. Ahí también podés seguir entrando por IP o por red local, incluso si el directorio no está disponible.
+
+### Cómo funciona el directorio
+
+- Al abrir la pestaña pública, el cliente descarga la lista de GitHub y consulta directamente los servidores publicados. Cada servidor puede ver tu IP. Tus direcciones guardadas siguen en tu PC.
+- La lista comienza vacía. Si administrás un servidor, podés pedir el alta, cambio o baja desde Issues en Ayrton09/AO-2027. Una vez aprobado el cambio, usá **Actualizar** para ver la lista nueva sin reinstalar la app.
+- Para jugar, actualizá el cliente y el servidor a la 1.2.4. Se conservan los personajes y la configuración.
+
 ## 1.2.3 (2026-12-21)
 
 ### Cómo actualizar

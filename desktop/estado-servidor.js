@@ -43,4 +43,29 @@ function recordarNombre(servidor, estado) {
   return true;
 }
 
-module.exports = { NO_DISPONIBLE, nombreValido, esConfigDelJuego, consultarEstado, recordarNombre };
+// La lista la mantiene el proyecto. El menú nunca elige la URL de descarga.
+async function directorio({ pedir, leerJson, esperaMs }) {
+  const r = await pedir('https://raw.githubusercontent.com/Ayrton09/AO-2027/main/servidores.json', {
+    cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(esperaMs),
+  });
+  if (!r.ok) { await r.body?.cancel(); throw new Error('Directorio no disponible'); }
+  const lista = await leerJson(r);
+  if (!Array.isArray(lista) || lista.length > 32) throw new Error('Directorio inválido');
+  const unicos = new Map();
+  for (const entrada of lista) {
+    const nombre = nombreValido(entrada?.nombre);
+    const dir = entrada?.direccion;
+    if (!nombre || typeof dir !== 'string' || dir.length > 300 || /[\s?#\\@]/.test(dir)) continue;
+    let u;
+    try { u = new URL(dir); } catch { continue; }
+    // Sólo dominios HTTPS públicos revisados. Las IP y redes privadas se agregan a mano.
+    if (u.protocol !== 'https:' || !/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(u.hostname)
+        || /\.(localhost|local|internal|lan|home|test|invalid|example|arpa)$/.test(u.hostname)) continue;
+    const direccion = u.href.endsWith('/') ? u.href : u.href + '/';
+    if (!unicos.has(direccion)) unicos.set(direccion, { direccion, nombreDelServer: nombre });
+  }
+  if (lista.length && !unicos.size) throw new Error('Sin entradas válidas');
+  return [...unicos.values()];
+}
+
+module.exports = { NO_DISPONIBLE, nombreValido, esConfigDelJuego, consultarEstado, recordarNombre, directorio };
