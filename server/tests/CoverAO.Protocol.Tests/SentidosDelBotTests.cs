@@ -274,6 +274,8 @@ public class SentidosDelBotTests
         Assert.Null(s.BotinMasCercano(_ => true));
 
         s.Recibir(ServerMessages.ObjectCreate(52, 50, 461, 3));
+        Assert.Null(s.BotinMasCercano((obj, cantidad) => cantidad < 3));
+        Assert.NotNull(s.BotinMasCercano((obj, cantidad) => obj == 461 && cantidad == 3));
         var botin = s.BotinMasCercano(_ => true);
         Assert.NotNull(botin);
         Assert.Equal(((byte)52, (byte)50), botin!.Value.Donde);

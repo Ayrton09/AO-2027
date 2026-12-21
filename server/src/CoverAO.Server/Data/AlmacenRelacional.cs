@@ -597,21 +597,21 @@ public abstract class AlmacenRelacional : IAlmacen, IDisposable
     }
 
     public IReadOnlyList<ObjetoEnElSuelo> LeerSuelo()
-        => Leer("SELECT mapa, x, y, objeto, cantidad FROM suelo ORDER BY mapa, x, y",
+        => Leer("SELECT mapa, x, y, objeto, cantidad, botin_npc_desde FROM suelo ORDER BY mapa, x, y",
             r => new ObjetoEnElSuelo(new WorldPos((short)Entero(r, 0), (byte)Entero(r, 1), (byte)Entero(r, 2)),
-                (short)Entero(r, 3), (short)Entero(r, 4)));
+                (short)Entero(r, 3), (short)Entero(r, 4)) { BotinNpcDesde = Entero(r, 5) });
 
     public void GuardarSuelo(IReadOnlyList<ObjetoEnElSuelo> suelo) => EnTransaccion(tx => EscribirSuelo(suelo, tx));
 
     public void GuardarBaldosas(IReadOnlyList<ObjetoEnElSuelo> baldosas) => EnTransaccion(tx =>
     {
         using var borrar = Comando("DELETE FROM suelo WHERE mapa = @m AND x = @x AND y = @y", tx);
-        using var poner = Comando("INSERT INTO suelo (mapa, x, y, objeto, cantidad) VALUES (@m, @x, @y, @o, @c)", tx);
+        using var poner = Comando("INSERT INTO suelo (mapa, x, y, objeto, cantidad, botin_npc_desde) VALUES (@m, @x, @y, @o, @c, @desde)", tx);
         foreach (var b in baldosas)
         {
             Valores(borrar, ("@m", b.Posicion.Map), ("@x", b.Posicion.X), ("@y", b.Posicion.Y)).ExecuteNonQuery();
             if (b.Objeto > 0 && b.Cantidad > 0)
-                Valores(poner, ("@m", b.Posicion.Map), ("@x", b.Posicion.X), ("@y", b.Posicion.Y), ("@o", b.Objeto), ("@c", b.Cantidad))
+                Valores(poner, ("@m", b.Posicion.Map), ("@x", b.Posicion.X), ("@y", b.Posicion.Y), ("@o", b.Objeto), ("@c", b.Cantidad), ("@desde", b.BotinNpcDesde))
                     .ExecuteNonQuery();
         }
     });
@@ -630,9 +630,9 @@ public abstract class AlmacenRelacional : IAlmacen, IDisposable
     private void EscribirSuelo(IReadOnlyList<ObjetoEnElSuelo> suelo, DbTransaction tx)
     {
         using (var c = Comando("DELETE FROM suelo", tx)) c.ExecuteNonQuery();
-        using var fila = Comando("INSERT INTO suelo (mapa, x, y, objeto, cantidad) VALUES (@m, @x, @y, @o, @c)", tx);
+        using var fila = Comando("INSERT INTO suelo (mapa, x, y, objeto, cantidad, botin_npc_desde) VALUES (@m, @x, @y, @o, @c, @desde)", tx);
         foreach (var o in suelo)
-            Valores(fila, ("@m", o.Posicion.Map), ("@x", o.Posicion.X), ("@y", o.Posicion.Y), ("@o", o.Objeto), ("@c", o.Cantidad))
+            Valores(fila, ("@m", o.Posicion.Map), ("@x", o.Posicion.X), ("@y", o.Posicion.Y), ("@o", o.Objeto), ("@c", o.Cantidad), ("@desde", o.BotinNpcDesde))
                 .ExecuteNonQuery();
     }
 
@@ -758,7 +758,12 @@ public abstract class AlmacenRelacional : IAlmacen, IDisposable
         EscribirClanes(JsonDelMundo.Clanes(Guardado("guilds")), tx);
         EscribirRechazos(JsonDelMundo.Rechazos(Guardado("rechazos-de-clan")), tx);
         EscribirCasillas(JsonDelMundo.Correo(Guardado("mailboxes")), tx);
-        EscribirSuelo(JsonDelMundo.Suelo(Guardado("suelo")), tx);
+        // La migración 002 todavía no tiene la columna de origen de la 011.
+        // El suelo de la versión 1 no distingue objetos de jugadores y se conserva entero.
+        using (var fila = Comando("INSERT INTO suelo (mapa, x, y, objeto, cantidad) VALUES (@m, @x, @y, @o, @c)", tx))
+            foreach (var o in JsonDelMundo.Suelo(Guardado("suelo")))
+                Valores(fila, ("@m", o.Posicion.Map), ("@x", o.Posicion.X), ("@y", o.Posicion.Y), ("@o", o.Objeto), ("@c", o.Cantidad))
+                    .ExecuteNonQuery();
         EscribirLlaves(JsonDelMundo.Llaves(Guardado("propiedades")), tx);
         EscribirRecord(JsonDelMundo.Record(Guardado("record")), tx);
         using (var c = Comando("DROP TABLE mundo_json", tx)) c.ExecuteNonQuery();

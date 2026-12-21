@@ -20,6 +20,7 @@ public sealed partial class Bot
     {
         if (datos.Obj(obj) is not { } o) return 0;
         if (o.Value > 0) return o.Value;
+        if (MaterialDeTransformacion(o)) return Math.Max(ValorParaSubastar, o.ValorBattle);
         // LO DEL CARPINTERO, por la leña: ver `ValorDeCarpinteria`.
         if (EsDeCarpinteriaParaVender(datos, obj)) return ValorDeCarpinteria(datos, obj);
         // LAS PRENDAS DEL SASTRE, por las pieles: ver `ValorDeSastreria`.
@@ -350,6 +351,7 @@ public sealed partial class Bot
 
     private int CantidadParaSubastar(SentidosDelBot s, short obj, int cantidad)
     {
+        if (MaterialDeTransformacion(_entorno.Datos.Obj(obj))) return LoteDeMaterial(_clase, cantidad);
         if (_clase == ClaseMinero && EsLingote(obj)) return cantidad < 10 ? 0 : Math.Min(LingotesPorLote, cantidad);
         if (EsCarpinteriaParaVender(obj) && _entorno.Datos.Obj(obj) is { } carpinteria)
             return cantidad >= CuantasPorLote(carpinteria) ? CuantasPorLote(carpinteria) : 0;

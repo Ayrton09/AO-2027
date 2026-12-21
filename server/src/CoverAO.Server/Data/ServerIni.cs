@@ -297,7 +297,7 @@ public sealed class ServerIni
         "IdleLimit", "LimiteConexionesPorIp", "LogDias", "MaxPaquetesPorSegundo", "TrampasParaBanear", "TrampasParaEchar",
 "CuentasNuevasPorIp", "DestinoDeLosPortales", "MaxPersonajesPorIp", "MaxUsers", "MetamorfosisDelDruida", "MinutosBackup", "MinutosDeClima", "MinutosDelDia",
         "MinutosGuardarUsuarios", "MsEntreConsultas", "VolverAlHogarAlMorir", "MsEntreMensajes", "NavegacionParaCruzar", "Oro",
-        "MinutosDeFogata", "OrigenesPermitidos", "ProxyDeConfianza", "OroAlSubirNivel", "OroQueSeCaeAlMorir", "VidaInicial", "PaginaPublica", "PasesDeRinkel", "PasajesPorFaccion", "PersistirSuelo",
+        "MinutosDeFogata", "OrigenesPermitidos", "ProxyDeConfianza", "OroAlSubirNivel", "OroQueSeCaeAlMorir", "VidaInicial", "PaginaPublica", "PasesDeRinkel", "PasajesPorFaccion", "PersistirSuelo", "MinutosBotinNPC",
         "SoloEscritorio", "DescargaEscritorio", "BuscarActualizaciones",
         "LluviaBajoTecho", "PorcentajeLluvia", "EditorDeMapas",
         "ModoEspectador", "PrestamoDelBanco", "PuedeCrearPersonajes", "PuertoWebSocketPublico", "QuitarEquipoNovato", "RafagaDeConsultas",
@@ -669,6 +669,7 @@ public sealed class ServerIni
     /// real igual — en una beta el server se reinicia para actualizarlo, y cada reinicio le borra a la gente
     /// su mochila. Por eso está acá y no cableado: quien hostea decide.</summary>
     public bool PersistirSuelo { get; private set; }
+    public int MinutosBotinNPC { get; private set; } = 60;
 
     /// <summary>
     /// REGLA DE LA CASA — <c>MinutosDeFogata</c> (default 0 = como el original). Cuántos minutos dura prendida
@@ -1502,6 +1503,7 @@ public sealed class ServerIni
         }
         cfg.NivelMinimoPorMapa = minimos;
         cfg.PersistirSuelo = ini.GetInt("INIT", "PersistirSuelo", 0) != 0;
+        cfg.MinutosBotinNPC = Math.Max(0, ini.GetInt("INIT", "MinutosBotinNPC", 60));
         cfg.MinutosDeFogata = Math.Max(0, ini.GetInt("INIT", "MinutosDeFogata", 0));
         cfg.Centinela = ini.GetInt("INIT", "Centinela", 0) != 0;
         cfg.FamiliarBusca = ini.GetInt("INIT", "FamiliarBusca", 0) != 0;

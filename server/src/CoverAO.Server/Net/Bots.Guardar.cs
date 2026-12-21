@@ -84,7 +84,8 @@ public sealed partial class Bot
     /// <summary>Lo que se queda en la mochila aunque sea de lo que se guarda: lo que va a la subasta, lo que produce el oficio para venderlo
     /// y las herramientas del oficio.</summary>
     private bool QuedaEnLaMochila(SentidosDelBot sentidos, short obj) =>
-        EsHerramientaDeSuOficio(obj) || ParaPublicar(sentidos, obj) || (EsProduccionMetalurgica(obj) && !GuardaLoDelOficio(sentidos, obj))
+        (_clase == ClaseDruida && MaterialDeTransformacion(_entorno.Datos.Obj(obj)))
+        || EsHerramientaDeSuOficio(obj) || ParaPublicar(sentidos, obj) || (EsProduccionMetalurgica(obj) && !GuardaLoDelOficio(sentidos, obj))
         || EsCosturaParaElMercader(obj) || _comprados.Contains(obj);
 
     /// <summary>Lo que se pone el que tira con arco: el arco en vez del arma de mano.</summary>

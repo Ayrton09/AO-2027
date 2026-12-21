@@ -3366,6 +3366,7 @@ public sealed partial class Bot
         var peligros = LoQueLoHaceHuirALaVista(sentidos);
         short mapa = sentidos.Mapa;
         long ahora = Environment.TickCount64;
+        bool SePuedeLevantar(short obj, short cantidad) => ConvieneLevantar(obj, sentidos, cantidad);
         if (sentidos.BotinMasCercano(SePuedeLevantar, baldosa => !SigueSinServir(_nadaQueHacerAca, (mapa, baldosa.X, baldosa.Y), ahora)
                                                                   && !ArrimaAlPeligroAlBotin(yo, baldosa, peligros),
                                     esOro: obj => _entorno.Datos.Obj(obj)?.IsGold == true,
@@ -3386,7 +3387,9 @@ public sealed partial class Bot
             if (dx == 0 && dy == 0)
             {
                 llego = true;
-                queHabia = sentidos.EnElPiso(botin.Donde);
+                var actual = sentidos.MontonEnElPiso(botin.Donde);
+                if (sentidos.Mapa != mapa || !SePuedeLevantar(actual.Obj, actual.Cantidad)) return false;
+                queHabia = actual.Obj;
                 transporte.Mandar(Paquete(ClientPacketId.PickUp, _ => { }));
                 await Task.Delay(_rng.Next(400, 900), ct);
                 hayAhora = sentidos.EnElPiso(botin.Donde);
@@ -3421,8 +3424,54 @@ public sealed partial class Bot
     /// agachaba, no levantaba nada, y volvía a empezar. Medido: ocho bots con oro en CERO después de nueve
     /// minutos, porque ninguno llegó nunca a un botín de verdad.</para>
     /// </summary>
-    private bool SePuedeLevantar(short obj) => obj > 0 && SeLevantaDelPiso(_entorno.Datos.Obj(obj)) && !_loQueTiro.Contains(obj)
-                                               && !NoValeLaPenaLevantarlo(obj);
+    internal bool ConvieneLevantar(short obj, SentidosDelBot s, short cantidad = 1)
+    {
+        if (obj <= 0 || _loQueTiro.Contains(obj) || _entorno.Datos.Obj(obj) is not { } o || !SeLevantaDelPiso(o)) return false;
+        if (o.IsMagicItem && o.Value == 0)
+        {
+            int valor = PuntajeMagico(o, _clase);
+            if (cantidad != 1 || valor == 0 || _noSeLoPone.Contains(obj) || !LoPuedeUsar(o, s.Nivel)) return false;
+            return s.CuantoTiene(i => _entorno.Datos.Obj(i) is { IsMagicItem: true } otro
+                && !_noSeLoPone.Contains(i) && LoPuedeUsar(otro, s.Nivel) && PuntajeMagico(otro, _clase) >= valor) == 0;
+        }
+        if (MaterialDeTransformacion(o))
+            return SePuedeRepublicar(obj) && !_publicadas.Contains(obj)
+                && cantidad > 0 && cantidad + s.CuantoTiene(i => i == obj) <= TopeDeMaterial(_clase)
+                && s.RanurasOcupadas().Count < GameLimits.MaxInventorySlots - 2;
+        return !NoValeLaPenaLevantarlo(obj);
+    }
+
+    internal byte? MagicoParaPoner(SentidosDelBot s) => MejorParaPoner(s, o => o.IsMagicItem);
+
+    // El nombre del anillo no siempre coincide con lo que sube. El del Bardo suma Tácticas.
+    public static int PuntajeMagico(ObjInfo o, byte clase)
+    {
+        if (!o.IsMagicItem || o.CuantoAumento <= 0) return 0;
+        int prioridad = o.EfectoMagico switch
+        {
+            2 when o.QueAtributo == GameLimits.AttrAgilidad => 4,
+            2 when o.QueAtributo == GameLimits.AttrFuerza => 3,
+            2 when o.QueAtributo == GameLimits.AttrCarisma => clase is ClaseDruida or GameLimits.ClaseBardo ? 3 : 1,
+            3 when o.QueSkill == GameLimits.SkillTacticas => 2,
+            3 when o.QueSkill == GameLimits.SkillMagia && clase is GameLimits.ClaseMago or GameLimits.ClaseClerigo
+                or GameLimits.ClaseNigromante or GameLimits.ClaseBardo or ClaseDruida => 5,
+            3 when o.QueSkill == GameLimits.SkillMineria && clase == ClaseMinero => 5,
+            3 when o.QueSkill == GameLimits.SkillTalar && clase == ClaseLenador => 5,
+            3 when o.QueSkill == GameLimits.SkillArmas && clase is GameLimits.ClaseGuerrero or GameLimits.ClasePaladin
+                or GameLimits.ClaseAsesino or GameLimits.ClaseMercenario => 4,
+            3 when o.QueSkill == GameLimits.SkillWrestling && clase == GameLimits.ClaseGladiador => 4,
+            6 when Combat.BonoDelItemMagico(o, true) > 0 => 5,
+            _ => 0,
+        };
+        return prioridad == 0 ? 0 : prioridad * 100 + Math.Min(o.CuantoAumento, 99);
+    }
+
+    public static bool MaterialDeTransformacion(ObjInfo? o) =>
+        o is { ObjType: 47, Subastable: true, IsNewbie: false, NoSeTira: false };
+
+    // Una reserva para el druida y un lote chico para el Centro, sin llenar la mochila.
+    public static int TopeDeMaterial(byte clase) => clase == ClaseDruida ? 4 : 3;
+    public static int LoteDeMaterial(byte clase, int cantidad) => Math.Clamp(cantidad - (clase == ClaseDruida ? 1 : 0), 0, 3);
 
     /// <summary>
     /// LO QUE TIRARÍA PARA HACER LUGAR NI SE LEVANTA: lo que no vale nada y no le sirve (<see cref="EsParaTirar"/>, con su oficio y lo que
@@ -3438,7 +3487,7 @@ public sealed partial class Bot
     /// <summary>¿Se lo podría poner a ese nivel? Lo de <see cref="QueSePone"/> y, para el que tira con arco, el arco, que
     /// <see cref="QueSePone"/> deja afuera (el arma de ahí es la de golpe).</summary>
     private bool SeLoPodriaPoner(ObjInfo o, short nivel) =>
-        (QueSePone.Any(esDeEso => esDeEso(o)) || (o.IsBow && TiraConArco(_clase))) && LoPuedeUsar(o, nivel);
+        (PuntajeMagico(o, _clase) > 0 || QueSePone.Any(esDeEso => esDeEso(o)) || (o.IsBow && TiraConArco(_clase))) && LoPuedeUsar(o, nivel);
 
     /// <summary>
     /// HACER LUGAR EN LA MOCHILA LLENA: tira una cosa que no vale nada y no le sirve (<see cref="EsParaTirar"/>), y no la vuelve a
@@ -3461,6 +3510,7 @@ public sealed partial class Bot
         {
             short obj = sentidos.QueHayEn(ranura);
             if (sentidos.EstaPuesto(ranura) || _entorno.Datos.Obj(obj) is not { } o
+                || (MaterialDeTransformacion(o) && (_clase == ClaseDruida || ParaPublicar(sentidos, obj)))
                 || !EsParaTirar(o, obj == InsumoDeSuOficio || EsHerramientaDeSuOficio(obj) || EsInsumoMetalurgico(obj) || EsProduccionMetalurgica(obj),
                                 SeLoPodriaPoner(o, sentidos.Nivel))) continue;
             _loQueTiro.Add(obj);
@@ -3501,7 +3551,7 @@ public sealed partial class Bot
     private const int EsperaSiNoTiraMs = 60_000;
 
     /// <summary>
-    /// La regla de <see cref="SePuedeLevantar"/> sobre el objeto solo, que es la del servidor al levantar: `Agarrable` distinto de 1
+    /// La regla de <see cref="ConvieneLevantar"/> sobre el objeto solo, que es la del servidor al levantar: `Agarrable` distinto de 1
     /// (<see cref="ObjInfo.IsPickable"/>, VB6 InvUsuario.bas:619). El decorado fijo también viaja como objeto del piso, y no sólo
     /// las puertas: los Teleports de la cuna están encima de las salidas. Medido en `normal2`: una Pescadora de nivel 1 pasó
     /// veinticuatro de treinta minutos sin matar nada y terminó al lado del Teleport de (66,74) de la cuna, que es la salida al
@@ -6045,6 +6095,8 @@ public sealed partial class Bot
             && MejorParaPoner(sentidos, EsArma) is null
             && MejorParaPoner(sentidos, o => o.IsKnuckles) is { } nudillos)
             return PedirQueSePonga(transporte, sentidos, nudillos);
+        if (MagicoParaPoner(sentidos) is { } magia)
+            return PedirQueSePonga(transporte, sentidos, magia);
         return false;
     }
 
@@ -6190,7 +6242,10 @@ public sealed partial class Bot
             if (_entorno.Datos.Obj(obj) is not { } o || !esDeEso(o)) continue;
             bool puesto = sentidos.EstaPuesto(ranura);
             if (!puesto && (_noSeLoPone.Contains(obj) || !LoPuedeUsar(o, sentidos.Nivel))) continue;
-            deEsas.Add((ranura, ValorDeCombate(o), puesto));
+            int valor = o.IsMagicItem ? PuntajeMagico(o, _clase) : ValorDeCombate(o);
+            if (o.IsMagicItem && valor == 0 && !puesto) continue;
+            if (o.IsMagicItem && puesto && valor == 0) return null;
+            deEsas.Add((ranura, valor, puesto));
         }
         return QueSePoneDeEso(deEsas);
     }
@@ -6258,7 +6313,7 @@ public sealed partial class Bot
     /// Cazador (defensa 24) guardada —lleva <c>RazasProhibidas=2,5</c>, enano y gnomo— y defensa 3 encima.</para>
     /// </summary>
     public static bool PuedeUsarlo(ObjInfo? o, byte clase, byte raza, byte genero, short nivel) =>
-        o is not null && !o.ClassForbidden(clase) && !o.RaceForbidden(raza) && o.MinLevel <= nivel
+        o is not null && Equipment.QueLeFaltaParaUsarlo(o, nivel, clase, raza) == 0
         && Equipment.PuedeUsarloSuGenero(Equipment.GeneroDeLaPrenda(o), genero);
 
     /// <inheritdoc cref="PuedeUsarlo"/>

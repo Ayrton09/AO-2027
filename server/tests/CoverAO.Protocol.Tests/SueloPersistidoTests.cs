@@ -32,6 +32,75 @@ public class SueloPersistidoTests : IDisposable
     private static WorldPos P(int map, int x, int y) => new((short)map, (byte)x, (byte)y);
 
     [Fact]
+    public void Avisa_dos_veces_y_limpia_en_punto_sin_borrar_lo_reciente_entre_tandas()
+    {
+        var mundo = new World();
+        const long hora = 1_800_000_000_000;
+        var avisos = new List<string>();
+        for (int i = 0; i <= World.LoteBotin; i++)
+            mundo.DejarBotinNpc(P(37, 1 + i % 80, 1 + i / 80), 737, 1, hora);
+        var reciente = P(37, 60, 85);
+        mundo.DejarBotinNpc(reciente, 578, 1, hora + 1);
+        void Reloj(long ms) => mundo.RevisarBotinNpc(hora + ms, 60, avisos.Add);
+        Reloj(3_299_999);
+        Assert.Empty(avisos);
+        Reloj(3_300_000);
+        Reloj(3_301_000);
+        Reloj(3_540_000);
+        Reloj(3_599_999);
+        Assert.Collection(avisos, a => Assert.Contains("En 5 minutos", a), a => Assert.Contains("En 1 minuto", a));
+        Assert.Equal(World.LoteBotin + 2, mundo.SueloNoFijo().Count());
+        Reloj(3_600_000);
+        Assert.Equal(2, mundo.SueloNoFijo().Count());
+        Reloj(3_601_000);
+        Assert.Single(mundo.SueloNoFijo());
+        Assert.True(mundo.HayAlgoEnElSuelo(reciente));
+        Reloj(7_200_000);
+        Assert.Empty(mundo.SueloNoFijo());
+        Reloj(10_500_000);
+        Assert.Equal(2, avisos.Count);
+    }
+
+    [Fact]
+    public void Solo_vence_el_botin_de_criaturas_incluso_tras_reiniciar()
+    {
+        var mundo = new World();
+        const long inicio = 1_800_000_000_000;
+        var pos = P(37, 60, 85);
+        mundo.DejarBotinNpc(pos, 737, 1, inicio);
+        mundo.DejarBotinNpc(pos, 737, 2, inicio + 1000);
+        mundo.SetGround(P(37, 61, 85), 737, 1);
+        _db.SaveSuelo(mundo.SueloNoFijo(), mundo.BotinNpcDesde);
+        var nuevo = new World();
+        WorldPopulator.RestoreSueloConOrigen(nuevo, _db.LoadSueloConOrigen());
+        int plazo = new ServerIni().MinutosBotinNPC;
+        Assert.Equal(60, plazo);
+        Assert.Equal(0, nuevo.LimpiarBotinNpc(inicio + 3_601_000, 0));
+        Assert.Equal(0, nuevo.LimpiarBotinNpc(inicio + 3_600_999, plazo));
+        Assert.Equal(1, nuevo.LimpiarBotinNpc(inicio + 3_601_000, plazo));
+        Assert.False(nuevo.HayAlgoEnElSuelo(pos));
+        Assert.True(nuevo.HayAlgoEnElSuelo(P(37, 61, 85)));
+    }
+
+    [Fact]
+    public void Protege_el_mismo_objeto_repuesto_por_un_jugador_el_monton_mixto_y_el_decorado()
+    {
+        var mundo = new World();
+        var pos = P(37, 60, 85);
+        mundo.DejarBotinNpc(pos, 737, 1, 100);
+        mundo.RemoveGround(pos);
+        mundo.SetGround(pos, 737, 1);
+        mundo.SetGround(P(37, 61, 85), 737, 1);
+        mundo.DejarBotinNpc(P(37, 61, 85), 737, 2, 100);
+        mundo.SetGround(P(37, 62, 85), 737, 1, esFijo: true);
+        mundo.DejarBotinNpc(P(37, 63, 85), 737, 1, 100);
+        mundo.SetGround(P(37, 63, 85), 737, 2);
+        Assert.Equal(0, mundo.LimpiarBotinNpc(9_000_000, 1));
+        Assert.Equal(3, mundo.SueloNoFijo().Count());
+        Assert.True(mundo.EsSueloFijo(P(37, 62, 85)));
+    }
+
+    [Fact]
     public void Lo_que_alguien_dejo_en_el_suelo_vuelve_despues_del_reinicio()
     {
         var antes = new World();

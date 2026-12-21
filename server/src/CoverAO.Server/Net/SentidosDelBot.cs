@@ -792,6 +792,10 @@ public sealed class SentidosDelBot
     /// peligroso no se elige (ver <c>Bot.ArrimaAlPeligroAlBotin</c>).</summary>
     public ((byte X, byte Y) Donde, int Pasos)? BotinMasCercano(Func<short, bool> vale, Func<(byte X, byte Y), bool>? sirveLaBaldosa = null,
         Func<short, bool>? esOro = null, int radio = int.MaxValue)
+        => BotinMasCercano((obj, _) => vale(obj), sirveLaBaldosa, esOro, radio);
+
+    public ((byte X, byte Y) Donde, int Pasos)? BotinMasCercano(Func<short, short, bool> vale,
+        Func<(byte X, byte Y), bool>? sirveLaBaldosa = null, Func<short, bool>? esOro = null, int radio = int.MaxValue)
     {
         lock (_candado)
         {
@@ -801,7 +805,7 @@ public sealed class SentidosDelBot
             {
                 int pasos = Math.Abs(baldosa.X - _x) + Math.Abs(baldosa.Y - _y);
                 if (pasos > radio || (mejor is { } elegido && pasos >= elegido.Pasos)) continue;
-                if (!vale(obj) || sirveLaBaldosa?.Invoke(baldosa) == false) continue;
+                if (!vale(obj, cantidad) || sirveLaBaldosa?.Invoke(baldosa) == false) continue;
                 // PickUp levanta el montón entero en una sola ranura. El oro va directo a la billetera.
                 if (esOro is not null && !esOro(obj) && !CabeEnLaMochila(obj, cantidad)) continue;
                 mejor = (baldosa, pasos);
@@ -896,8 +900,11 @@ public sealed class SentidosDelBot
 
     /// <summary>Qué hay tirado en esa baldosa, o 0.</summary>
     public short EnElPiso((byte X, byte Y) baldosa)
+        => MontonEnElPiso(baldosa).Obj;
+
+    public (short Obj, short Cantidad) MontonEnElPiso((byte X, byte Y) baldosa)
     {
-        lock (_candado) return _enElPiso.TryGetValue(baldosa, out var o) ? o.Obj : (short)0;
+        lock (_candado) return _enElPiso.GetValueOrDefault(baldosa);
     }
 
     /// <summary>La criatura más cercana que cumpla <paramref name="sirve"/>, o null. Devuelve también a qué

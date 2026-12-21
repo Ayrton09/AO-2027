@@ -387,20 +387,43 @@ public class MochilaDelBotTests : IDisposable
         Assert.False(Bot.EsParaTirar(Obj("Montura", 44, 0), false, false));
     }
 
-    /// <summary>
-    /// LO QUE TIRARÍA PARA HACER LUGAR NI SE LEVANTA (`NoValeLaPenaLevantarlo`): los Anillos del Bardo del botín, que el mercader paga a
-    /// cero (Elmo cargaba 3.422 en la base del tester del 28/11). Lo que vale, el oro y la comida, sí.
-    /// </summary>
+    [Fact]
+    public void El_druida_reserva_un_material_y_los_anillos_se_eligen_por_efecto()
+    {
+        Assert.True(Bot.MaterialDeTransformacion(_datos.Obj(578)));
+        Assert.False(Bot.MaterialDeTransformacion(_datos.Obj(737)));
+        Assert.Equal(1200, Bot.ValorDeMercado(_datos, 578));
+        Assert.Equal(0, Bot.LoteDeMaterial(GameLimits.ClaseDruida, 1));
+        Assert.Equal(2, Bot.LoteDeMaterial(GameLimits.ClaseDruida, 3));
+        Assert.Equal(3, Bot.LoteDeMaterial(GameLimits.ClaseGuerrero, 20));
+        Assert.True(Bot.PuntajeMagico(_datos.Obj(976)!, GameLimits.ClaseDruida) >
+                    Bot.PuntajeMagico(_datos.Obj(737)!, GameLimits.ClaseDruida));
+        Assert.True(Bot.PuntajeMagico(_datos.Obj(737)!, GameLimits.ClaseGuerrero) >
+                    Bot.PuntajeMagico(_datos.Obj(976)!, GameLimits.ClaseGuerrero));
+    }
+
     [Fact]
     public void Del_piso_no_se_levanta_lo_que_no_vale_nada_y_no_le_sirve()
     {
-        var levantar = typeof(Bot).GetMethod("SePuedeLevantar", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var sentidos = new SentidosDelBot();
         var bot = new Bot("Elmo", null, new EntornoDeBots(null!, new ServerIni(), 0, 0, _datos, new Navegante(_datos), null!), 1);
-        bool SeLevanta(ObjInfo o) => (bool)levantar.Invoke(bot, new object[] { o.Index })!;
+        bool SeLevanta(ObjInfo o) => bot.ConvieneLevantar(o.Index, sentidos);
 
         var anillo = _datos.Objects.Values.First(o => o.Name.StartsWith("Anillo del Bardo") && o.Value <= 0 && o.IsPickable);
         Assert.True(Bot.EsParaTirar(anillo, false, false));
         Assert.False(SeLevanta(anillo));
+        sentidos.Recibir(ServerMessages.UpdateUserStats(new Player { CharIndex = 500, Name = "Elmo", Account = "elmo_bot", Level = 10 }));
+        Assert.True(SeLevanta(anillo));
+        Assert.False(bot.ConvieneLevantar(anillo.Index, sentidos, 2));
+        sentidos.Recibir(ServerMessages.ChangeInventorySlot(1, anillo.Index, 1, false, 0f, 1));
+        Assert.Equal((byte)1, bot.MagicoParaPoner(sentidos));
+        sentidos.Recibir(ServerMessages.ChangeInventorySlot(1, anillo.Index, 1, true, 0f, 1));
+        Assert.Null(bot.MagicoParaPoner(sentidos));
+        Assert.False(SeLevanta(anillo));
+        Assert.True(SeLevanta(_datos.Obj(578)!));
+        Assert.False(bot.ConvieneLevantar(578, sentidos, 5));
+        sentidos.Recibir(ServerMessages.ChangeInventorySlot(2, 578, 4, false, 0f, 1));
+        Assert.False(SeLevanta(_datos.Obj(578)!));
         Assert.True(SeLevanta(_datos.Objects.Values.First(o => o.IsGold && o.IsPickable)));
         Assert.True(SeLevanta(_datos.Objects.Values.First(o => o.IsFood && o.IsPickable && !o.IsNewbie)));
         Assert.True(SeLevanta(_datos.Objects.Values.First(o => o.Value > 0 && o.IsPickable && !o.IsDoor && !o.IsNewbie)));

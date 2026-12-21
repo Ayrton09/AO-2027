@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using CoverAO.Server.Net;
 
 namespace CoverAO.Server.Game;
 
@@ -59,8 +60,67 @@ public sealed class World
     /// <summary>¿Lo de esa baldosa es decorado fijo del .csm? Ése no se guarda con el suelo de los jugadores.</summary>
     public bool EsSueloFijo(WorldPos pos) => _groundFijo.Contains(pos);
     /// <summary>Pone un objeto en el suelo. <paramref name="esFijo"/> = decorado del .csm (VB6 ObjEsFijo).</summary>
-    public void SetGround(WorldPos pos, short objIndex, short amount, bool esFijo = false)
+    // Sólo montones íntegramente de criaturas. Cualquier sustitución pierde la fecha,
+    // incluso si se deposita un objeto idéntico en la misma baldosa.
+    private readonly Dictionary<WorldPos, long> _botinNpc = new();
+    public long BotinNpcDesde(WorldPos pos) => _botinNpc.GetValueOrDefault(pos);
+
+    public void DejarBotinNpc(WorldPos pos, short objIndex, short total, long ahora)
     {
+        bool protegido = HayAlgoEnElSuelo(pos) && BotinNpcDesde(pos) == 0;
+        SetGround(pos, objIndex, total, botinNpcDesde: protegido ? 0 : ahora);
+    }
+
+    private const long HoraMs = 3_600_000;
+    private long _horaProcesada = -1;
+    private long _ultimoAviso = -1;
+    private bool _quedanLotes;
+
+    // Una sola pasada por hora UTC. Todas sus tandas comparten el mismo corte,
+    // aunque tarden varios segundos en vaciar un mapa muy cargado.
+    internal void RevisarBotinNpc(long ahora, int minutos, Action<string> avisar)
+    {
+        if (minutos <= 0) return;
+        long hora = ahora - ahora % HoraMs;
+        if (hora > _horaProcesada)
+        {
+            _quedanLotes = _horaProcesada >= 0 || ahora - hora < 1000;
+            _horaProcesada = hora;
+        }
+        if (_quedanLotes)
+            _quedanLotes = LimpiarBotinNpc(_horaProcesada, minutos) == LoteBotin;
+
+        long proxima = hora + HoraMs;
+        long falta = proxima - ahora;
+        int aviso = falta <= 60_000 ? 1 : falta <= 300_000 ? 5 : 0;
+        if (aviso == 0 || hora < _horaProcesada) return;
+        long instante = proxima - aviso * 60_000L;
+        if (instante <= _ultimoAviso) return;
+        _ultimoAviso = instante;
+        if (!_botinNpc.Values.Any(fecha => fecha <= proxima - minutos * 60_000L)) return;
+        string espera = aviso == 1 ? "1 minuto" : "5 minutos";
+        string plazo = minutos == 1 ? "1 minuto" : $"{minutos} minutos";
+        avisar($"En {espera} se retirará el botín de criaturas que lleve al menos {plazo} en el suelo. Los objetos de jugadores están protegidos.");
+    }
+
+    public const int LoteBotin = 256;
+    public int LimpiarBotinNpc(long ahora, int minutos)
+    {
+        if (minutos <= 0 || _botinNpc.Count == 0) return 0;
+        long corte = ahora - minutos * 60_000L;
+        var vencidos = _botinNpc.Where(b => b.Value <= corte).Select(b => b.Key).Take(LoteBotin).ToArray();
+        foreach (var pos in vencidos)
+        {
+            RemoveGround(pos);
+            BroadcastToObservers(pos, ServerMessages.ObjectDelete(pos.X, pos.Y));
+        }
+        return vencidos.Length;
+    }
+
+    public void SetGround(WorldPos pos, short objIndex, short amount, bool esFijo = false, long botinNpcDesde = 0)
+    {
+        if (!esFijo && botinNpcDesde > 0) _botinNpc[pos] = botinNpcDesde;
+        else _botinNpc.Remove(pos);
         _ground[pos] = (objIndex, amount);
         if (!_groundPorMapa.TryGetValue(pos.Map, out var delMapa)) _groundPorMapa[pos.Map] = delMapa = new HashSet<WorldPos>();
         delMapa.Add(pos);
@@ -73,6 +133,7 @@ public sealed class World
     }
     public void RemoveGround(WorldPos pos)
     {
+        _botinNpc.Remove(pos);
         _ground.Remove(pos);
         _groundFijo.Remove(pos);
         _groundNoFijo.Remove(pos);

@@ -4294,7 +4294,7 @@ public sealed partial class PacketDispatcher
             if (!d.Cae(_rng, _admin?.DropMult ?? 1)) continue;
             var pos = FindFreeGround(npc.Pos, (short)d.ObjIndex, (short)d.Amount);
             if (pos is not { } drop) continue;
-            DejarEnElPiso(drop, (short)d.ObjIndex, (short)d.Amount);
+            DejarEnElPiso(drop, (short)d.ObjIndex, (short)d.Amount, deNpc: true);
             var name = _data.Obj(d.ObjIndex)?.Name ?? $"obj {d.ObjIndex}";
             session.Send(ServerMessages.ConsoleMsg($"{npc.Name} dejó caer {d.Amount}x {name}.", 0));
         }
@@ -4321,7 +4321,7 @@ public sealed partial class PacketDispatcher
         if (_rng.Next(_ini.DropGlobal) != 0) return;   // uno de cada N: `DropGlobal=1` cae siempre
         if (_data.DropGlobalPara(_rng.Next(_data.PesoTotalDropGlobal)) is not { } g) return;
         if (FindFreeGround(npc.Pos, (short)g.ObjIndex, 1) is not { } donde) return;
-        DejarEnElPiso(donde, (short)g.ObjIndex, 1);
+        DejarEnElPiso(donde, (short)g.ObjIndex, 1, deNpc: true);
         var nombre = _data.Obj(g.ObjIndex)?.Name ?? $"obj {g.ObjIndex}";
         session.Send(ServerMessages.ConsoleMsg($"{npc.Name} dejó caer {nombre}.", 0));
     }
@@ -4384,12 +4384,13 @@ public sealed partial class PacketDispatcher
     /// <c>MakeObj</c> (Modulo_InventANDobj.bas) suma sobre la pila que hay en vez de pisarla, y el
     /// <c>ObjectCreate</c> que manda lleva el TOTAL, no lo que acaba de caer.
     /// </summary>
-    private void DejarEnElPiso(WorldPos donde, short objIndex, short amount, int tope = GameLimits.MaxInventoryObjs)
+    private void DejarEnElPiso(WorldPos donde, short objIndex, short amount, int tope = GameLimits.MaxInventoryObjs, bool deNpc = false)
     {
         short total = amount;
         if (_world.TryGetGround(donde, out var hay) && hay.ObjIndex == objIndex)
             total = (short)Math.Min(tope, hay.Amount + amount);
-        _world.SetGround(donde, objIndex, total);
+        if (deNpc) _world.DejarBotinNpc(donde, objIndex, total, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        else _world.SetGround(donde, objIndex, total);
         _world.BroadcastToObservers(donde, ServerMessages.ObjectCreate(donde.X, donde.Y, objIndex, total));
     }
 
@@ -8138,7 +8139,7 @@ public sealed partial class PacketDispatcher
             if (_world.TryGetGround(pos, out var item))
             {
                 if (_world.EsSueloFijo(pos) || _data.Obj(item.ObjIndex)?.IsDoor == true) continue;
-                baldosas.Add(new Data.ObjetoEnElSuelo(pos, item.ObjIndex, item.Amount));
+                baldosas.Add(new Data.ObjetoEnElSuelo(pos, item.ObjIndex, item.Amount) { BotinNpcDesde = _world.BotinNpcDesde(pos) });
             }
             else baldosas.Add(new Data.ObjetoEnElSuelo(pos, 0, 0));
         }
@@ -9438,7 +9439,7 @@ public sealed partial class PacketDispatcher
             // original no lo hace.
             try
             {
-                _db.SaveSuelo(_world.SueloNoFijo().Where(t => _data.Obj(t.ObjIndex)?.IsDoor != true && !EsCofreDelTesoro(t.Pos)));
+                _db.SaveSuelo(_world.SueloNoFijo().Where(t => _data.Obj(t.ObjIndex)?.IsDoor != true && !EsCofreDelTesoro(t.Pos)), _world.BotinNpcDesde);
                 _sueloGuardado = enEsteVolcado;
             }
             catch (Exception ex) { Console.Error.WriteLine($"[persistencia] suelo: {ex.Message}"); }

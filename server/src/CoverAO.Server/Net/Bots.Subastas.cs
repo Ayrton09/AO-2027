@@ -99,10 +99,10 @@ public sealed partial class Bot
 
     private bool VaALaSubastaDelBot(short obj) => VaALaSubasta(_entorno.Datos.Obj(obj)) ||
         (_entorno.Datos.Obj(obj) is { NoSeTira: false, IsNewbie: false } &&
-         ((_clase == ClaseMinero && EsLingote(obj)) || EsCarpinteriaParaVender(obj) || EsLenaParaVender(obj) || EsSastreriaParaVender(obj) || EsPielParaVender(obj)
+         (MaterialDeTransformacion(_entorno.Datos.Obj(obj)) || (_clase == ClaseMinero && EsLingote(obj)) || EsCarpinteriaParaVender(obj) || EsLenaParaVender(obj) || EsSastreriaParaVender(obj) || EsPielParaVender(obj)
           || (_entorno.Datos.BlacksmithRecipes.Contains(obj) && ValorDeMercado(_entorno.Datos, obj) > 0)));
 
-    private bool ParaPublicar(SentidosDelBot s, short obj) => (EsBotin(s, obj) || EsProduccionMetalurgica(obj)) &&
+    private bool ParaPublicar(SentidosDelBot s, short obj) => (EsBotin(s, obj) || EsProduccionMetalurgica(obj) || MaterialDeTransformacion(_entorno.Datos.Obj(obj)) && !_publicadas.Contains(obj)) &&
         CantidadParaSubastar(s, obj, s.CuantoTiene(i => i == obj)) > 0 && GuardaParaLaSubasta(s, obj);
 
     /// <summary>¿Hay Subastador en ese mapa? Por lo que nace ahí (la ficha con <c>NpcType=16</c>). El punto es un struct: el

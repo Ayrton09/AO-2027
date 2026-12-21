@@ -91,11 +91,17 @@ public static class WorldPopulator
     public static (int Puestos, int Descartados) RestoreSuelo(
         World world, IEnumerable<(WorldPos Pos, short ObjIndex, short Amount)> suelo)
     {
+        return RestoreSueloConOrigen(world, suelo.Select(o => new ObjetoEnElSuelo(o.Pos, o.ObjIndex, o.Amount)));
+    }
+
+    public static (int Puestos, int Descartados) RestoreSueloConOrigen(World world, IEnumerable<ObjetoEnElSuelo> suelo)
+    {
         int puestos = 0, descartados = 0;
-        foreach (var (pos, obj, amount) in suelo)
+        foreach (var item in suelo)
         {
+            var (pos, obj, amount) = item;
             if (world.HayAlgoEnElSuelo(pos)) { descartados++; continue; }
-            world.SetGround(pos, obj, amount);
+            world.SetGround(pos, obj, amount, botinNpcDesde: item.BotinNpcDesde);
             puestos++;
         }
         return (puestos, descartados);

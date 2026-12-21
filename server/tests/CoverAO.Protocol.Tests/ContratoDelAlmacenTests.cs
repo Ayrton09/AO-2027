@@ -377,6 +377,19 @@ public abstract class ContratoDelAlmacen : IDisposable
     }
 
     [Fact]
+    public void El_origen_del_botin_sobrevive_al_guardado_y_se_borra_al_reemplazar_la_baldosa()
+    {
+        var original = new ObjetoEnElSuelo(new WorldPos(37, 60, 85), 737, 1) { BotinNpcDesde = 1_800_000_000_000L };
+        Almacen.GuardarSuelo([original]);
+        Assert.Equal(original, Assert.Single(Almacen.LeerSuelo()));
+        var otro = original with { BotinNpcDesde = original.BotinNpcDesde + 60_000 };
+        Almacen.GuardarBaldosas([otro]);
+        Assert.Equal(otro, Assert.Single(Almacen.LeerSuelo()));
+        Almacen.GuardarBaldosas([otro with { BotinNpcDesde = 0 }]);
+        Assert.Equal(0, Assert.Single(Almacen.LeerSuelo()).BotinNpcDesde);
+    }
+
+    [Fact]
     public void El_suelo_las_llaves_y_el_record_se_leen_igual()
     {
         Assert.Empty(Almacen.LeerSuelo());

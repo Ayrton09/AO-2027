@@ -77,7 +77,11 @@ public sealed record ClanGuardado
 }
 
 /// <summary>Un objeto que dejó un jugador en el suelo (regla de la casa <c>PersistirSuelo</c>).</summary>
-public readonly record struct ObjetoEnElSuelo(WorldPos Posicion, short Objeto, short Cantidad);
+public readonly record struct ObjetoEnElSuelo(WorldPos Posicion, short Objeto, short Cantidad)
+{
+    // Cero protege tanto objetos de jugadores como mundos anteriores sin origen registrado.
+    public long BotinNpcDesde { get; init; }
+}
 
 /// <summary>Una llave de casa ya vendida (<see cref="World.LlavesVendidas"/>): la ficha del mercader, su ranura y la llave.</summary>
 public readonly record struct LlaveVendida(int Mercader, int Ranura, short Objeto);

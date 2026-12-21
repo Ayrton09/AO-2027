@@ -155,14 +155,18 @@ public sealed class Persistence : IDisposable
             .ToDictionary(c => c.Key, c => c.Value.ToList(), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>El suelo de los jugadores, cuando la regla de la casa <c>PersistirSuelo</c> está prendida.</summary>
-    public void SaveSuelo(IEnumerable<(Game.WorldPos Pos, short ObjIndex, short Amount)> suelo)
+    public void SaveSuelo(IEnumerable<(Game.WorldPos Pos, short ObjIndex, short Amount)> suelo,
+                          Func<Game.WorldPos, long>? botinDesde = null)
     {
-        var foto = suelo.Select(o => new ObjetoEnElSuelo(o.Pos, o.ObjIndex, o.Amount)).ToList();
+        var foto = suelo.Select(o => new ObjetoEnElSuelo(o.Pos, o.ObjIndex, o.Amount)
+            { BotinNpcDesde = botinDesde?.Invoke(o.Pos) ?? 0 }).ToList();
         _cola.Escribir("guardar el suelo", a => a.GuardarSuelo(foto), new RescateDelSuelo(foto), clave: "suelo");
     }
 
+    public IReadOnlyList<ObjetoEnElSuelo> LoadSueloConOrigen() => Esperar("leer el suelo", null, a => a.LeerSuelo());
+
     public List<(Game.WorldPos Pos, short ObjIndex, short Amount)> LoadSuelo()
-        => Esperar("leer el suelo", null, a => a.LeerSuelo()).Select(o => (o.Posicion, o.Objeto, o.Cantidad)).ToList();
+        => LoadSueloConOrigen().Select(o => (o.Posicion, o.Objeto, o.Cantidad)).ToList();
 
     /// <summary>Las llaves ya vendidas (<see cref="Game.World.LlavesVendidas"/>): ficha del mercader → ranura → objeto.</summary>
     public void SaveLlavesVendidas(IReadOnlyDictionary<int, Dictionary<int, short>> vendidas)

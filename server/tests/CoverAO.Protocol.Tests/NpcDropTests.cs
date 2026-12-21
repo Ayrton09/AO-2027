@@ -165,7 +165,11 @@ public class NpcDropTests
 
         despacho.NpcKilledByPlayer(sesion, jugador, lobo);
 
-        Assert.Equal((short)976, Assert.Single(mundo.SueloNoFijo()).ObjIndex);
+        var botin = Assert.Single(mundo.SueloNoFijo());
+        Assert.Equal((short)976, botin.ObjIndex);
+        long desde = mundo.BotinNpcDesde(botin.Pos);
+        Assert.True(desde > 0);
+        Assert.Equal(1, mundo.LimpiarBotinNpc(desde + 3_600_000, 60));
     }
 
     private sealed class Transporte : ITransport

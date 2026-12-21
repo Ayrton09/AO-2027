@@ -1,0 +1,1 @@
+ALTER TABLE suelo ADD COLUMN botin_npc_desde INTEGER NOT NULL DEFAULT 0;

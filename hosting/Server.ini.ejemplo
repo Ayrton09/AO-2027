@@ -153,6 +153,10 @@ QuitarEquipoNovato=1
 PrestamoDelBanco=300
 ; Que lo tirado al piso sobreviva al reinicio.
 PersistirSuelo=1
+; Antiguedad minima desde el ultimo aporte al monton de criaturas. 0 desactiva la limpieza.
+; Se limpia cada hora en punto (UTC). El chat avisa 5 y 1 minutos antes si hay botin por vencer.
+; Se conservan objetos de jugadores, muertes, mapas y montones antiguos sin origen conocido.
+MinutosBotinNPC=60
 ; Minutos que dura prendida una fogata antes de apagarse sola. En el original NO se apaga
 ; nunca (la rutina que las juntaba para borrarlas quedo declarada y sin escribir), asi que
 ; el default del servidor es 0 = como el original. 0 apaga la regla.

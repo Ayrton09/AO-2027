@@ -2,6 +2,29 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.5 (2026-12-21)
+
+### Limpieza del botín y avisos en el chat
+
+- Al empezar cada hora, el servidor retira el botín de criaturas que lleva **al menos 60 minutos** en el suelo. Por ejemplo, un anillo que cayó a las 14:10 sigue ahí a las 15:00 y se retira a las 16:00. Si otra criatura suma objetos al mismo montón, el plazo vuelve a contar desde ese momento.
+- Si hay botín por vencer, todos reciben un aviso **5 minutos antes y otro 1 minuto antes**. La limpieza se hace en tandas de hasta 256 montones para repartir el trabajo del servidor.
+- Se protegen los objetos que tiran los jugadores, lo que dejan al morir, los montones mezclados y el decorado. El suelo guardado antes de esta versión se conserva porque no se conoce su origen. Las probabilidades de caída siguen iguales.
+
+### Qué levantan los bots
+
+- Los bots comparan los efectos de los anillos con su clase y su equipo. Pueden recoger y equipar un anillo útil aunque el mercader no pague por él. Evitan acumular copias y vuelven a comprobar la cantidad al llegar a la baldosa.
+- También pueden juntar materiales de transformación como el colmillo de lobo y ofrecer lotes de hasta tres unidades en subasta si tienen espacio. Los druidas reservan una unidad para sí.
+
+### Carteles más legibles
+
+- Renovamos 71 hojas de gráficos modernos, incluidas siete que solo tenían versión clásica. Los comercios, las casas, los accesos a ciudades y los avisos de Newbie Dungeon tienen letras más claras. También corregimos los nombres de Dorck y Veriil.
+- Intermundia ya tiene su propio cartel y el Mesón Hostigado usa un emblema de comida. Retiramos de los dos mapas de Barrios Bajos un aviso invisible que daba indicaciones equivocadas hacia Arghâl.
+
+### Para actualizar el servidor
+
+- Actualizá tanto el servidor como el cliente a la **1.2.5**. Hacé una copia de seguridad antes del primer arranque. SQLite y PostgreSQL incorporan la fecha del botín automáticamente. Con `PersistirSuelo=1` se conserva al reiniciar.
+- En `[INIT]` de `Server.ini`, `MinutosBotinNPC` controla la antigüedad mínima. Si falta, se usan 60 minutos. Con `0` se desactivan la limpieza y los avisos. La revisión sigue siendo cada hora en punto, en horario UTC.
+
 ## 1.2.4 (2026-12-21)
 
 ### Elegí dónde jugar

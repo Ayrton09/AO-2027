@@ -339,7 +339,7 @@ int spawnedNpcs, spawnedMaps, spawnedObjs;
     // la casa apagada por defecto: sin ella el suelo vive en RAM y se repuebla del mapa, como el original.
     if (serverIni.PersistirSuelo)
     {
-        var (puestos, descartados) = WorldPopulator.RestoreSuelo(world, db.LoadSuelo());
+        var (puestos, descartados) = WorldPopulator.RestoreSueloConOrigen(world, db.LoadSueloConOrigen());
         Console.WriteLine($"Suelo: {puestos} objetos restaurados de lo que dejaron los jugadores" +
                           (descartados > 0 ? $" ({descartados} descartados, el mapa ya tenía algo en ese tile)." : "."));
     }
@@ -437,6 +437,7 @@ string HacerBackup(string motivo)
 // ve como "lag del cliente". Es la herramienta con la que se midieron los índices por tile y por mapa.
 bool perfMode = args.Any(a => string.Equals(a, "--perf", StringComparison.OrdinalIgnoreCase));
 
+long proximaLimpiezaDeBotin = 0;
 loop.OnTickHandler = tick =>
 {
     if (perfMode && tick % (10_000 / GameLoop.TickMs) == 0 && tick > 0)
@@ -453,6 +454,12 @@ loop.OnTickHandler = tick =>
     dispatcher?.SubastasAlDia();
     // Las fogatas que cumplieron su plazo (regla de la casa `MinutosDeFogata`; apagada, no hace nada).
     dispatcher?.ApagarFogatasVencidas(tick);
+    if (tick >= proximaLimpiezaDeBotin)
+    {
+        world.RevisarBotinNpc(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), serverIni.MinutosBotinNPC,
+            texto => world.Broadcast(ServerMessages.ConsoleMsg(texto, 0)));
+        proximaLimpiezaDeBotin = tick + 1_000 / GameLoop.TickMs;
+    }
     dispatcher?.ActualizarEspectadores(tick);
     // Autosave periódico (config del panel, "MinutosGuardarUsuarios" del VB6). Corre aunque esté pausado.
     if (admin.AutosaveMinutes > 0 && (tick - admin.LastAutosaveTick) * GameLoop.TickMs >= (long)admin.AutosaveMinutes * 60_000)

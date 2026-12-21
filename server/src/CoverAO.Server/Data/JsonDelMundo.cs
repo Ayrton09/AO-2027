@@ -98,12 +98,14 @@ public static class JsonDelMundo
     /// lado del otro. El del .csm trae el decorado del mundo; éste, lo que dejó la gente.</summary>
     public static string Suelo(IReadOnlyList<ObjetoEnElSuelo> suelo)
     {
-        var porMapa = new Dictionary<string, List<int[]>>();
+        var porMapa = new Dictionary<string, List<long[]>>();
         foreach (var o in suelo)
         {
             string k = o.Posicion.Map.ToString(CultureInfo.InvariantCulture);
-            if (!porMapa.TryGetValue(k, out var lista)) porMapa[k] = lista = new List<int[]>();
-            lista.Add(new[] { o.Posicion.X, o.Posicion.Y, (int)o.Objeto, (int)o.Cantidad });
+            if (!porMapa.TryGetValue(k, out var lista)) porMapa[k] = lista = new List<long[]>();
+            lista.Add(o.BotinNpcDesde > 0
+                ? [o.Posicion.X, o.Posicion.Y, o.Objeto, o.Cantidad, o.BotinNpcDesde]
+                : [o.Posicion.X, o.Posicion.Y, o.Objeto, o.Cantidad]);
         }
         return JsonSerializer.Serialize(porMapa);
     }
@@ -111,7 +113,7 @@ public static class JsonDelMundo
     public static List<ObjetoEnElSuelo> Suelo(string? json)
     {
         var suelo = new List<ObjetoEnElSuelo>();
-        var porMapa = Leer<Dictionary<string, List<int[]>>>(json, "suelo");
+        var porMapa = Leer<Dictionary<string, List<long[]>>>(json, "suelo");
         if (porMapa is null) return suelo;
         foreach (var (mapa, objs) in porMapa)
         {
@@ -123,7 +125,8 @@ public static class JsonDelMundo
                 if (o.Length < 4) continue;
                 if (o[0] is < 0 or > byte.MaxValue || o[1] is < 0 or > byte.MaxValue) continue;
                 if (o[2] is <= 0 or > short.MaxValue || o[3] is <= 0 or > short.MaxValue) continue;
-                suelo.Add(new ObjetoEnElSuelo(new WorldPos(m, (byte)o[0], (byte)o[1]), (short)o[2], (short)o[3]));
+                suelo.Add(new ObjetoEnElSuelo(new WorldPos(m, (byte)o[0], (byte)o[1]), (short)o[2], (short)o[3])
+                    { BotinNpcDesde = o.Length == 5 && o[4] > 0 ? o[4] : 0 });
             }
         }
         return suelo;
