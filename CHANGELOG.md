@@ -13,7 +13,7 @@ Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en
 ### Cómo funciona el directorio
 
 - Al abrir la pestaña pública, el cliente descarga la lista de GitHub y consulta directamente los servidores publicados. Cada servidor puede ver tu IP. Tus direcciones guardadas siguen en tu PC.
-- La lista comienza vacía. Si administrás un servidor, podés pedir el alta, cambio o baja desde Issues en Ayrton09/AO-2027. Una vez aprobado el cambio, usá **Actualizar** para ver la lista nueva sin reinstalar la app.
+- **Umbrella Server Argentina** es el primer servidor del directorio. Si administrás otro, podés pedir el alta, cambio o baja desde Issues en Ayrton09/AO-2027. Una vez aprobado el cambio, usá **Actualizar** para ver la lista nueva sin reinstalar la app.
 - Para jugar, actualizá el cliente y el servidor a la 1.2.4. Se conservan los personajes y la configuración.
 
 ## 1.2.3 (2026-12-21)
