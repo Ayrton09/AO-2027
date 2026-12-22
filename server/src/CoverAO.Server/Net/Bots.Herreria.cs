@@ -353,6 +353,7 @@ public sealed partial class Bot
     {
         if (MaterialDeTransformacion(_entorno.Datos.Obj(obj))) return LoteDeMaterial(_clase, cantidad);
         if (_clase == ClaseMinero && EsLingote(obj)) return cantidad < 10 ? 0 : Math.Min(LingotesPorLote, cantidad);
+        if (cantidad <= 1 && EsBarcoPropio(s, obj)) return 0;
         if (EsCarpinteriaParaVender(obj) && _entorno.Datos.Obj(obj) is { } carpinteria)
             return cantidad >= CuantasPorLote(carpinteria) ? CuantasPorLote(carpinteria) : 0;
         if (EsLenaParaVender(obj)) return cantidad >= LenaPorLote ? LenaPorLote : 0;

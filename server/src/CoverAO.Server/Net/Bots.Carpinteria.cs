@@ -39,7 +39,7 @@ public sealed partial class Bot
     /// <summary>¿Lo guarda en el banco antes de salir a cazar? Lo del oficio del Carpintero que compra la leña, fuera de sus jornadas: la
     /// leña y lo que tiene a medio hacer. Lo terminado ya lo publicó al pasar por la subasta.</summary>
     private bool GuardaLoDelOficio(SentidosDelBot s, short obj) =>
-        (!_jornadaDeOficio && CarpinteroCompraLaLena(s) && (obj == Lena || EsCarpinteriaParaVender(obj)) && !ParaPublicar(s, obj))
+        (!_jornadaDeOficio && CarpinteroCompraLaLena(s) && (obj == Lena || (EsCarpinteriaParaVender(obj) && !EsBarcoPropio(s, obj))) && !ParaPublicar(s, obj))
         || GuardaElRepuesto(s, obj);
 
     /// <summary>Al arrancar la jornada, lo del oficio que dejó en el banco pasa a retirarse en la primera visita; en otra sesión, no
@@ -100,7 +100,7 @@ public sealed partial class Bot
 
     /// <summary>Los lotes enteros que tiene encima sin publicar.</summary>
     private int LotesListos(SentidosDelBot s) => s.RanurasOcupadas().Select(s.QueHayEn).Distinct()
-        .Where(EsCarpinteriaParaVender).Sum(o => s.CuantoTiene(i => i == o) / CuantasPorLote(_entorno.Datos.Obj(o)!));
+        .Where(EsCarpinteriaParaVender).Sum(o => (s.CuantoTiene(i => i == o) - (EsBarcoPropio(s, o) ? 1 : 0)) / CuantasPorLote(_entorno.Datos.Obj(o)!));
 
     /// <summary>El lote en el que está, o uno nuevo si terminó el anterior o ya no le sirve.</summary>
     private short? LoteDeCarpinteria(SentidosDelBot s)
@@ -111,6 +111,14 @@ public sealed partial class Bot
         if (_loteDeCarpinteria is { } actual && _entorno.Datos.Obj(actual) is { } o && o.SkillCarpentry <= skill
             && s.CuantoTiene(i => i == actual) < CuantasPorLote(o))
             return actual;
+        if (Barco(s) == 0 && !_porRetirar.Any(i => SirveParaNavegar(s, i)))
+        {
+            // Reservar también la madera que falta, como en el resto de los lotes.
+            foreach (short id in _entorno.Datos.CarpenterItems)
+                if (SirveParaNavegar(s, id) && _entorno.Datos.Obj(id) is { } barco
+                    && barco.SkillCarpentry <= skill && barco.Wood <= LenaQueJuntaElCarpintero)
+                    return _loteDeCarpinteria = id;
+        }
         _loteDeCarpinteria = ElegirLoteDeCarpinteria(_entorno.Datos, skill, obj => EnStock(s, obj),
             tocaBarco: _rng.Next(BarcoCadaTantosLotes) == 0, tocaArco: _rng.Next(ArcoCadaTantosLotes) == 0, lena: s.CuantoTiene(i => i == Lena));
         if (_loteDeCarpinteria is { } nuevo)

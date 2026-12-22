@@ -76,6 +76,67 @@ public class ElSubastadorTests : IDisposable
         await Task.Delay(250);
     }
 
+    [Theory]
+    [InlineData(45, 73)]
+    [InlineData(47, 76)]
+    public async Task Un_bot_sin_barco_compra_la_barca_fabricada_y_la_retira_del_banco(byte x, byte y)
+    {
+        // El vendedor sólo tiene madera. El comprador elige por su cuenta en el Centro.
+        var (vendedor, sesion, _) = Conectado("Aldo", 44, 76);
+        vendedor.Stamina = vendedor.MaxStamina = 300;
+        vendedor.Skills[GameLimits.SkillCarpinteria] = 80;
+        vendedor.Inventory[1] = new InventorySlot { ObjIndex = GameLimits.WoodObj, Amount = 10_000 };
+        await Mandar(sesion, new ByteQueueWriter().WriteByte((byte)ClientPacketId.CraftCarpenter).WriteInteger(474).WriteInteger(1));
+        int ranura = Array.FindIndex(vendedor.Inventory, i => i.ObjIndex == 474);
+        Assert.True(ranura > 0);
+        var precio = Bot.PrecioDeSubasta(Bot.ValorDeMercado(_datos, 474));
+        await Publicar(sesion, (byte)ranura, 1, precio.Inicial, precio.Final, 12);
+        Assert.Equal(474, Assert.Single(_world.Subastas.Abiertas).Objeto);
+
+        var p = new Player { CharIndex = _world.AllocateCharIndex(), Name = "Bruma", Account = "bruma",
+            Level = 30, Hp = 200, MaxHp = 200, Gold = 250_000, Privileges = 1, Class = 3, Race = 1,
+            Gender = 1, Stamina = 300, MaxStamina = 300, Pos = new WorldPos(Mapa, x, y) };
+        p.Skills[GameLimits.SkillNavegacion] = 80;
+        var cuenta = _db.CreateAccount(p.Account, "clave_larga_de_prueba", esBot: true);
+        _db.CreateCharacter(cuenta, p.Name, p.CharIndex, p.Race, p.Gender, p.Class, 1, 1);
+        _db.SaveCharacter(p);
+        var s = new SentidosDelBot { MiNombre = p.Name };
+        var t = new TransporteDeBot(p.Name);
+        t.Recibido += s.Recibir;
+        var cliente = new ClientSession(t, _dispatcher) { Player = p };
+        p.Connection = cliente;
+        _world.Add(p);
+        t.Send(ServerMessages.UserIndexInServer(p.CharIndex));
+        t.Send(ServerMessages.ChangeMap(Mapa));
+        t.Send(ServerMessages.CharacterCreate(p));
+        t.Send(ServerMessages.CharacterCreate(_subastador));
+        t.Send(ServerMessages.SendSkills(p.Skills));
+        t.Send(ServerMessages.UpdateUserStats(p));
+        foreach (var sp in _datos.MapSpawns[Mapa].Where(n => _datos.Npc(n.NpcIndex)?.NpcType == 4))
+        {
+            var banco = new Npc { CharIndex = _world.AllocateCharIndex(), Template = _datos.Npc(sp.NpcIndex)!,
+                Pos = new WorldPos(Mapa, (byte)sp.X, (byte)sp.Y), IsBanker = true };
+            _world.AddNpc(banco);
+        }
+        WorldPopulator.PlaceObjects(_world, _datos);
+        var bot = new Bot(p.Name, null, new EntornoDeBots(_dispatcher, new ServerIni(), 0, 0, _datos, new Navegante(_datos), null!), 1);
+        Assert.Equal(0, bot.Barco(s));
+        var recibir = cliente.ReceiveLoopAsync(_cts.Token);
+        try
+        {
+            Assert.True(await bot.PasarPorLaSubastaAsync(t, s, recibir, _cts.Token).WaitAsync(TimeSpan.FromSeconds(45)));
+            Assert.Empty(_world.Subastas.Abiertas);
+            Assert.Equal(250_000 - precio.Final, p.Gold);
+            Assert.True(!p.BankInventory.Any(i => i.ObjIndex == 474), $"Barca en la bóveda. Posición {p.Pos}, banco visto {s.VecesQueVioElBanco}, bóveda {s.VecesQueVioLaBoveda}");
+            Assert.Equal(474, p.Inventory[bot.Barco(s)].ObjIndex);
+        }
+        finally
+        {
+            t.Terminar();
+            await recibir;
+        }
+    }
+
     private Task Publicar(ClientSession s, byte ranura, short cantidad, int inicial, int final, byte horas) =>
         Mandar(s, new ByteQueueWriter().WriteByte((byte)ClientPacketId.SubastaPublicar).WriteByte(ranura).WriteInteger(cantidad)
             .WriteLong(inicial).WriteLong(final).WriteByte(horas));

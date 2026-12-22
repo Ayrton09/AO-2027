@@ -2,6 +2,25 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.6 (2026-12-22)
+
+### Bots con barcos propios
+
+- Los carpinteros pueden fabricar su primera embarcación con la madera que reúnen o compran. Reservan un barco que puedan usar y pueden ofrecer los demás en el Centro de Subastas.
+- Los bots de otras clases también pueden comprar un barco si les alcanza el oro después de reservar lo necesario para sus provisiones. Comprueban el precio y evitan comprar otro si ya tienen uno o están por retirarlo del banco.
+- Se aplican los mismos requisitos que al jugador. La **Barca** pide nivel 25 y 40 de Navegación, la **Galera** pide 55 de Navegación y el **Galeón** pide 75. El requisito de los pasajes entre continentes sigue siendo independiente.
+- Al ir de la subasta al banco, los bots pueden abrir hasta tres puertas seguidas. Esto corrige un caso del mapa 1 en el que pagaban la compra y la dejaban en la bóveda.
+
+### Cruces y recuperación de botín
+
+- Si un puente queda cerca, los bots prefieren seguir a pie. Cuando el rodeo es largo o no hay camino por tierra, pueden embarcar, cruzar y desembarcar para continuar el viaje.
+- Si se corta el recorrido, buscan una orilla libre. Si otra persona ocupa la salida, vuelven a calcular por dónde salir. También pueden adentrarse en el agua para recoger oro, objetos mágicos útiles y otros materiales de valor cercanos.
+- **Al morir en tierra**, el equipo y el oro que caen se reparten únicamente en tierra. Si no queda espacio libre dentro del radio de caída, el personaje conserva lo que no pudo dejar. Se mantiene la regla anterior para las muertes en el agua.
+
+### Para quienes alojan un servidor
+
+- Actualizá el servidor y el cliente a la 1.2.6 para jugar juntos. Los cambios se activan con la actualización del servidor, sin editar el Server.ini ni reiniciar los personajes.
+
 ## 1.2.5 (2026-12-21)
 
 ### Limpieza del botín y avisos en el chat

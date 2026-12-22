@@ -15088,6 +15088,7 @@ public sealed partial class PacketDispatcher
         // anterior a la del mineral dejaba de proteger a la mitad del inventario: la misma muerte salvaba o
         // no según en qué bolsillo estuviera guardado. Acá se decide antes y vale para todas las pilas.
         bool tieneCarro = CountItem(p, CarroMinero) > 0;
+        bool enTierra = !data.IsWater(p.Pos.Map, p.Pos.X, p.Pos.Y);
 
         for (int slot = 1; slot <= GameLimits.MaxInventorySlots; slot++)
         {
@@ -15111,7 +15112,7 @@ public sealed partial class PacketDispatcher
                 if (cae <= 0) continue;   // pila tan chica que el 30% redondea a cero: se salva entera
             }
 
-            var spot = FreeGroundNear(world, data, p.Pos);
+            var spot = FreeGroundNear(world, data, p.Pos, soloTierra: enTierra);
             if (spot is not { } drop) continue;   // no hay tile libre alrededor: el ítem se queda (VB6 NuevaPos = 0)
 
             // Si estaba PUESTO, devolvé su bonus antes de que el ítem se vaya: el slot se limpia acá abajo y
@@ -15136,9 +15137,10 @@ public sealed partial class PacketDispatcher
     {
         if (world.OroQueSeCaeAlMorir <= 0 || p.Gold <= 0 || p.Gold > world.OroQueSeCaeAlMorir) return;
         int antes = p.Gold;
+        bool enTierra = !data.IsWater(p.Pos.Map, p.Pos.X, p.Pos.Y);
         for (int vueltas = 0; p.Gold > 0 && vueltas <= 100; vueltas++)
         {
-            if (FreeGroundNear(world, data, p.Pos) is not { } donde) break;   // sin baldosa libre, lo que queda se queda encima
+            if (FreeGroundNear(world, data, p.Pos, soloTierra: enTierra) is not { } donde) break;   // sin baldosa libre, lo que queda se queda encima
             short monton = (short)Math.Min(p.Gold, world.OroPorMonton);
             world.SetGround(donde, (short)GameLimits.ObjOro, monton);
             world.CaidoAlMorir.Add((p, donde));
@@ -15245,11 +15247,12 @@ public sealed partial class PacketDispatcher
     /// El radio importa: al morir se sueltan hasta 20 ítems de una y con un vecindario chico los últimos
     /// no encuentran dónde caer y se pierden — con el radio 1 que tenía esto antes sólo caían 5.
     /// </summary>
-    private static WorldPos? FreeGroundNear(World world, GameData data, WorldPos at)
+    private static WorldPos? FreeGroundNear(World world, GameData data, WorldPos at, bool soloTierra = false)
     {
         // Como en Tilelibre, no cae en una baldosa bloqueada, en una salida ni fuera del borde jugable: ahí no se la levanta.
         bool sirve(WorldPos n) =>
             n.X is >= GameLimits.MinXBorder and <= GameLimits.MaxXBorder && n.Y is >= GameLimits.MinYBorder and <= GameLimits.MaxYBorder
+            && (!soloTierra || !data.IsWater(n.Map, n.X, n.Y))
             && !data.IsBlockedTile(n.Map, n.X, n.Y) && !data.MapExits.ContainsKey((n.Map, n.X, n.Y)) && !world.TryGetGround(n, out _);
         if (!world.TryGetGround(at, out _)) return at;
         for (int radius = 1; radius <= 15; radius++)

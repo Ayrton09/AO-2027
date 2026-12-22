@@ -873,6 +873,19 @@ public sealed partial class Bot
                 }
             }
 
+            // Un combate, un cambio de objetivo o una desconexión pueden cortar el cruce.
+            if (sentidos.Navegando || _entorno.Datos.IsWater(sentidos.Mapa, sentidos.Posicion.X, sentidos.Posicion.Y))
+            {
+                if (sentidos.Vivo && sentidos.Salud < TomaPocion) await CuidarseAsync(transporte, sentidos, ct);
+                if (!await CostaOBotinAsync(transporte, sentidos, null, ct))
+                {
+                    if (!sentidos.Vivo) SiNoSePuedeLlegar(transporte);
+                    if (Barco(sentidos) == 0) transporte.Mandar(Paquete(ClientPacketId.RequestSkills, _ => { }));
+                    await Task.Delay(1500, ct);
+                }
+                continue;
+            }
+
             // MUERTO. El cadáver queda donde cayó y revivir necesita un sacerdote a la vista, así que lo único
             // que puede hacer es caminar buscando uno e insistir cada tanto. Es lo mismo que hace una persona.
             if (!sentidos.Vivo)
@@ -1728,6 +1741,8 @@ public sealed partial class Bot
         if (salio)
         {
             sentidos.GastarPuntos(gastados);
+            if (reparto[GameLimits.SkillNavegacion] > 0)
+                transporte.Mandar(Paquete(ClientPacketId.RequestSkills, _ => { }));
             // LO QUE LE RECHAZARON SE VUELVE A PROBAR. Ver `VuelveAProbarLosHechizos`.
             if (propia > 0 && VuelveAProbarLosHechizos(propia)) _noLoPuedeLanzar.Clear();
         }
@@ -3045,7 +3060,7 @@ public sealed partial class Bot
     private bool EsBotin(SentidosDelBot sentidos, short obj)
     {
         // LA BOTELLA NO SE VENDE: es el agua gratis del que se queda sin plata. Ver `TomarDelAguaAsync`.
-        if (EsBotella(obj)) return false;
+        if (EsBotella(obj) || EsBarcoPropio(sentidos, obj)) return false;
         // LAS ROJAS QUE HACEN FALTA PARA EL ARMA ESENCIAL SÍ: ver `PocionesParaElArma`. Antes que lo de casa, porque las suyas lo son.
         if (PocionesParaLoEsencial(sentidos, obj) > 0) return true;
         // LO QUE TRAJO DE CASA NO SE VENDE. La regla anterior era por descarte —todo lo que no fuera poción,
@@ -3354,7 +3369,7 @@ public sealed partial class Bot
 
     /// <summary>Levanta lo que quedó tirado cerca. Es lo primero que hace cualquiera después de matar algo, y
     /// su ausencia se nota: un personaje que mata y sigue de largo dejando el oro en el piso no existe.</summary>
-    private async Task<bool> LevantarBotinAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada,
+    internal async Task<bool> LevantarBotinAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada,
                                                 CancellationToken ct)
     {
         // EL BOTÍN QUE QUEDA AL LADO DE LO PELIGROSO NI SE ELIGE (ver `ArrimaAlPeligroAlBotin`). Si se lo eligiera y después se lo cortara,
@@ -3368,11 +3383,18 @@ public sealed partial class Bot
         long ahora = Environment.TickCount64;
         bool SePuedeLevantar(short obj, short cantidad) => ConvieneLevantar(obj, sentidos, cantidad);
         if (sentidos.BotinMasCercano(SePuedeLevantar, baldosa => !SigueSinServir(_nadaQueHacerAca, (mapa, baldosa.X, baldosa.Y), ahora)
+                                                                  && BotinNavegable(sentidos, baldosa)
                                                                   && !ArrimaAlPeligroAlBotin(yo, baldosa, peligros),
                                     esOro: obj => _entorno.Datos.Obj(obj)?.IsGold == true,
                                     radio: RadioDeBotin) is not { } botin) return false;
 
         bool llego = false;
+        if (_entorno.Datos.IsWater(mapa, botin.Donde.X, botin.Donde.Y)
+            && !await CostaOBotinAsync(transporte, sentidos, botin.Donde, ct))
+        {
+            _nadaQueHacerAca[(mapa, botin.Donde.X, botin.Donde.Y)] = Environment.TickCount64 + OlvidoDeLaBaldosaMs;
+            return false;
+        }
         short queHabia = 0, hayAhora = 0;
         for (int intentos = 0; intentos < RadioDeBotin * 2 && !cerrada.IsCompleted; intentos++)
         {
@@ -8647,7 +8669,7 @@ public sealed partial class Bot
     /// <see cref="Navegante.PuertaHacia"/>).</para>
     /// </summary>
     public static ((byte X, byte Y) Puerta, int Saltos)? PuertaDelViaje(Navegante mapas, GameData datos, ServerIni? ini, byte bando,
-                                                                      int nivel, int vidaMaxima, int mapa, (byte X, byte Y) desde,
+                                                                      int nivel, int vidaMaxima, int mapa, (byte X, byte Y)? desde,
                                                                       int mapaDestino, (byte X, byte Y) destino, int topeDeMapas,
                                                                       bool deMuerto, bool porCualquierCamino, Func<int, bool> pasa,
                                                                       Func<int, bool> cruza, Func<int, bool> sinHuidas,
@@ -8721,7 +8743,7 @@ public sealed partial class Bot
     /// <para>Es lo que separa a un bot que da vueltas de uno que hace cosas: sin esto no puede ir a comprar,
     /// ni volver al pueblo, ni buscar al sacerdote que lo revive.</para>
     /// </summary>
-    private async Task<bool> IrHastaAsync(TransporteDeBot transporte, SentidosDelBot sentidos,
+    internal async Task<bool> IrHastaAsync(TransporteDeBot transporte, SentidosDelBot sentidos,
                                           int mapaDestino, byte destinoX, byte destinoY,
                                           Task cerrada, CancellationToken ct, int tolerancia = 1,
                                           bool deMuerto = false, Func<bool>? cortaSi = null,
@@ -8798,6 +8820,14 @@ public sealed partial class Bot
                 tramos--;
                 continue;
             }
+            // La búsqueda terrestre descarta las puertas del otro lado de un río.
+            // Repetir los mismos filtros de mapas y verificar la ruta mixta antes de caminar.
+            else if (!deMuerto && !escapando && Barco(sentidos) != 0
+                     && PuertaDelViaje(_entorno.Mapas, _entorno.Datos, _entorno.Ini, _miBando, sentidos.Nivel,
+                            sentidos.VidaMaxima, mapa, null, mapaDestino, (destinoX, destinoY), topeDeMapas,
+                            false, porCualquierCamino, pasa, cruza, sinHuidas, sinLoDelHueco, soloALaMeta,
+                            porCualquierCamino && _rescateCruzaGuardias && _rescateHacia is not null) is { } porAgua)
+                meta = porAgua.Puerta;
             else return false;   // desde acá no se llega
             _desdeAcaNoSeLlega = false;
 
@@ -8832,6 +8862,12 @@ public sealed partial class Bot
             }
             // CRUZÁNDOSE CON ALGUIEN, POR LA DERECHA si se puede (ver `IzquierdaAEvitar`); si no, como siempre.
             var camino = ConLaTrabaBlanda(trabas, porLaDerecha, meta, CaminoDelTramo);
+            if (!deMuerto && !escapando &&
+                (sentidos.Navegando || camino == null || camino.Count > Math.Abs(desde.X - meta.X) + Math.Abs(desde.Y - meta.Y) + 10)
+                && Barco(sentidos) != 0)
+                camino = RutaPorAgua(_entorno.Datos, mapa, desde, meta, esLaMeta ? tolerancia : 0,
+                    trabas, sentidos.BaldosasOcupadas(), sentidos.Navegando || camino == null ? 200 : camino.Count - 1,
+                    salida: !esLaMeta) ?? camino;
             porLaDerecha = null;
             // Si esquivando no queda camino, lo que tapaba era el único paso: se espera a que se corra y se vuelve a
             // probar por donde se venía.
@@ -8867,6 +8903,8 @@ public sealed partial class Bot
                     break;
                 }
                 if (!deMuerto && LoArrimaAlPeligro((x, y), baldosa, peligrosDelPaso)) { trabas.Add(baldosa); cortesPorPeligro++; break; }
+                bool agua = _entorno.Datos.IsWater(mapa, baldosa.X, baldosa.Y);
+                if (agua != sentidos.Navegando && !await PrepararPasoAsync(transporte, sentidos, agua, ct)) return false;
                 var como = await UnPasoHaciaAsync(transporte, sentidos, dx, dy, ct, deMuerto, puedeSalir: true, cortaSi: cortaAntesDePaso);
                 // CURARSE EN EL CAMINO EN VEZ DE VOLVERSE. Un golpe que bajaba la vida del umbral de la poción
                 // abortaba el viaje entero aunque el bot tuviera mil pociones encima, y el intento siguiente

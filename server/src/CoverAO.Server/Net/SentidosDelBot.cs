@@ -214,6 +214,8 @@ public sealed class SentidosDelBot
     public bool Ubicado { get { lock (_candado) return _tengoPosicion; } }
     public (byte X, byte Y) Posicion { get { lock (_candado) return (_x, _y); } }
     public short Nivel { get { lock (_candado) return _nivel; } }
+    private bool _navegando;
+    public bool Navegando { get { lock (_candado) return _navegando; } }
     public bool Vivo { get { lock (_candado) return _vida > 0; } }
 
     /// <summary>La vida que le queda, de 0 a 1. Es con lo que decide si toma una poción o si se retira.</summary>
@@ -1147,7 +1149,7 @@ public sealed class SentidosDelBot
     /// con los <c>case</c> del código, así que agregar uno acá sin la lista (o al revés) la pone en rojo.</summary>
     internal static readonly ServerPacketId[] IdsQueLee =
     {
-        ServerPacketId.UserIndexInServer, ServerPacketId.UserCharIndexInServer, ServerPacketId.CharacterCreate,
+        ServerPacketId.UserIndexInServer, ServerPacketId.UserCharIndexInServer, ServerPacketId.NavigateToggle, ServerPacketId.CharacterCreate,
         ServerPacketId.CharacterChange, ServerPacketId.CharacterChangeSlot, ServerPacketId.UpdateTagAndStatus,
         ServerPacketId.CharStatus, ServerPacketId.CharMsgStatus, ServerPacketId.MiniStats, ServerPacketId.CharacterMove,
         ServerPacketId.CharacterRemove, ServerPacketId.PosUpdate, ServerPacketId.ForceCharMove, ServerPacketId.ChangeMap,
@@ -1188,6 +1190,9 @@ public sealed class SentidosDelBot
                     break;
                 }
 
+                case ServerPacketId.NavigateToggle:
+                    lock (_candado) _navegando = !_navegando;
+                    break;
                 case ServerPacketId.CharacterCreate:
                 {
                     short ci = l.Entero();

@@ -88,7 +88,7 @@ public sealed partial class Bot
 
     /// <summary>
     /// ¿LE CONVIENE COMPRAR ESA? Con compra directa, de a uno, que le alcance lo de encima, a <see cref="PorcentajeQuePaga"/> del valor
-    /// o menos. Nunca compra lo propio; el comercio entre bots queda limitado a la producción metalúrgica.
+    /// o menos. Nunca compra lo propio; acepta barcos y productos de herrería de otros bots.
     /// </summary>
     public static bool LeConvieneLaSubasta(ServerMessages.FilaDeSubasta f, int valor, string yo, int plata, bool permiteProductor = false) =>
         f.PrecioFinal > 0 && f.Cantidad == 1 && f.PrecioFinal <= plata && f.PrecioFinal <= Matematicas.Porcentaje(valor, PorcentajeQuePaga)
@@ -144,7 +144,7 @@ public sealed partial class Bot
     /// justo debajo: ver <see cref="PonerElHogarAsync"/>), pide la lista, compra lo que le conviene y publica de a una. Y si compró,
     /// al banquero a retirarlo. Devuelve si publicó o compró algo.
     /// </summary>
-    private async Task<bool> PasarPorLaSubastaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
+    internal async Task<bool> PasarPorLaSubastaAsync(TransporteDeBot transporte, SentidosDelBot sentidos, Task cerrada, CancellationToken ct)
     {
         AnotarLoQueDejoLaSubasta(sentidos);
         await PrepararProduccionParaSubastarAsync(transporte, sentidos, ct);
@@ -227,8 +227,10 @@ public sealed partial class Bot
         int plata = PlataParaLaSubasta(sentidos);
         var elegida = sentidos.Subastas
             .Where(f => LeSirveElLote(sentidos, f, plata) || LeSirveLaLena(sentidos, f, plata) || LeSirvenLasPieles(sentidos, f, plata) || LeSirvenLasFlechas(sentidos, f, plata) ||
-                (BuscaMejorasEnSubasta && _entorno.Datos.Obj(f.Objeto) is { } && LeConvieneLaSubasta(f, ValorDeMercado(_entorno.Datos, f.Objeto), Nombre, plata,
-                    permiteProductor: _entorno.Datos.BlacksmithRecipes.Contains(f.Objeto)) && LoMejora(sentidos, f.Objeto)))
+                (BuscaMejorasEnSubasta && _entorno.Datos.Obj(f.Objeto) is { } obj && (obj.IsBoat
+                    ? ConvieneElBarco(sentidos, f, plata)
+                    : LeConvieneLaSubasta(f, ValorDeMercado(_entorno.Datos, f.Objeto), Nombre, plata,
+                        permiteProductor: _entorno.Datos.BlacksmithRecipes.Contains(f.Objeto)) && LoMejora(sentidos, f.Objeto))))
             .OrderByDescending(f => LeSirveElLote(sentidos, f, plata) || LeSirveLaLena(sentidos, f, plata) || LeSirvenLasPieles(sentidos, f, plata))
             .ThenBy(f => f.PrecioFinal).Select(f => (ServerMessages.FilaDeSubasta?)f).FirstOrDefault();
         if (elegida is not { } f) return false;

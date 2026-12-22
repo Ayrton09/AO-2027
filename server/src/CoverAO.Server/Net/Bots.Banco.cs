@@ -147,15 +147,20 @@ public sealed partial class Bot
             m => m == sentidos.Mapa, topeDeSaltos: 0);
         var destino = accesible is { } a ? ((byte X, byte Y)?)(a.X,a.Y) : BanqueroDelMapa(sentidos.Mapa);
         if (destino is not { } nace) return false;
-        // Primero adonde nace (desde el mostrador casi nunca está a la vista); de cerca, adonde está. Y SI NO HAY CAMINO, LA
-        // PUERTA, como con el mercader (`AbrirUnaPuertaAsync`): los dos banqueros de Rinkel están adentro del banco, y en la
-        // ronda 42 Elmo salía "sin camino" desde el herrero.
-        for (int intento = 0; intento < 2 && sentidos.MasCercano(EsBanquero) is not { Pasos: <= RadioDelBanquero }; intento++)
+        // En el mapa 1 hay hasta tres puertas entre el interior de la subasta y el banco.
+        // Buscar las ventanillas sólo si falla el viaje directo y recalcular tras cada apertura.
+        short mapa = sentidos.Mapa;
+        (byte X, byte Y)[]? metas = null;
+        const int maxPuertas = 3;
+        for (int abiertas = 0; sentidos.MasCercano(EsBanquero) is not { Pasos: <= RadioDelBanquero }; abiertas++)
         {
             if (await IrHastaAsync(transporte, sentidos, sentidos.Mapa, nace.X, nace.Y, cerrada, ct, RadioDelBanquero,
                                    cortaAntesDePaso: cortaAntesDePaso)) break;
-            if (!await AbrirUnaPuertaAsync(transporte, sentidos, ficha => EsBanquero((short)ficha),
-                                          cerrada, ct, cortaAntesDePaso)) break;
+            if (abiertas == maxPuertas || cerrada.IsCompleted || !sentidos.Vivo || sentidos.Mapa != mapa
+                || !_entorno.Datos.MapSpawns.TryGetValue(mapa, out var nacen)) break;
+            metas ??= nacen.Where(n => EsBanquero((short)n.NpcIndex)).Select(n => ((byte)n.X, (byte)n.Y)).ToArray();
+            if (_entorno.Mapas.PuertasDelCamino(mapa, sentidos.Posicion, metas, RadioDelBanquero) is not { Count: > 0 } puertas
+                || !await AbrirLaPuertaQueAsync(transporte, sentidos, d => d == puertas[0], cerrada, ct, cortaAntesDePaso)) break;
         }
         if (sentidos.MasCercano(EsBanquero) is not { } banquero) return false;
         if (banquero.Pasos > RadioDelBanquero
