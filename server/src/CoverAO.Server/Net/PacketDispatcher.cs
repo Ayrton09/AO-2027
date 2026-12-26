@@ -58,6 +58,7 @@ public sealed partial class PacketDispatcher
         _shutdown = shutdown;
         _world = world;
         _world.AlArea = ReenviarAlEspectador;
+        _world.AlMapa = ReenviarAvisoDeMapa;
         _loop = loop;
         _db = db;
         _data = data;
@@ -1818,6 +1819,9 @@ public sealed partial class PacketDispatcher
         // primer golpe antes de que el cliente termine de dibujar el mapa.
         player.NoAtacablePorNpcHastaMs = Environment.TickCount64 + _ini.IntervaloPuedeSerAtacado;
         player.NoPuedeSerAtacado = true;
+        // Corregir fichas anteriores que al embarcar conservaron la montura equipada a pie.
+        if (!player.Mounted && SlotDeLaMonturaPuesta(player) is var vieja && vieja != 0)
+            player.Inventory[vieja].Equipped = false;
         RefreshAppearance(player, _data); // apariencia inicial desde el equipo: Ropaje de armadura / desnudo + anims de arma/escudo/casco
         // Relogueó A CABALLO. El original no necesita este bloque porque GUARDA el cuerpo (`Char.body` va al
         // .chr y vuelve tal cual); acá la apariencia se REARMA desde el equipo, así que la línea de arriba
@@ -3611,7 +3615,8 @@ public sealed partial class PacketDispatcher
         // acá —caminar bajo techo, que el ítem se vaya entero del inventario, y tirarlo al piso— y el original
         // los gatea a los cuatro por igual: en el VB6 la compuerta vive dentro de DoEquita, no en sus
         // llamadores. Es la misma forma que el mercader, el correo y el hechizo de área.
-        if (!PuedeUsarSkill(session, p, GameLimits.SkillEquitacion, montura)) return;
+        // Como la raza y el nivel, la habilidad sólo se exige al subir. Desmontar debe poder liberar la ranura siempre.
+        if (!p.Mounted && !PuedeUsarSkill(session, p, GameLimits.SkillEquitacion, montura)) return;
         // Sólo al SUBIRSE: desmontar adentro tiene que poder hacerse, o el que entra a caballo queda trabado
         // arriba del animal. El original ordena igual — el `If .flags.Montando = 0` envuelve sólo esa rama.
         // Y LO QUE LA MONTURA PIDE EN SU FICHA: nivel, clase y raza, igual que el resto del equipo. El original no
@@ -4011,9 +4016,7 @@ public sealed partial class PacketDispatcher
         if (spell.IsRemoveParalysis && target.ParalyzedUntilTick > now)
         {
             if (NoSePuedeAyudar(exentaEnArena: true)) return Cortar();
-            target.ParalyzedUntilTick = 0;
-            target.ParalyzedByCharIndex = 0;
-            if (target.ClientParalyzed) { target.ClientParalyzed = false; target.Connection?.Send(ServerMessages.ParalizeOK()); }
+            EfectosDeLaVuelta.QuitarParalisis(target);
             casteado = true;
         }
         // CEGUERA (:1290-1310): sobre uno mismo el 298; es agresión; al que ya está ciego no se le renueva.
@@ -4022,7 +4025,7 @@ public sealed partial class PacketDispatcher
             if (yo) { session.Send(ServerMessages.LocaleMsg(298)); return false; }
             if (!PuedeAtacar(session, p, target)) return false;
             FlagCriminalIfLegalTarget(session, p, target);
-            if (target.BlindedUntilTick <= now) ApplyBlind(target, spell);
+            EfectosDeLaVuelta.Cegar(target, now);
             casteado = true;
         }
         // AGILIDAD (:1322-1349) y FUERZA (:1365-1387): el buff pide PuedeAyudar (salvo en la arena); el debuff es
@@ -4174,7 +4177,7 @@ public sealed partial class PacketDispatcher
         // ("¡La criatura es inmune a este hechizo!") y deja `HechizoCasteado = False`, así que NO cobra el
         // maná: por eso este gate va ANTES de `SpellCasted`. Sin él, congelar a un boss y matarlo sin que se
         // moviera era gratis.
-        if (npc.Template.Inmunidad != 0) { session.Send(ServerMessages.LocaleMsg(399)); return; }
+        if (npc.InmuneAParalisis) { session.Send(ServerMessages.LocaleMsg(399)); return; }
         // El modo combate (VB6 PuedeAtacarNPC, que HechizoEstadoNPC llama recién con una criatura que NO es inmune,
         // modHechizos.bas:1550): antes que el 298, sin cobrar.
         if (!p.CombatMode) { session.Send(ServerMessages.LocaleMsg(102)); return; }
@@ -8030,6 +8033,7 @@ public sealed partial class PacketDispatcher
     /// <item>2 = marcarla leída (<c>Leida = 1</c>). Slot 0 no hace nada.</item>
     /// <item>3 = retirar el adjunto al inventario (<c>RetirarItemCorreo</c>); si no entra, va al piso.</item>
     /// <item>4 = nada (el original tiene el Case vacío).</item>
+    /// <item>5 y 6 = retirar y borrar con confirmación de bandeja para el cliente que mantiene abierto el buzón.</item>
     /// </list>
     /// El buzón se abre haciendo doble clic en el NPC de correo, que responde con
     /// <see cref="ServerMessages.CorreoList"/> + AbrirFormularios(6) (Acciones.bas:617).
@@ -8047,12 +8051,21 @@ public sealed partial class PacketDispatcher
             var p = session.Player;
             if (p is null) return;
             var box = _world.PeekMail(p.Name);
-            // Los tres subcomandos indexan por slot 1..N. El original sale sin hacer nada con slot 0 y no
-            // valida el techo (leería basura del array fijo); acá se acota a lo que hay.
-            if (slot < 1 || slot > box.Count) return;
+            bool confirmar = sub is 5 or 6;
+            if (slot < 1 || slot > box.Count)
+            {
+                if (confirmar) session.Send(ServerMessages.CorreoList(box));
+                return;
+            }
             switch (sub)
             {
+                case 6:
                 case 1:   // ResetCorreos: borrar y compactar. El original no contesta; el cliente cierra el buzón.
+                    if (box[slot - 1] is { ObjIndex: > 0, Amount: > 0 })
+                    {
+                        session.Send(ServerMessages.ConsoleMsg("Retirá el adjunto antes de borrar la carta.", FuenteInfo));
+                        break;
+                    }
                     box.RemoveAt(slot - 1);
                     _world.DropMailboxIfEmpty(p.Name);
                     PersistMail(p.Name);
@@ -8061,9 +8074,11 @@ public sealed partial class PacketDispatcher
                     box[slot - 1] = box[slot - 1] with { Leida = 1 };
                     PersistMail(p.Name);
                     break;
+                case 5:
                 case 3: RetirarItemCorreo(session, p, box, slot - 1); break;
                 // case 4: el original lo tiene vacío.
             }
+            if (confirmar) session.Send(ServerMessages.CorreoList(box));
         });
     }
 
@@ -8082,14 +8097,18 @@ public sealed partial class PacketDispatcher
             session.Send(ServerMessages.LocaleMsg(25));   // inventario lleno
             // VB6 TirarItemAlPiso → Tilelibre: hay que buscar un tile LIBRE, no escribir sobre p.Pos, que
             // pisaría lo que ya hubiera en el suelo (incluida una puerta abierta, que quedaría imposible de
-            // cerrar). Sin ningún tile libre el ítem se pierde, igual que el `NuevaPos = 0` del original.
+            // cerrar). Sin ninguna baldosa libre se conserva el adjunto en la carta.
             if (FreeGroundNear(_world, _data, p.Pos) is { } spot)
             {
                 alPiso = spot;
                 _world.SetGround(spot, m.ObjIndex, m.Amount);
                 _world.BroadcastToObservers(spot, ServerMessages.ObjectCreate(spot.X, spot.Y, m.ObjIndex, m.Amount));
             }
-            else return;   // ni piso ni inventario: la carta conserva su adjunto para el próximo intento
+            else
+            {
+                session.Send(ServerMessages.ConsoleMsg("No hay lugar. El adjunto sigue en la carta.", FuenteInfo));
+                return;
+            }
         }
         else
         {
@@ -9391,7 +9410,7 @@ public sealed partial class PacketDispatcher
     {
         if (_world.CaidoAlMorir.Count > 0) GuardarLoQueCayoAlMorir();
         bool sueloSucio = _ini.PersistirSuelo && _world.SueloCambios != _sueloGuardado;
-        if (!_clanesSucios && _casillasSucias.Count == 0 && !sueloSucio && !_llavesSucias && !SubastasSucias
+        if (!_clanesSucios && _casillasSucias.Count == 0 && !sueloSucio && !SubastasSucias
             && _world.RecordUsuarios == _recordGuardado) return;
         long ahora = Environment.TickCount64;
         if (!forzar && ahora - _ultimaPersistenciaMs < IntervaloPersistenciaMs) return;
@@ -9421,11 +9440,6 @@ public sealed partial class PacketDispatcher
             catch (Exception ex) { Console.Error.WriteLine($"[persistencia] record: {ex.Message}"); }
         }
         if (SubastasSucias) GuardarLasSubastas();
-        if (_llavesSucias)
-        {
-            try { _db.SaveLlavesVendidas(_world.LlavesVendidas); _llavesSucias = false; }
-            catch (Exception ex) { Console.Error.WriteLine($"[persistencia] llaves vendidas: {ex.Message}"); }
-        }
         // EL SUELO (regla de la casa). El contador se toma ANTES de serializar y se guarda DESPUÉS: así lo que
         // queda anotado como "ya está en el disco" es exactamente lo que se escribió. Hoy todo esto corre en el
         // hilo del game loop y nada puede colarse en el medio, o sea que da lo mismo — pero si algún día el
@@ -12441,16 +12455,6 @@ public sealed partial class PacketDispatcher
         return true;
     }
 
-    /// <summary>Ceguera side-effect: any spell with Ceguera&gt;0 blinds its target for a while. Blind and
-    /// BlindNoMore are distinct packets, so Blind is sent on the transition into blindness and BlindNoMore
-    /// on expiry (reconciled in the Program.cs tick).</summary>
-    private void ApplyBlind(Player target, Data.SpellInfo spell)
-    {
-        if (spell.Ceguera <= 0) return;
-        target.BlindedUntilTick = _loop.Tick + 166; // IntervaloParalizado / 3 (modHechizos.bas:1309) ≈ 6,7 s
-        if (!target.ClientBlind) { target.ClientBlind = true; target.Connection?.Send(ServerMessages.Blind()); }
-    }
-
     /// <summary>EL CASTEO SON DOS PAQUETES, como en el original (Protocol.bas:2142-2186). Este es el primero:
     /// <c>CastSpell(ranura)</c> NO lanza nada — deja la ranura elegida en <c>flags.Hechizo</c> y le pide al
     /// cliente que marque un blanco con <c>WorkRequestTarget(magia)</c>. El clic siguiente llega como
@@ -13071,9 +13075,13 @@ public sealed partial class PacketDispatcher
                     if (!session.EsBot)
                         _world.BroadcastToObservers(p.Pos, globo);
                     else
+                    {
                         foreach (var otro in _world.Observers(p.Pos))
                             if (otro.Connection is not ClientSession { EsBot: true })
                                 otro.Connection?.Send(globo);
+                        // La charla entre bots se omite, pero el área de la cámara sí la escucha.
+                        ReenviarAlEspectador(p.Pos, globo);
+                    }
                     break;
                 }
                 case 2:
@@ -13091,7 +13099,7 @@ public sealed partial class PacketDispatcher
                     var linea = ServerMessages.ConsoleMsg(ServerMessages.LineaDeChat(p.Name, global), FuenteGlobal);
                     foreach (var otro in _world.Players) otro.Connection?.Send(linea);
                     var globo = ServerMessages.ChatOverHead(global, p.CharIndex, 3);
-                    foreach (var otro in _world.Players) otro.Connection?.Send(globo);
+                    _world.Broadcast(globo);
                     break;
                 }
                 default:
@@ -14170,6 +14178,9 @@ public sealed partial class PacketDispatcher
                 return;
             }
             if (st.Amount < 1) return;   // `If Not ...Amount > 0 Then Exit Sub` (Comercio.bas:79)
+            // Dos apariciones del mismo mercader pueden tener copias distintas del mostrador.
+            if (_world.LlavesVendidas.TryGetValue(npc.Template.Index, out var vendidas)
+                && vendidas.TryGetValue(slot, out var agotada) && agotada == st.ObjIndex) return;
             int buy = Math.Min((int)amount, st.Amount);
             long cost = PrecioDeCompra(p, PrecioDeLista(st.ObjIndex), buy);
             // Y EL PASE DEL BOT VARADO, GRATIS, si lo lleva a una tierra donde lo atienden: ver `BotVarado`.
@@ -14197,10 +14208,10 @@ public sealed partial class PacketDispatcher
             InventarioDelMercader.Quitar(npc, slot, buy, (_data.Obj(st.ObjIndex)?.Crucial ?? 0) != 0,
                                          LineasDelMercader(npc), npc.Template.NroItems);
             AvisarRanuraATodos(npc, slot);
-            if (_data.Obj(st.ObjIndex) is { IsKey: true } llave) LlaveVendida(p, npc, slot, llave);
             // Regatear entrena: el VB6 sube Comerciar al final de `Sub Comercio` (Comercio.bas:192), que es la
             // MISMA rutina para comprar y para vender, asi que las dos operaciones entrenan.
             RaiseSkill(session, p, GameLimits.SkillComerciar);
+            if (_data.Obj(st.ObjIndex) is { IsKey: true } llave) LlaveVendida(p, npc, slot, llave);
         });
     }
 
@@ -14239,6 +14250,12 @@ public sealed partial class PacketDispatcher
             var mercader = _world.NpcByIndex(p.TradingWith);
             if (mercader is null || DistanciaVB6(p.Pos, mercader.Pos) > DistanciaDeOperar) return;
             var aVender = _data.Obj(inv.ObjIndex);
+            // El mostrador es temporal. Nunca aceptar la devolución de una llave con venta permanente.
+            if (aVender is { IsKey: true } && _world.LlavesVendidas.Values.Any(v => v.ContainsValue(inv.ObjIndex)))
+            {
+                session.Send(ServerMessages.LocaleMsg(148));
+                return;
+            }
             // Lo vendido entra en el mostrador. Evitar que las técnicas retiradas vuelvan a ofrecerse por reventa.
             if (aVender is not null && (aVender.PergaminoRetirado || !mercader.Template.CompraObjeto(aVender.ObjType, inv.ObjIndex)
                 || (aVender.ObjType == Pasaje && _data.EsPirataDeLaRed(mercader)
@@ -14531,12 +14548,19 @@ public sealed partial class PacketDispatcher
         if (!_world.LlavesVendidas.TryGetValue(npc.Template.Index, out var ranuras))
             _world.LlavesVendidas[npc.Template.Index] = ranuras = new();
         ranuras[ranura] = (short)llave.Index;
-        _llavesSucias = true;
+        // Cada aparición de la misma ficha tiene su propio stock, incluso con la tienda abierta.
+        foreach (var otro in _world.Npcs)
+        {
+            if (otro == npc || otro.Template.Index != npc.Template.Index) continue;
+            var copia = InventarioDelMercader.Ranura(otro, ranura);
+            if (copia.ObjIndex != llave.Index || copia.Amount <= 0) continue;
+            InventarioDelMercader.Quitar(otro, ranura, copia.Amount, false, LineasDelMercader(otro), otro.Template.NroItems);
+            AvisarRanuraATodos(otro, ranura);
+        }
+        // Una venta única se recupera entera tras una caída, incluso antes del autoguardado.
+        _db.GuardarJuntos($"venta de propiedad a {p.Name}", Persistence.Ficha(p), Persistence.FotoDeLlaves(_world.LlavesVendidas));
         _economia?.Anotar($"propiedad {p.Name} compró {llave.Name}");
     }
-
-    /// <summary>Hay llaves vendidas que todavía no están en el disco.</summary>
-    private bool _llavesSucias;
 
     /// <summary>
     /// Ranura de la BÓVEDA donde entra <paramref name="cantidad"/> de ese objeto: primero una que ya lo tenga
@@ -14941,12 +14965,14 @@ public sealed partial class PacketDispatcher
         {
             if (!_data.WaterAdjacent(p.Pos.Map, p.Pos.X, p.Pos.Y))
             { session.Send(ServerMessages.LocaleMsg(394)); return; }   // "¡Debes aproximarte al agua para usar el barco!"
+            // Desmontar antes de activar la navegación, que bloquea el uso de la montura.
+            if (p.Mounted) BajarDelAnimal(session, p);
             p.Navigating = true;
             p.BoatSlot = slot;
             p.Body = p.IsAlive ? BoatBody : GhostShipBody;
             p.Head = 0;
             p.WeaponAnim = 0; p.ShieldAnim = 0; p.HelmetAnim = 0;
-            if (p.Mounted) { p.Mounted = false; session.Send(ServerMessages.MontateToggle()); }
+            if (p.Mounted) { p.Mounted = false; session.Send(ServerMessages.MontateToggle()); } // ficha antigua sin ranura
             RevealOnAttack(p);   // embarcar también te delata (:135-142), igual que montarse
         }
         else
@@ -15296,7 +15322,7 @@ public sealed partial class PacketDispatcher
             p.Body = CorpseBody; p.Head = CorpseHead;
             p.WeaponAnim = 0; p.ShieldAnim = 0; p.HelmetAnim = 0;
         }
-        p.ParalyzedUntilTick = 0; p.ParalyzedByCharIndex = 0; p.PoisonedUntilTick = 0; p.BlindedUntilTick = 0; p.Meditating = false; p.Resting = false;  // VB6 UserDie limpia estados (parálisis/veneno/ceguera/meditación/descanso)
+        p.PoisonedUntilTick = 0; p.Meditating = false; p.Resting = false;
         p.PoisonCounter = 0;    // `.Counters.Veneno = 0` (Modulo_UsUaRiOs.bas:1253), junto con el flag
         // MORIR SACA LA INVISIBILIDAD Y EL OCULTAMIENTO, y el área lo vuelve a ver (UserDie, Modulo_UsUaRiOs.bas:1316-1325). Faltaba:
         // el que moría invisible quedaba como fantasma invisible y revivía así hasta que se le venciera (auditoría del 22/10).
@@ -15317,8 +15343,8 @@ public sealed partial class PacketDispatcher
         // Sincronizá el estado-cliente de parálisis/ceguera al morir (VB6 RemoveParalisis manda el toggle): el
         // reconciliador de Program.cs saltea a los muertos, así que sin esto el fantasma queda trabado / con
         // pantalla negra y arrastra el flag ~3s tras revivir. Condicional para no invertir el toggle ParalizeOK.
-        if (p.ClientParalyzed) { p.ClientParalyzed = false; p.Connection?.Send(ServerMessages.ParalizeOK()); }
-        if (p.ClientBlind) { p.ClientBlind = false; p.Connection?.Send(ServerMessages.BlindNoMore()); }
+        EfectosDeLaVuelta.QuitarParalisis(p);
+        EfectosDeLaVuelta.QuitarCeguera(p);
         p.TradingWith = 0; p.BankOpen = false;   // cierra comercio/banco al morir (un cadáver no comercia ni banquea)
         if (p.Mounted)   // VB6: desmonta al morir (Montando=0 + WriteMontateToggle) y libera el flag de la montura
         {

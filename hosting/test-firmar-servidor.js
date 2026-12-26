@@ -15,6 +15,7 @@ function firmarPaquete(t, archivos) {
   const paquete = path.join(raiz, 'paquete');
   fs.mkdirSync(paquete);
   for (const [nombre, contenido] of Object.entries(archivos)) {
+    fs.mkdirSync(path.dirname(path.join(paquete, nombre)), { recursive: true });
     fs.writeFileSync(path.join(paquete, nombre), contenido);
   }
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
@@ -37,6 +38,14 @@ test('el manifiesto conserva la firma v1 y excluye el .env del host', (t) => {
   assert.deepEqual(manifiesto.archivos, { [nombre]: hash });
   const textoV1 = Buffer.from(`servidor 1\nid ${id}\nrid ${rid}\n${nombre} ${hash}\n`, 'utf8');
   assert.ok(crypto.verify(null, textoV1, publicKey, Buffer.from(manifiesto.firma, 'base64')));
+});
+
+test('se firman las novedades del paquete y se excluyen los avisos propios del host', (t) => {
+  const oficial = 'gamedata/ACTUALIZACIONES.json';
+  const { paquete, resultado } = firmarPaquete(t, { [oficial]: '{}', 'data/updates.txt': 'aviso local' });
+  assert.equal(resultado.status, 0, resultado.stderr);
+  const manifiesto = JSON.parse(fs.readFileSync(path.join(paquete, 'archivos.json'), 'utf8'));
+  assert.deepEqual(Object.keys(manifiesto.archivos), [oficial]);
 });
 
 test('el firmante rechaza nombres con caracteres de control', (t) => {

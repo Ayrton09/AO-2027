@@ -54,7 +54,7 @@ public sealed partial class Bot
         if (_jornadaDeOficio) _proximoMercadoDelOficio = 0;
     }
 
-    private short? _loteDeCarpinteria;
+    private short? _loteParaVender;
 
     /// <summary>¿Es de lo que el Carpintero fabrica para vender? Las flechas, los arcos y los barcos.</summary>
     public static bool EsDeCarpinteriaParaVender(GameData datos, short obj) =>
@@ -94,47 +94,49 @@ public sealed partial class Bot
 
     private bool EsLenaParaVender(short obj) => _clase == ClaseLenador && obj == Lena;
 
-    /// <summary>Lo que tiene de eso: encima y publicado por él.</summary>
-    private int EnStock(SentidosDelBot s, short obj) => s.CuantoTiene(i => i == obj)
+    /// <summary>De la mochila se reserva sólo el barco que usa para navegar.</summary>
+    private int VendiblesEnLaMochila(SentidosDelBot s, short obj) =>
+        Math.Max(0, s.CuantoTiene(i => i == obj) - (EsBarcoPropio(s, obj) ? 1 : 0));
+
+    /// <summary>Lo que tiene para vender, incluida su mercadería ya publicada.</summary>
+    private int EnStock(SentidosDelBot s, short obj) => VendiblesEnLaMochila(s, obj)
         + s.Subastas.Where(f => f.Objeto == obj && string.Equals(f.Vendedor, Nombre, StringComparison.OrdinalIgnoreCase)).Sum(f => (int)f.Cantidad);
 
     /// <summary>Los lotes enteros que tiene encima sin publicar.</summary>
     private int LotesListos(SentidosDelBot s) => s.RanurasOcupadas().Select(s.QueHayEn).Distinct()
-        .Where(EsCarpinteriaParaVender).Sum(o => (s.CuantoTiene(i => i == o) - (EsBarcoPropio(s, o) ? 1 : 0)) / CuantasPorLote(_entorno.Datos.Obj(o)!));
+        .Where(EsCarpinteriaParaVender).Sum(o => VendiblesEnLaMochila(s, o) / CuantasPorLote(_entorno.Datos.Obj(o)!));
 
     /// <summary>El lote en el que está, o uno nuevo si terminó el anterior o ya no le sirve.</summary>
-    private short? LoteDeCarpinteria(SentidosDelBot s)
+    internal short? LoteDeCarpinteria(SentidosDelBot s)
     {
-        if (_clase != ClaseCarpintero) return null;
+        if (_clase != ClaseCarpintero || (!_jornadaDeOficio && CarpinteroCompraLaLena(s)) || LotesListos(s) >= LotesListosQueGuarda)
+            return null;
         int skill = s.Skill(GameLimits.SkillCarpinteria);
         if (skill < 0) return null;
-        if (_loteDeCarpinteria is { } actual && _entorno.Datos.Obj(actual) is { } o && o.SkillCarpentry <= skill
-            && s.CuantoTiene(i => i == actual) < CuantasPorLote(o))
+        if (_loteParaVender is { } actual && _entorno.Datos.Obj(actual) is { } o && o.SkillCarpentry <= skill
+            && EnStock(s, actual) < CuantasPorLote(o))
             return actual;
-        if (Barco(s) == 0 && !_porRetirar.Any(i => SirveParaNavegar(s, i)))
+        _loteParaVender = null;
+        if (LeFaltaBarco(s))
         {
-            // Reservar también la madera que falta, como en el resto de los lotes.
+            // El primero es para navegar. Al terminarlo vuelve a sortear qué fabricar para vender.
             foreach (short id in _entorno.Datos.CarpenterItems)
                 if (SirveParaNavegar(s, id) && _entorno.Datos.Obj(id) is { } barco
                     && barco.SkillCarpentry <= skill && barco.Wood <= LenaQueJuntaElCarpintero)
-                    return _loteDeCarpinteria = id;
+                    return id;
         }
-        _loteDeCarpinteria = ElegirLoteDeCarpinteria(_entorno.Datos, skill, obj => EnStock(s, obj),
+        _loteParaVender = ElegirLoteDeCarpinteria(_entorno.Datos, skill, obj => EnStock(s, obj),
             tocaBarco: _rng.Next(BarcoCadaTantosLotes) == 0, tocaArco: _rng.Next(ArcoCadaTantosLotes) == 0, lena: s.CuantoTiene(i => i == Lena));
-        if (_loteDeCarpinteria is { } nuevo)
+        if (_loteParaVender is { } nuevo)
             Console.WriteLine($"[bot {Nombre}] lote de carpinteria: obj {nuevo}");
-        return _loteDeCarpinteria;
+        return _loteParaVender;
     }
 
-    /// <summary>¿El Carpintero fabrica para vender? Con un lote por hacer y sin demasiados listos.</summary>
-    private bool CarpinteroFabricaParaVender(SentidosDelBot s) =>
-        _clase == ClaseCarpintero && (_jornadaDeOficio || !CarpinteroCompraLaLena(s)) && LotesListos(s) < LotesListosQueGuarda && LoteDeCarpinteria(s) is not null;
-
     /// <summary>La leña que le falta para terminar el lote, sin contar lo que tiene.</summary>
-    private int LenaDelLote(SentidosDelBot s)
+    internal int LenaDelLote(SentidosDelBot s)
     {
-        if (!CarpinteroFabricaParaVender(s) || LoteDeCarpinteria(s) is not { } lote || _entorno.Datos.Obj(lote) is not { } o) return 0;
-        int faltan = CuantasPorLote(o) - s.CuantoTiene(i => i == lote);
+        if (LoteDeCarpinteria(s) is not { } lote || _entorno.Datos.Obj(lote) is not { } o) return 0;
+        int faltan = CuantasPorLote(o) - VendiblesEnLaMochila(s, lote);
         return (int)Math.Min(LenaQueJuntaElCarpintero, (long)Math.Max(0, faltan) * Math.Max(0, o.Wood));
     }
 

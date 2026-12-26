@@ -8,5 +8,5 @@ Este pedido es público. No incluyas contraseñas, tokens, datos de jugadores ni
 
 - Alta, cambio o baja
 - Nombre del servidor (hasta 40 caracteres)
-- Dirección HTTPS pública del juego, con puerto y ruta si corresponde
+- Dirección HTTPS pública en la raíz del dominio, con puerto opcional y sin subcarpetas (por ejemplo, https://ao.example.org/)
 - Confirmo que administro el servidor y autorizo publicar estos datos

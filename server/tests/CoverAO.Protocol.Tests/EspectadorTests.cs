@@ -510,6 +510,115 @@ public sealed class EspectadorTests : IAsyncDisposable
         var cierre = Assert.Single(await Entregas(sesion, salida), p => p[0] == (byte)ServerPacketId.EscenaEspectador);
         Assert.Equal(0, Escena(cierre).ReadInteger());
     }
+    [Theory]
+    [InlineData(2, 50)]   // otro mapa, mismas coordenadas
+    [InlineData(1, 90)]   // otra área del mismo mapa
+    public async Task El_GM_con_personaje_solo_oye_y_ve_los_efectos_del_objetivo(short mapa, byte x)
+    {
+        var (gm, sesion, salida) = Crear("Moderador", 4, new(1, 50, 50));
+        var (observado, _, _) = Crear("Observado", 1, new(mapa, x, 50));
+        var (vecino, normal, salidaNormal) = Crear("Vecino", 1, new(1, 51, 50));
+        Comando(sesion, 241, observado.Name);
+        await Recibir(salida, ServerPacketId.PanelEspectador);
+
+        var sonidoDelCuerpo = ServerMessages.PlayWave(135, 50, 50);
+        var sonidoDirecto = ServerMessages.PlayWave(136, 50, 50);
+        var sonidoDelObjetivo = ServerMessages.PlayWave(137, x, 50);
+        var efecto = ServerMessages.EfectoTerrenoFX(10, x, 50, 0);
+        var retiro = ServerMessages.CharacterRemove(vecino.CharIndex, faded: true);
+        var aura = ServerMessages.AuraToChar(gm.CharIndex, 3, 1);
+        var particula = ServerMessages.EfectoCharParticula(gm.CharIndex, 4, -1, false);
+        var quitar = ServerMessages.EfectoCharParticula(gm.CharIndex, 4, 0, true);
+        await HacerEnMundo(() =>
+        {
+            _mundo.BroadcastToObservers(gm.Pos, sonidoDelCuerpo);
+            gm.Connection!.Send(sonidoDirecto);
+            gm.Connection.Send(ServerMessages.CreateFX(gm.CharIndex, 7, 0));
+            _mundo.BroadcastToObservers(gm.Pos, ServerMessages.EfectoTerrenoParticula(4, 50, 50, 1));
+            _mundo.BroadcastToObservers(gm.Pos, ServerMessages.EfectoTerrenoFX(5, 50, 50, 0));
+            _mundo.BroadcastToObservers(gm.Pos, ServerMessages.EfectoCharParticula(gm.CharIndex, 4, 12, false));
+            _mundo.BroadcastToObservers(gm.Pos, retiro);
+            _mundo.BroadcastToObservers(gm.Pos, aura);
+            _mundo.BroadcastToObservers(gm.Pos, particula);
+            _mundo.BroadcastToObservers(gm.Pos, quitar);
+            _mundo.BroadcastToObservers(observado.Pos, sonidoDelObjetivo);
+            _mundo.BroadcastToObservers(observado.Pos, efecto);
+        });
+        Assert.Equal(new[] { retiro, aura, particula, quitar, sonidoDelObjetivo, efecto }, await Entregas(sesion, salida));
+        Assert.Equal(sonidoDelCuerpo, (await Entregas(normal, salidaNormal))[0]);
+
+        Comando(sesion, 242);
+        await HacerEnMundo(() =>
+        {
+            _mundo.BroadcastToObservers(gm.Pos, sonidoDelCuerpo);
+            gm.Connection!.Send(sonidoDirecto);
+            _mundo.BroadcastToObservers(observado.Pos, sonidoDelObjetivo);
+        });
+        var alVolver = await Entregas(sesion, salida);
+        Assert.Equal(0, Escena(alVolver[0]).ReadInteger());
+        Assert.Equal(new[] { sonidoDelCuerpo, sonidoDirecto }, alVolver[1..]);
+    }
+
+    [Fact]
+    public async Task El_GM_en_la_misma_area_recibe_una_sola_copia_de_cada_aviso()
+    {
+        var (gm, sesion, salida) = Crear("Moderador", 4, new(1, 50, 50));
+        var (observado, _, _) = Crear("Observado", 1, new(1, 51, 50));
+        Comando(sesion, 241, observado.Name);
+        await Recibir(salida, ServerPacketId.PanelEspectador);
+
+        var sonido = ServerMessages.PlayWave(135, 51, 50);
+        var hechizo = ServerMessages.CreateFX(observado.CharIndex, 7, 0);
+        var retiro = ServerMessages.CharacterRemove(42, faded: true);
+        await HacerEnMundo(() =>
+        {
+            _mundo.BroadcastToObservers(observado.Pos, sonido);
+            _mundo.BroadcastToObservers(observado.Pos, hechizo);
+            _mundo.BroadcastToObservers(observado.Pos, retiro);
+            // Hay efectos que el servidor manda por separado al actor y al resto del área.
+            gm.Connection!.Send(sonido);
+            _mundo.BroadcastToObservers(gm.Pos, sonido, gm.CharIndex);
+        });
+        Assert.Equal(new[] { sonido, hechizo, retiro, sonido }, await Entregas(sesion, salida));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task La_camara_recibe_una_vez_la_charla_del_bot_y_los_avisos_publicos_de_su_mapa(short mapa)
+    {
+        var (_, sesion, salida) = Crear("Moderador", 4, new(1, 50, 50));
+        var bot = new Player
+        {
+            CharIndex = _mundo.AllocateCharIndex(), Name = "Navegante", Account = "Navegante",
+            Privileges = 1, Pos = new(mapa, 51, 50), Hp = 100, MaxHp = 100, Body = 1, ShowName = true,
+        };
+        var voz = new ClientSession(new TransporteDeBot(bot.Name), _dispatcher) { Player = bot };
+        _sesiones.Add(voz);
+        bot.Connection = voz;
+        _mundo.Add(bot);
+        Comando(sesion, 241, bot.Name);
+        await Recibir(salida, ServerPacketId.PanelEspectador);
+
+        var charla = new ByteQueueWriter().WriteByte((byte)ClientPacketId.Talk).WriteAsciiString("hola").WriteByte(1);
+        _dispatcher.HandleOne(voz, new ByteQueueReader(charla.ToArray()));
+        var marcha = ServerMessages.PlayWave(135, 90, 90);
+        var grito = ServerMessages.ChatOverHead("grito", bot.CharIndex, 2);
+        var global = ServerMessages.ChatOverHead("global", bot.CharIndex, 3);
+        var anuncio = ServerMessages.PlayWave(44, 0, 0);
+        await HacerEnMundo(() =>
+        {
+            _mundo.BroadcastToMap(3, ServerMessages.PlayWave(136, 90, 90));
+            _mundo.BroadcastToMap(mapa, marcha);
+            _mundo.BroadcastToMap(mapa, grito);
+            _mundo.Broadcast(global);
+            _mundo.Broadcast(anuncio);
+            voz.Send(ServerMessages.ChatOverHead("privado", bot.CharIndex, 4));
+        });
+        Assert.Equal(new[] { ServerMessages.ChatOverHead("hola", bot.CharIndex, 1), marcha, grito, global, anuncio },
+            await Entregas(sesion, salida));
+    }
+
     [Fact]
     public async Task El_que_observa_recibe_los_sonidos_y_efectos_de_al_lado_del_observado()
     {

@@ -49,7 +49,7 @@ public sealed class NpcSystem
 
     private readonly World _world;
     private readonly GameData _data;
-    private readonly Random _rng = new();
+    private readonly Random _rng;
     private readonly Dictionary<short, Spawn> _spawnsVivos = new();
     private readonly List<Spawn> _bajas = new();
     private readonly PriorityQueue<Spawn, long> _respawns = new();
@@ -78,10 +78,11 @@ public sealed class NpcSystem
         else if (reaparicion == ReaparicionNpc.Inmediata) _respawns.Enqueue(spawn, 0);
     }
 
-    public NpcSystem(World world, GameData data, bool gmsPerseguibles = false, ServerIni? ini = null)
+    public NpcSystem(World world, GameData data, bool gmsPerseguibles = false, ServerIni? ini = null, Random? rng = null)
     {
         _world = world;
         _data = data;
+        _rng = rng ?? new Random();
         _gmsPerseguibles = gmsPerseguibles;
         _ini = ini;
         _world.NpcRetirado += AnotarBaja;
@@ -1076,14 +1077,14 @@ public sealed class NpcSystem
             victima.Hp = Math.Max(0, victima.Hp - dano);
             if (victima.Hp == 0) { MuereACriatura(npc, victima); return; }
         }
-        bool inmune = victima.Template.Inmunidad != 0;   // `AfectaParalisis`
-        if (spell.IsImmobilize && !inmune && _tick >= victima.InmovilizadaHastaTick)
+        if (victima.InmuneAParalisis) return;
+        if (spell.IsImmobilize && _tick >= victima.InmovilizadaHastaTick)
         {
             EfectoDeHechizoSobreCriatura(victima, spell);
             victima.InmovilizadaHastaTick = _tick + ParalisisDeNpcEnCriaturaTicks;
             victima.ParalyzedUntilTick = 0;
         }
-        if (spell.IsParalyze && !inmune && !victima.EstaParalizada(_tick))
+        if (spell.IsParalyze && !victima.EstaParalizada(_tick))
         {
             EfectoDeHechizoSobreCriatura(victima, spell);
             victima.ParalyzedUntilTick = _tick + ParalisisDeNpcEnCriaturaTicks;
@@ -1638,15 +1639,14 @@ public sealed class NpcSystem
         }
         if (fam.Sabe(Familiar.HabGolpeParaliza) && !victima.IsParalyzed(_tick) && _rng.Next(1, 101) < ProbHabilidadDeGolpe)
         {
+            victima.MarcaParalizado = true;
+            victima.MarcaInmovilizado = false;
             victima.ParalyzedUntilTick = _tick + ParalisisDeNpcTicks;
             victima.ParalyzedByCharIndex = 0;
             if (!victima.ClientParalyzed) { victima.ClientParalyzed = true; victima.Connection?.Send(ServerMessages.ParalizeOK()); }
         }
         if (fam.Sabe(Familiar.HabGolpeCiega) && !victima.IsBlinded(_tick) && _rng.Next(1, 101) < ProbHabilidadDeGolpe)
-        {
-            victima.BlindedUntilTick = _tick + CegueraDeFamiliarTicks;
-            victima.Connection?.Send(ServerMessages.Blind());
-        }
+            EfectosDeLaVuelta.Cegar(victima, _tick);
         if (fam.Sabe(Familiar.HabGolpeDesarma) && _rng.Next(1, 101) < ProbHabilidadDeGolpe)
             DesarmarPorFamiliar?.Invoke(victima);
         // El `AttrBonus[Agilidad] >= 0` es la guarda de "todavía no está entorpecido", igual que las tres
@@ -1670,25 +1670,22 @@ public sealed class NpcSystem
     {
         var fam = FamiliarDe(npc);
         if (fam is null || !victima.IsAlive) return;
-        if (fam.Sabe(Familiar.HabGolpeParaliza) && _tick >= victima.ParalyzedUntilTick
+        if (fam.Sabe(Familiar.HabGolpeParaliza) && !victima.InmuneAParalisis && !victima.EstaParalizada(_tick)
             && _rng.Next(1, 101) < ProbHabilidadDeGolpe)
             victima.ParalyzedUntilTick = _tick + ParalisisDeNpcEnCriaturaTicks;
     }
 
-    /// <summary>Cuánto dura la ceguera que tira un familiar: lo mismo que la del hechizo de ceguera del
-    /// jugador (<c>IntervaloParalizado / 3</c>, modHechizos.bas:1309).</summary>
-    private const long CegueraDeFamiliarTicks = 166;
-    /// <summary>Y el entorpecimiento: seis puntos de agilidad por unos veinte segundos.</summary>
+    /// <summary>El entorpecimiento: seis puntos de agilidad por unos veinte segundos.</summary>
     private const int EntorpecerPuntos = 6;
     private const long EntorpecerTicks = 500;
 
     private void NpcGolpeaA(Npc npc, Npc victima)
     {
+        // Un turno de 3 s para ambas formas de ataque (VB6 NpcAtacaNpc, SistemaCombate.bas:831).
+        // Si el hechizo elegido no sirve, el golpe usa ese mismo turno.
+        if (!IntervaloPermiteAtacar(npc)) return;
         if (npc.Template.Spells is { Count: > 0 } && FamiliarDe(npc) is not null
             && _rng.Next(1, 101) < ProbHabilidadDeGolpe && FamiliarLanzaSobreCriatura(npc, victima)) return;
-        // El intervalo de 3 s también entre criaturas (VB6 `NpcAtacaNpc`, SistemaCombate.bas:831): es el
-        // MISMO `Contadores.Ataque`, así que pegarle a otra criatura le consume el turno igual.
-        if (!IntervaloPermiteAtacar(npc)) return;
         // Criatura contra criatura: el rugido del atacante ANTES de la tirada (VB6 SistemaCombate.bas:843) y el
         // quejido de la víctima sólo si el golpe entra (:849).
         SonidoDeCriatura(_world, npc, npc.Template.Snd1);
@@ -1726,7 +1723,7 @@ public sealed class NpcSystem
 
         if (spell.IsParalyze || spell.IsImmobilize)
         {
-            if (victima.EstaQuieta(_tick)) return false;   // no se encadena, como en el original
+            if (victima.InmuneAParalisis || victima.EstaQuieta(_tick)) return false;
             // Cada hechizo prende SU marca, igual que el del jugador (CastStateOnNpc): Inmovilizar la deja sin caminar
             // pero pegando, y Paralizar sin IA. Acá las dos paralizaban; decisión del autor (22/09): que inmovilice.
             victima.Aquietar(_tick + ParalisisDeNpcEnCriaturaTicks, spell.IsParalyze, spell.IsImmobilize, _tick);

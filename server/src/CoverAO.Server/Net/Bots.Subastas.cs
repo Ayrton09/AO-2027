@@ -185,10 +185,10 @@ public sealed partial class Bot
             && Environment.TickCount64 >= _proximaMiradaALaSubasta && PlataParaLaSubasta(sentidos) >= PlataParaMirarLaSubasta;
         if ((!vende && !mira) || SubastadorDe(sentidos.Mapa) is not { } nace) return false;
         if (mira) _proximaMiradaALaSubasta = Environment.TickCount64 + EsperaParaMirarLaSubasta(CazadorBuscaFlechas(sentidos));
-        bool publico = false, compro = false;
-        try
+        int mapa = sentidos.Mapa;
+        async Task<bool> ConsultarListaAsync()
         {
-            if (!await IrHastaAsync(transporte, sentidos, sentidos.Mapa, (byte)nace.X, (byte)nace.Y, cerrada, ct, RadioDelSubastador)) return false;
+            if (sentidos.Mapa != mapa || !await IrHastaAsync(transporte, sentidos, mapa, (byte)nace.X, (byte)nace.Y, cerrada, ct, RadioDelSubastador)) return false;
             if (sentidos.MasCercano(EsSubastador) is not { } s
                 || Math.Abs(s.Quien.X - sentidos.Posicion.X) + Math.Abs(s.Quien.Y - sentidos.Posicion.Y) > RadioDelSubastador) return false;
             if (sentidos.Posicion == (s.Quien.X, (byte)(s.Quien.Y + 1))
@@ -199,9 +199,22 @@ public sealed partial class Bot
             if (!transporte.Mandar(Paquete(ClientPacketId.SubastasPedir, _ => { }))) return false;
             if (!await EsperarLaListaAsync(sentidos, vistas, ct)) return false;   // no atendió: lejos, o no era el Subastador
             _listaVistaEn = Environment.TickCount64;
+            return true;
+        }
 
+        bool publico = false, compro = false;
+        try
+        {
+            if (!await ConsultarListaAsync()) return false;
             if (mira)
             {
+                // ANTES DE PAGAR OTRO BARCO, MIRAR EL BANCO. Sólo hace el viaje extra si hay una oferta que
+                // le sirve y aún no vio las ranuras en esta sesión. Al volver puede haber cambiado la lista.
+                int plata = PlataParaLaSubasta(sentidos);
+                if (BuscaMejorasEnSubasta && sentidos.VecesQueVioLaBoveda == 0
+                    && sentidos.Subastas.Any(f => ConvieneElBarco(sentidos, f, plata))
+                    && await SacarElEquipoDeLaBovedaAsync(transporte, sentidos, cerrada, ct)
+                    && !await ConsultarListaAsync()) return false;
                 AnotarMaterialEnElMercado(sentidos, PlataParaLaSubasta(sentidos));
                 compro = await ComprarEnLaSubastaAsync(transporte, sentidos, ct);
             }
@@ -228,7 +241,7 @@ public sealed partial class Bot
         var elegida = sentidos.Subastas
             .Where(f => LeSirveElLote(sentidos, f, plata) || LeSirveLaLena(sentidos, f, plata) || LeSirvenLasPieles(sentidos, f, plata) || LeSirvenLasFlechas(sentidos, f, plata) ||
                 (BuscaMejorasEnSubasta && _entorno.Datos.Obj(f.Objeto) is { } obj && (obj.IsBoat
-                    ? ConvieneElBarco(sentidos, f, plata)
+                    ? sentidos.VecesQueVioLaBoveda > 0 && ConvieneElBarco(sentidos, f, plata)
                     : LeConvieneLaSubasta(f, ValorDeMercado(_entorno.Datos, f.Objeto), Nombre, plata,
                         permiteProductor: _entorno.Datos.BlacksmithRecipes.Contains(f.Objeto)) && LoMejora(sentidos, f.Objeto))))
             .OrderByDescending(f => LeSirveElLote(sentidos, f, plata) || LeSirveLaLena(sentidos, f, plata) || LeSirvenLasPieles(sentidos, f, plata))

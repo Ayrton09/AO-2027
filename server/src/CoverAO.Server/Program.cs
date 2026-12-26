@@ -633,12 +633,7 @@ loop.OnTickHandler = tick =>
                 suelto = true;                                   // se desconectó o lo mataron
             else if (pl.ParalyzedUntilTick - tick > 37 && !World.InView(pl.Pos, captor.Pos))
                 pl.ParalyzedUntilTick = tick + 37;               // se alejó: te quedan 1500 ms y listo
-            if (suelto)
-            {
-                pl.ParalyzedUntilTick = 0;
-                pl.ParalyzedByCharIndex = 0;
-                if (pl.ClientParalyzed) { pl.ClientParalyzed = false; pl.Connection?.Send(ServerMessages.ParalizeOK()); }
-            }
+            if (suelto) EfectosDeLaVuelta.QuitarParalisis(pl);
         }
     }
     // Efectos por vuelta. El original los corre en CADA pasada del loop (mMainLoop.bas:155-215), cada uno con

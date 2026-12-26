@@ -172,13 +172,15 @@ public class ActualizadorTests : IDisposable
     }
 
     /// <summary>El paquete de la versión nueva, firmado, como lo arma publish.ps1 (con la carpeta adentro del zip).</summary>
-    private string ArmarPaquete(Firmante f, string id, Action<string>? despuesDeFirmar = null)
+    private string ArmarPaquete(Firmante f, string id, Action<string>? despuesDeFirmar = null, bool novedadesEnGamedata = false)
     {
         string carpeta = Path.Combine(_raiz, "armado-" + Guid.NewGuid().ToString("N"), "CoverAO-" + Actualizacion.Plataforma);
         var oficiales = new Dictionary<string, string>
         {
             ["gamedata/mapa1.json"] = "mapa1 v2", ["gamedata/mapa2.json"] = "mapa2 v2", ["gamedata/nuevo.json"] = "nuevo v2",
-            ["webclient/index.html"] = "cliente v2", ["data/updates.txt"] = "novedades v2",
+            ["webclient/index.html"] = "cliente v2",
+            [novedadesEnGamedata ? "gamedata/ACTUALIZACIONES.json" : "data/updates.txt"] = novedadesEnGamedata
+                ? """{"meta":{"INIT":{"NumLines":"1"},"UPDATE":{"Line1":"Novedades v3"}}}""" : "novedades v2",
             ["Server.ini.ejemplo"] = "[INIT]\n; El puerto\nStartPort=7666\n; La experiencia\nExp=1\n; Una nueva\nClaveMinima=6\n"
                                    + "\n[DROPSNPC]\n; Murciélago (NPC 500)\n;500.737=0.5 ; Anillo del Bardo\n",
         };
@@ -202,6 +204,26 @@ public class ActualizadorTests : IDisposable
         int codigo = Actualizador.Correr(new[] { "actualizar", "--desde", paquete }.Concat(mas).ToArray(), Base, Data, new ServerIni(), clave,
             salida, NingunOtro);
         return (codigo, salida.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Al_mudar_los_avisos_a_gamedata_solo_se_retiran_los_oficiales(bool personalizado)
+    {
+        ArmarInstalacion();
+        var f = new Firmante();
+        var anterior = Actualizar(ArmarPaquete(f, "2026-10-13T00:00:00.000Z"), f.Clave);
+        Assert.True(anterior.Codigo == 0, anterior.Salida);
+        Assert.Equal("novedades v2", Leer("data/updates.txt"));
+        if (personalizado) Escribir(Base, "data/updates.txt", "Mi mensaje propio");
+
+        var nuevo = Actualizar(ArmarPaquete(f, "2026-10-14T00:00:00.000Z", novedadesEnGamedata: true), f.Clave);
+        Assert.True(nuevo.Codigo == 0, nuevo.Salida);
+        Assert.Contains("Novedades v3", Leer("gamedata/ACTUALIZACIONES.json"));
+        if (personalizado) Assert.Equal("Mi mensaje propio", Leer("data/updates.txt"));
+        else Assert.False(File.Exists(Path.Combine(Data, "updates.txt")));
+        Assert.Equal("mis cosas", Leer("data/personaje.txt"));
     }
 
     [Fact]

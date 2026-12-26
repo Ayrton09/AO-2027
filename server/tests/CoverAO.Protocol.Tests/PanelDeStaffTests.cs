@@ -1,6 +1,9 @@
 ﻿using CoverAO.Server.Data;
 
 using System.Text;
+using CoverAO.Server.Game;
+using CoverAO.Server.Net;
+using System.Reflection;
 using CoverAO.Protocol;
 
 namespace CoverAO.Protocol.Tests;
@@ -26,6 +29,52 @@ public class EntornoDelPanelDeStaff { }
 [Collection(nameof(EntornoDelPanelDeStaff))]
 public class PanelDeStaffTests
 {
+    private sealed class Conexion : IConnection
+    {
+        public string RemoteEndpoint => "prueba";
+        public long UltimaActividadMs => Environment.TickCount64;
+        public bool Cerrada { get; private set; }
+        public void Close(string reason) => Cerrada = true;
+        public void Send(byte[] packet) { }
+    }
+
+    [Theory]
+    [InlineData(1, 8, false)]
+    [InlineData(8, 8, false)]
+    [InlineData(8, 1, true)]
+    [InlineData(16, 2, true)]
+    [InlineData(32, 16, true)]
+    public async Task El_panel_solo_desconecta_si_se_pierden_permisos_de_staff(byte actual, byte nuevo, bool cerrar)
+    {
+        string ruta = IniNuevo("[INIT]", "MaxUsers=0");
+        var loop = new GameLoop();
+        using var corte = new CancellationTokenSource();
+        var tarea = loop.RunAsync(corte.Token);
+        try
+        {
+            var ini = ServerIni.Cargar(ruta);
+            if (actual != 1) Assert.True(ini.GuardarStaff("Merlin", actual));
+            var mundo = new World();
+            var conexion = new Conexion();
+            var pj = new Player { Name = "Merlin", Account = "merlin", CharIndex = mundo.AllocateCharIndex(),
+                Privileges = actual, Connection = conexion, Pos = new WorldPos(1, 50, 50) };
+            mundo.Add(pj);
+            var panel = new AdminServer(0, "prueba", mundo, loop, null!, default, _ => { }, null, new AdminConfig(), ini: ini);
+            var comando = System.Text.Json.JsonSerializer.Serialize(new { action = "setStaff", name = pj.Name, priv = nuevo });
+            typeof(AdminServer).GetMethod("HandleCommand", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(panel, [comando]);
+            await loop.SincronizarContinuacionesAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(nuevo, ini.PrivilegioDe(pj.Name));
+            Assert.Equal(actual, pj.Privileges);
+            Assert.Equal(cerrar, conexion.Cerrada);
+        }
+        finally
+        {
+            corte.Cancel();
+            try { await tarea; } catch (OperationCanceledException) when (corte.IsCancellationRequested) { }
+            Limpiar(ruta);
+        }
+    }
+
     private static string IniNuevo(params string[] lineas)
     {
         string dir = Path.Combine(Path.GetTempPath(), "coverao-staff-" + Guid.NewGuid().ToString("N"));

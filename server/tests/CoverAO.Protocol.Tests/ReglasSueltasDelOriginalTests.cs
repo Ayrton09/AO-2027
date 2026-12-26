@@ -101,6 +101,28 @@ public class ReglasSueltasDelOriginalTests : IDisposable
     }
 
     [Fact]
+    public async Task Al_embarcar_se_desequipa_la_montura_y_sigue_guardada_al_desembarcar()
+    {
+        var (mapa, x, y) = Orilla();
+        var (p, sesion) = Jugador(mapa, x, y);
+        var caballo = _datos.Objects.Values.First(o => o.IsMount);
+        p.Level = 40;
+        p.Skills[GameLimits.SkillNavegacion] = 80;
+        p.Mounted = true;
+        p.Inventory[1] = new InventorySlot { ObjIndex = Barca, Amount = 1 };
+        p.Inventory[2] = new InventorySlot { ObjIndex = caballo.Index, Amount = 1, Equipped = true };
+        await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
+        Assert.True(p.Navigating);
+        Assert.False(p.Mounted);
+        Assert.False(p.Inventory[2].Equipped);
+        await Mandar(sesion, (byte)ClientPacketId.UseItem, 1);
+        Assert.False(p.Navigating);
+        Assert.False(p.Mounted);
+        Assert.False(p.Inventory[2].Equipped);
+        Assert.Equal(caballo.Index, p.Inventory[2].ObjIndex);
+    }
+
+    [Fact]
     public async Task Sin_el_nivel_la_barca_no_se_usa()
     {
         var p = await UsarLaBarca(20);

@@ -165,6 +165,26 @@ public sealed class LaColaNoPierdeNiCreceTests : IDisposable
         FichasDePrueba.AssertIgual(antesUno, _real.LeerPersonaje("Uno")!);
     }
 
+    [Fact]
+    public void El_autoguardado_no_puede_adelantar_una_venta_de_casa_rechazada_por_la_base()
+    {
+        ConPersonajes("Uno");
+        int intentos = 0;
+        var (almacen, _) = AlmacenQueFalla.Crear(_real,
+            m => m == nameof(IAlmacen.GuardarLlavesVendidas) && Interlocked.Increment(ref intentos) == 1
+                ? new Microsoft.Data.Sqlite.SqliteException("restricción de prueba", 19) : null);
+        using var db = new Persistence(almacen, Niveles());
+        var llave = new LlaveVendida(34, 1, 54);
+        var despues = FichasDePrueba.Llena("Uno", semilla: 5);
+        db.GuardarJuntos("venta", new RescateDePersonaje(FichasDePrueba.Llena("Uno", semilla: 4)),
+            new RescateDeLlaves([llave]));
+        db.GuardarFicha(despues);
+        Assert.True(db.Cola.Vaciar(TimeSpan.FromSeconds(10)));
+        Assert.Equal(2, intentos);
+        Assert.Equal(llave, Assert.Single(_real.LeerLlavesVendidas()));
+        FichasDePrueba.AssertIgual(despues, _real.LeerPersonaje("Uno")!);
+    }
+
     /// <summary>Si la base se cae en el medio, se reintenta entero: la transacción se deshizo y la segunda vez entra todo.</summary>
     [Fact]
     public void Lo_que_va_junto_y_se_cae_a_la_mitad_se_reintenta_entero()

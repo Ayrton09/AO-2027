@@ -1,6 +1,17 @@
 // Una página de error del proxy también contesta HTTP. Sólo los datos del juego confirman disponibilidad.
 const NO_DISPONIBLE = 'El servidor está apagado o no disponible. Intentá de nuevo más tarde.';
+const DIRECCION_INVALIDA = 'Usá la raíz del servidor, sin subcarpetas. Por ejemplo, localhost:7669 o https://ao.example.org/.';
 const versionValida = (v) => typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v);
+
+// La firma del cliente se verifica desde / y la conexión del juego usa /ws.
+// Rechazar la ruta antes de que URL normalice, por ejemplo, /juego/../ a /.
+function normalizar(texto) {
+  if (typeof texto !== 'string') return null;
+  let t = texto.trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = 'http://' + t;
+  if (!/^https?:\/\/[^/\s?#\\@]+\/?$/i.test(t)) return null;
+  try { return new URL(t).origin + '/'; } catch { return null; }
+}
 
 function nombreValido(n) {
   if (typeof n !== 'string') return null;
@@ -56,16 +67,16 @@ async function directorio({ pedir, leerJson, esperaMs }) {
     const nombre = nombreValido(entrada?.nombre);
     const dir = entrada?.direccion;
     if (!nombre || typeof dir !== 'string' || dir.length > 300 || /[\s?#\\@]/.test(dir)) continue;
-    let u;
-    try { u = new URL(dir); } catch { continue; }
+    const direccion = normalizar(dir);
+    if (!direccion) continue;
+    const u = new URL(direccion);
     // Sólo dominios HTTPS públicos revisados. Las IP y redes privadas se agregan a mano.
     if (u.protocol !== 'https:' || !/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(u.hostname)
         || /\.(localhost|local|internal|lan|home|test|invalid|example|arpa)$/.test(u.hostname)) continue;
-    const direccion = u.href.endsWith('/') ? u.href : u.href + '/';
     if (!unicos.has(direccion)) unicos.set(direccion, { direccion, nombreDelServer: nombre });
   }
   if (lista.length && !unicos.size) throw new Error('Sin entradas válidas');
   return [...unicos.values()];
 }
 
-module.exports = { NO_DISPONIBLE, nombreValido, esConfigDelJuego, consultarEstado, recordarNombre, directorio };
+module.exports = { NO_DISPONIBLE, DIRECCION_INVALIDA, normalizar, nombreValido, esConfigDelJuego, consultarEstado, recordarNombre, directorio };

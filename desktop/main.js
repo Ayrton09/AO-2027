@@ -11,7 +11,7 @@ const { spawn } = require('child_process');
 const firma = require('./firma');
 const actualizacion = require('./actualizacion');
 const estadoServidor = require('./estado-servidor');
-const { nombreValido } = estadoServidor;
+const { nombreValido, normalizar } = estadoServidor;
 
 // LA APP NO ARRANCA EN MODO DEPURACIÓN. Con estos interruptores cualquiera se cuelga del juego desde afuera (el puerto de
 // depuración de Chromium deja leer y cambiar la página entera); los fuses del paquete (package.json, `electronFuses`) cierran los de
@@ -93,27 +93,16 @@ function guardarConfig(config) {
   } catch (e) { console.error(`[config] no se pudo guardar: ${e?.message ?? e}`); }   // la próxima vez pregunta de nuevo
 }
 
-/** Lo que escribió el jugador, como dirección: sin protocolo se toma http; cualquier otro protocolo no vale. */
-function normalizar(texto) {
-  let t = String(texto ?? '').trim();
-  if (!t) return null;
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = 'http://' + t;
-  try {
-    const u = new URL(t);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    return u.origin + (u.pathname.endsWith('/') ? u.pathname : u.pathname + '/');
-  } catch { return null; }
-}
-
 let config = leerConfig();
 // LA LISTA DE SERVERS (el autor, 03/10: "si alguien me pasa una IP yo pueda entrar y fue"). Se agregan por dirección y quedan
 // guardados aparte del directorio público. El server elegido antes de la lista entra como el primero.
 // De cada server se guarda la dirección y el nombre que mandó él; el que le ponía el jugador (`nombre`, de antes) se descarta.
 config.servidores = Array.isArray(config.servidores)
-  ? config.servidores.filter((s) => normalizar(s?.direccion)).map((s) => ({
-    direccion: s.direccion, ...(nombreValido(s.nombreDelServer) ? { nombreDelServer: nombreValido(s.nombreDelServer) } : {}),
-  }))
+  ? config.servidores.map((s) => ({
+    direccion: normalizar(s?.direccion), ...(nombreValido(s?.nombreDelServer) ? { nombreDelServer: nombreValido(s.nombreDelServer) } : {}),
+  })).filter(s => s.direccion)
   : [];
+config.servidor = normalizar(config.servidor);
 if (config.servidor && !config.servidores.some((s) => s.direccion === config.servidor))
   config.servidores.unshift({ direccion: config.servidor });
 let ventana = null;
@@ -596,7 +585,7 @@ delMenu('directorio', () => estadoServidor.directorio({
 // Al guardar desde el directorio se conserva el nombre incluso si está apagado.
 delMenu('agregar', (_e, texto, nombre) => {
   const direccion = normalizar(texto);
-  if (!direccion) return { error: 'Esa dirección no es válida. Probá con algo como localhost:7669 o https://mi-server.com.' };
+  if (!direccion) return { error: estadoServidor.DIRECCION_INVALIDA };
   if (!config.servidores.some((s) => s.direccion === direccion))
     config.servidores.push({ direccion, nombreDelServer: nombreValido(nombre) });
   guardarConfig(config);
@@ -627,7 +616,7 @@ function atras() {
 
 delMenu('entrar', async (_e, direccion) => {
   const elegido = normalizar(direccion);
-  if (!elegido) return 'Esa dirección no es válida.';
+  if (!elegido) return estadoServidor.DIRECCION_INVALIDA;
   // SI NO RESPONDE, NO SE SALE DEL MENÚ: el aviso va en la lista y la música sigue. Antes se intentaba cargar, fallaba y el menú se
   // volvía a abrir entero con el error, con la música desde el principio y la página fallida en el historial.
   if (!(await consultar(elegido)).enLinea) return estadoServidor.NO_DISPONIBLE;
@@ -647,7 +636,7 @@ delMenu('leer-ajustes', () => ({ ...config.ajustes }));
 // Se entra igual que a jugar —el server tiene que contestar y su cliente estar firmado—, pero no queda como el server elegido.
 delMenu('editar-mapas', async (_e, direccion) => {
   const elegido = normalizar(direccion);
-  if (!elegido) return 'Esa dirección no es válida.';
+  if (!elegido) return estadoServidor.DIRECCION_INVALIDA;
   if (!(await consultar(elegido)).enLinea) return estadoServidor.NO_DISPONIBLE;
   const sinIngreso = await prepararIngreso(elegido);
   if (sinIngreso) return sinIngreso;

@@ -71,6 +71,7 @@ assert.deepStrictEqual(novedadesDelChangelog(changelog), [
 ], 'la sección más nueva, sin Markdown y con las viñetas de dos renglones enteras');
 assert.deepStrictEqual(novedadesDelChangelog(changelog.replace(/\n/g, '\r\n')), novedadesDelChangelog(changelog), 'con CRLF igual');
 assert.deepStrictEqual(novedadesDelChangelog(''), []);
+assert.deepStrictEqual(novedadesDelChangelog('\uFEFF## 1.0.0\r\n- Estreno'), ['Estreno'], 'UTF-8 de PowerShell 5.1');
 
 // LINUX: su aviso es otro y su archivo un .AppImage. El de una plataforma no le sirve a la otra.
 assert.deepStrictEqual(PLATAFORMAS.linux, { aviso: 'actualizacion-linux.json', extension: '.AppImage' });

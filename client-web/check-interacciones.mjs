@@ -97,6 +97,49 @@ const selected = () => $('spelllist').children.filter(n => n.classList.contains(
 const packet = (slot, spell) => run(`apply({name:'ChangeSpellSlot',fields:{slot:${slot},spell:${spell}}})`);
 const key = value => { ctx.event = { key: value, preventDefault() {} }; run('keydown(event)'); };
 
+// El adjunto permanece visible mientras se espera al servidor y también si éste rechaza el retiro.
+{
+  const box = { innerHTML: '' };
+  const botones = [element(), element()];
+  let abierto = false;
+  ctx.openPanel = (_titulo, html) => {
+    assert.match(html, /class="subpane on" data-p="correo"/);
+    abierto = true;
+    box.innerHTML = '';
+    return { addEventListener() {} };
+  };
+  ctx.modalCard.querySelectorAll = () => [];
+  ctx.document.getElementById = id => id === 'mail-box' ? (abierto ? box : null) : $(id);
+  ctx.document.querySelectorAll = selector => selector === '#mail-box button' ? botones : [];
+  run(`let cartas = [], esperandoBandeja = false; ${functions.get('renderCartas')} ${functions.get('operarCarta')}`);
+  run(`const WORK_SKILLS = [], SKILLS_MOD = []; let puntosLibres = 0; ${functions.get('openActions')}`);
+  const recibir = (id) => run(`apply({name:'CorreoList',fields:{cartas:[{objIndex:${id}, cantidad:2, carta:'Hola', emisor:'Ana'}]}})`);
+  recibir(38);
+  assert.equal(box.innerHTML, '');
+  run("apply({name:'AbrirFormularios',fields:{form:6}})");
+  assert.match(box.innerHTML, /Retirar 2x #38/);
+  assert.match(box.innerHTML, /disabled title="Retirá el adjunto/);
+  run('operarCarta(1, false); operarCarta(1, true); operarCarta(1, true)');
+  assert.deepEqual(sent.splice(0), [[96, 5, 1]]);
+  botones.forEach(b => { b.disabled = false; });
+  run("openActions('correo')");
+  assert.ok(botones.every(b => b.disabled));
+  assert.match(box.innerHTML, /Retirar 2x #38/);
+  recibir(38);
+  run('operarCarta(1, false); operarCarta(1, true)');
+  assert.deepEqual(sent.splice(0), [[96, 5, 1]]);
+  recibir(0);
+  assert.doesNotMatch(box.innerHTML, /mail-take/);
+  run('operarCarta(1, false); operarCarta(1, false)');
+  assert.deepEqual(sent.splice(0), [[96, 6, 1]]);
+  run("apply({name:'CorreoList',fields:{cartas:[]}})");
+  assert.match(box.innerHTML, /No tenés cartas/);
+  delete ctx.openPanel;
+  delete ctx.modalCard.querySelectorAll;
+  delete ctx.document.getElementById;
+  delete ctx.document.querySelectorAll;
+}
+
 packet(1, 6); // El mago recién creado sólo conoce el conjuro de la primera ranura.
 assert.deepEqual(selected(), [1], 'El primer conjuro debe quedar seleccionado al entrar');
 run('castClick()');
@@ -286,7 +329,19 @@ assert.equal(run('espectador.personajes.get(5).fxIndex'), 7, 'La foto siguiente 
 run("apply({name:'CharacterRemove',fields:{charIndex:6,faded:true}})");
 assert.equal(run('espectador.personajes.has(6)'), false);
 assert.equal(run('dying.get(6).mapaDelFantasma'), 3, 'El que muere al lado del observado deja su fantasma en ese mapa');
+const pasos = [];
+ctx.moverA = (c, x, y) => { c.x = x; c.y = y; };
+ctx.sonarPaso = (_c, x, y) => pasos.push([x, y]);
+run(`chars.set(7, {x:10, y:10, body:1});
+  apply({name:'CharacterMove',fields:{charIndex:7,x:11,y:10}});
+  apply({name:'CharacterRemove',fields:{charIndex:2,faded:true}});`);
+assert.equal(ctx.chars.get(7).x, 11, 'El mundo del GM conserva los movimientos mientras observa');
+assert.deepEqual(pasos, [], 'Los pasos del mapa del GM no suenan en el del observado');
+assert.equal(ctx.chars.has(2), false, 'El que se fue del mundo del GM no reaparece al volver');
+assert.equal(ctx.dying.get(2).mapaDelFantasma, ctx.currentMap, 'El fantasma del mundo propio queda en su mapa');
 run("apply({name:'EscenaEspectador',fields:{objetivo:0}})");
+run("apply({name:'CharacterMove',fields:{charIndex:7,x:12,y:10}})");
+assert.deepEqual(pasos, [[12, 10]], 'Al dejar la cámara se oyen los pasos del mundo propio');
 
 assert.equal(ctx._marcaDeMapa, 4, 'Ir a otro mapa y volver al propio suma dos cambios');
 

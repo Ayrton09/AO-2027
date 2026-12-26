@@ -19,11 +19,15 @@ async function probar(desdeMenu, version, fallaConsulta = false, errorFirma = nu
     jsonConTope: async () => configAjena ? { ok: true } : ({ versionClienteRequerida: version, version: '1.0.31', wsPort: 7667 }),
     prepararFirma: async () => { firmas++; return errorFirma; },
     abrirMenu() {}, ventana: { loadURL() { cargas++; } },
-    normalizar: x => x, consultar: async () => ({ enLinea: true }),
+    normalizar: estadoServidor.normalizar, consultar: async () => ({ enLinea: true }),
     config: { servidores: [] }, guardarConfig() {},
     delMenu: (nombre, handler) => { if (nombre === (alEditor ? 'editar-mapas' : 'entrar')) entrar = handler; }, servidor: null,
   });
   vm.runInContext([funciones, menu, editor].join(String.fromCharCode(10)), contexto);
+  if (desdeMenu) {
+    assert.match(await entrar(null, 'http://127.0.0.1:7669/juego/'), /sin subcarpetas/);
+    assert.equal(firmas + cargas, 0, 'un prefijo se rechaza antes de pedir la firma o cargar la página');
+  }
   const error = await (desdeMenu ? entrar(null, 'http://ejemplo.test/') : contexto.cargarServidor('http://ejemplo.test/'));
   const compatible = version === '1.0.31' && !fallaConsulta && !configAjena;
   assert.equal(firmas, compatible ? 1 : 0, 'una versión incompatible se frena antes de verificar la firma');

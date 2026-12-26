@@ -257,7 +257,7 @@ public sealed partial class Bot
     private short? ElegirFabricacion(SentidosDelBot s, IReadOnlySet<int> recetas, Oficios.Fabricacion regla, int skill, Func<int, int> tiene)
     {
         // EL CARPINTERO, SU LOTE: ver `LoteDeCarpinteria`. Sin la leña, la junta; para aprender fabrica sólo si la skill no está en el tope.
-        if (CarpinteroFabricaParaVender(s) && _loteDeCarpinteria is { } lote)
+        if (LoteDeCarpinteria(s) is { } lote)
         {
             if (CuantasAlcanzan(_entorno.Datos, lote, regla, tiene) > 0) return lote;
             if (skill >= SkillProgression.CapForLevel(s.Nivel)) return null;
@@ -296,7 +296,7 @@ public sealed partial class Bot
             _mercadosSinMaterial = Math.Min(_mercadosSinMaterial + 1, MercadosAntesDeImprovisar);
     }
 
-    private bool FabricaParaVender(SentidosDelBot s) => (_clase == ClaseHerrero && HayLugarParaProducir(s)) || CarpinteroFabricaParaVender(s)
+    private bool FabricaParaVender(SentidosDelBot s) => (_clase == ClaseHerrero && HayLugarParaProducir(s)) || LoteDeCarpinteria(s) is not null
         || SastreFabricaParaVender(s);
 
     public static bool LeConvieneElLote(ServerMessages.FilaDeSubasta f, int valorUnitario, string yo, int plata, int faltan) =>
@@ -349,11 +349,11 @@ public sealed partial class Bot
             return cantidad > 0 ? CentroDeSubastas.Deposito(HorasDeSubasta, inicial, final) : 0L;
         });
 
-    private int CantidadParaSubastar(SentidosDelBot s, short obj, int cantidad)
+    internal int CantidadParaSubastar(SentidosDelBot s, short obj, int cantidad)
     {
         if (MaterialDeTransformacion(_entorno.Datos.Obj(obj))) return LoteDeMaterial(_clase, cantidad);
         if (_clase == ClaseMinero && EsLingote(obj)) return cantidad < 10 ? 0 : Math.Min(LingotesPorLote, cantidad);
-        if (cantidad <= 1 && EsBarcoPropio(s, obj)) return 0;
+        if (EsBarcoPropio(s, obj)) cantidad = Math.Min(cantidad, VendiblesEnLaMochila(s, obj));
         if (EsCarpinteriaParaVender(obj) && _entorno.Datos.Obj(obj) is { } carpinteria)
             return cantidad >= CuantasPorLote(carpinteria) ? CuantasPorLote(carpinteria) : 0;
         if (EsLenaParaVender(obj)) return cantidad >= LenaPorLote ? LenaPorLote : 0;

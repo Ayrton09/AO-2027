@@ -11,4 +11,7 @@ for (const mala of ['1.0.256', '256.0.0', '-1.0.0', '1.0', '01.0.0', '1.0.0-beta
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 assert.match(html, /import\s*\{\s*VERSION_CLIENTE\s*\}\s*from\s*['"]\.\/dist\/src\/version\.js/);
 assert.doesNotMatch(html, /const\s+VERSION_CLIENTE\s*=/);
+assert.match(html, /from ['"]\.\/dist\/src\/teclas\.js['"]/);
+assert.deepEqual(readFileSync(new URL('./dist/src/teclas.js', import.meta.url)),
+  readFileSync(new URL('../desktop/menu/teclas.mjs', import.meta.url)));
 console.log('check-version: el cliente anuncia la versión publicada y rechaza versiones que no entran en el protocolo');

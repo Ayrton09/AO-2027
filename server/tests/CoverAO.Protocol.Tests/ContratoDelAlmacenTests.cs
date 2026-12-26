@@ -390,6 +390,28 @@ public abstract class ContratoDelAlmacen : IDisposable
     }
 
     [Fact]
+    public void La_venta_de_una_propiedad_se_guarda_con_su_comprador()
+    {
+        var antes = FichasDePrueba.Llena("Dueno");
+        var despues = FichasDePrueba.Llena("Dueno", semilla: 2);
+        Assert.True(Almacen.CrearPersonaje(CuentaGuardada("Cuenta"), antes));
+        var llave = new LlaveVendida(34, 1, 54);
+        var venta = new RescateJunto([new RescateDePersonaje(despues), new RescateDeLlaves([llave])]);
+        if (Almacen is AlmacenRelacional)
+        {
+            // Una falla de la segunda escritura tiene que deshacer el cargo al comprador.
+            var fallida = new RescateJunto([new RescateDePersonaje(despues), new RescateDeLlaves([llave, llave])]);
+            Assert.ThrowsAny<System.Data.Common.DbException>(() => fallida.Aplicar(Almacen));
+            FichasDePrueba.AssertIgual(antes, Almacen.LeerPersonaje("Dueno")!);
+            Assert.Empty(Almacen.LeerLlavesVendidas());
+        }
+        venta.Aplicar(Almacen);
+        venta.Aplicar(Almacen);
+        Assert.Equal(llave, Assert.Single(Almacen.LeerLlavesVendidas()));
+        FichasDePrueba.AssertIgual(despues, Almacen.LeerPersonaje("Dueno")!);
+    }
+
+    [Fact]
     public void El_suelo_las_llaves_y_el_record_se_leen_igual()
     {
         Assert.Empty(Almacen.LeerSuelo());

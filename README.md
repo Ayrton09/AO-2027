@@ -28,9 +28,9 @@
 
 En **Jugar → Servidores públicos** podés ver los servidores aprobados, consultar su estado y guardar los que te interesen. Al abrir la pestaña, la app descarga el directorio desde GitHub y consulta cada servidor directamente. Cada uno recibe tu conexión y puede ver tu IP. La lista de tus guardados queda en tu PC.
 
-En **Jugar → Mis servidores** también podés agregar una dirección a mano. Si el servidor corre en tu PC con la configuración de fábrica, usá `http://localhost:7669/`. Al abrir la dirección desde el navegador vas a ver la página de descarga.
+En **Jugar → Mis servidores** también podés agregar una dirección a mano. Usá la raíz del servidor, sin subcarpetas. Si corre en tu PC con la configuración de fábrica, usá `http://localhost:7669/`. Al abrir la dirección desde el navegador vas a ver la página de descarga.
 
-Para [pedir el alta, cambio o baja de tu servidor](https://github.com/Ayrton09/AO-2027/issues/new?template=servidor.md), indicá el nombre y la URL pública HTTPS con dominio. El equipo revisa cada solicitud, verifica la autorización del administrador, la dirección pública y la respuesta del juego antes de editar [servidores.json](servidores.json) en `main`. El archivo admite hasta 32 entradas como `{"nombre":"Reino Norte","direccion":"https://ao.example.org/"}` dentro de la lista. Los cambios aparecen al actualizar el directorio una vez que GitHub renueva su caché.
+Para [pedir el alta, cambio o baja de tu servidor](https://github.com/Ayrton09/AO-2027/issues/new?template=servidor.md), indicá el nombre y la URL pública HTTPS en la raíz del dominio, con puerto opcional. El equipo revisa cada solicitud, verifica la autorización del administrador, la dirección pública y la respuesta del juego antes de editar [servidores.json](servidores.json) en `main`. El archivo admite hasta 32 entradas como `{"nombre":"Reino Norte","direccion":"https://ao.example.org/"}` dentro de la lista. Los cambios aparecen al actualizar el directorio una vez que GitHub renueva su caché.
 
 La app busca **actualizaciones firmadas** en este repositorio cada vez que la abrís.
 
@@ -58,7 +58,7 @@ Cliente y servidor deben tener la misma versión. El juego la comprueba automát
 
 AO 2027 continúa el servidor **CoverAO-2021**, una variante de Argentum Online escrita en Visual Basic 6. El servidor actual usa C# y .NET 10. El cliente de escritorio usa Electron, TypeScript, Canvas y WebSocket.
 
-Con el SDK de .NET 10 y Node.js instalados, compilá primero el cliente para generar la versión de ingreso desde `VERSION`.
+Instalá el SDK de .NET 10 y Node.js 24 LTS con npm. El escritorio requiere Node.js 22.12.0 o superior. Desde la raíz del repositorio, compilá primero el cliente para generar la versión de ingreso desde `VERSION` e incluir los controles compartidos con el lanzador.
 
 ```sh
 npm --prefix client-web ci
@@ -67,7 +67,7 @@ dotnet build CoverAO.slnx -c Release
 dotnet server/src/CoverAO.Server/bin/Release/net10.0/CoverAO.Server.dll --web-root client-web
 ```
 
-Para trabajar con la app, usá `npm ci` y `npm start` en [`desktop/`](desktop/). Los paquetes oficiales incluyen el cliente firmado. Consultá la [guía de hosting](docs/HOSTING.md) para firmar el cliente de tu propia compilación.
+Para trabajar con la app, usá `npm ci` y `npm start` en [`desktop/`](desktop/). En desarrollo se admite un cliente local sin firma. Para distribuir tu propia compilación, leé cómo [firmar el cliente y armar el paquete](docs/HOSTING.md#armar-el-paquete).
 
 | Carpeta | Contenido |
 | --- | --- |

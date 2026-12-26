@@ -118,9 +118,13 @@ public sealed partial class Bot
         return retira;
     }
 
-    private List<(byte Ranura, short Obj)> EquipoParaRetirar(SentidosDelBot s) =>
-        EquipoParaRetirar(_entorno.Datos, s.Boveda(), SuEquipo, o => LoPuedeUsar(o, s.Nivel) && !_noSeLoPone.Contains(o.Index),
-                          es => LoMejorQueTiene(s, es));
+    private List<(byte Ranura, short Obj)> EquipoParaRetirar(SentidosDelBot s)
+    {
+        var equipo = EquipoParaRetirar(_entorno.Datos, s.Boveda(), SuEquipo, o => LoPuedeUsar(o, s.Nivel) && !_noSeLoPone.Contains(o.Index),
+                                      es => LoMejorQueTiene(s, es));
+        if (Barco(s) == 0 && BarcoEnLaBoveda(s) is { } barco) equipo.Add(barco);
+        return equipo;
+    }
 
     private long _proximaMiradaDeLaBoveda;
     private const int EsperaDeLaBovedaMs = 90_000;

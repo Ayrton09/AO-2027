@@ -14,16 +14,32 @@ public sealed partial class Bot
     private bool EsBarcoPropio(SentidosDelBot s, short obj) =>
         SirveParaNavegar(s, obj) && s.QueHayEn(Barco(s)) == obj;
 
+    // Al reiniciar puede quedar en el banco una compra que el bot ya no recuerda.
+    private (byte Ranura, short Obj)? BarcoEnLaBoveda(SentidosDelBot s)
+    {
+        foreach (var (ranura, obj, cantidad) in s.Boveda())
+            if (cantidad > 0 && SirveParaNavegar(s, obj)) return (ranura, obj);
+        return null;
+    }
+
+    private bool LeFaltaBarco(SentidosDelBot s) =>
+        Barco(s) == 0 && !_porRetirar.Any(i => SirveParaNavegar(s, i)) && BarcoEnLaBoveda(s) is null;
+
     internal bool ConvieneElBarco(SentidosDelBot s, ServerMessages.FilaDeSubasta lote, int disponible) =>
-        SirveParaNavegar(s, lote.Objeto) && Barco(s) == 0 && !_porRetirar.Any(i => SirveParaNavegar(s, i))
+        SirveParaNavegar(s, lote.Objeto) && LeFaltaBarco(s)
         && LeConvieneLaSubasta(lote, ValorDeMercado(_entorno.Datos, lote.Objeto), Nombre, disponible, permiteProductor: true);
 
     // Sólo para atajos y trayectos sin solución a pie. Cada cambio de medio cuesta
     // varios pasos para preferir un puente cercano. Sin destino busca la primera costa.
     internal static List<(byte X, byte Y)>? RutaPorAgua(GameData datos, int mapa, (byte X, byte Y) desde,
         (byte X, byte Y)? destino, int margen, IReadOnlySet<(byte X, byte Y)> evitar,
-        IReadOnlySet<(byte X, byte Y)> ocupadas, int presupuesto, bool salida = false, bool recoger = false)
+        IReadOnlySet<(byte X, byte Y)> ocupadas, int presupuesto, bool salida = false, bool recoger = false,
+        Navegante? mapas = null)
     {
+        // UNA SALIDA, VARIAS BALDOSAS. Del islote (53,10) del 23 no se puede pisar (92,7) sin cruzar otra
+        // salida. La de (92,8) lleva a la misma zona del 24. Con varias metas se busca por costo acumulado:
+        // la distancia a la primera puerta puede sobrestimar lo que falta hasta las demás.
+        var hermana = salida && destino is { } puerta ? mapas?.HermanasDe(mapa, puerta)?.EsHermana : null;
         int Distancia((byte X, byte Y) p) => destino is { } d
             ? Math.Max(0, Math.Abs(p.X - d.X) + Math.Abs(p.Y - d.Y) - margen) : 0;
         var abiertos = new PriorityQueue<((byte X, byte Y) Punto, int Costo), int>();
@@ -34,7 +50,7 @@ public sealed partial class Bot
             var p = actual.Punto;
             if (vistos[p].Costo != actual.Costo) continue;
             bool agua = datos.IsWater(mapa, p.X, p.Y);
-            if (Distancia(p) == 0 && (!agua || recoger))
+            if ((!agua || recoger) && (Distancia(p) == 0 || (p != desde && hermana?.Invoke(p.X, p.Y) == true)))
             {
                 var camino = new List<(byte X, byte Y)>();
                 for (; p != desde; p = vistos[p].Anterior) camino.Add(p);
@@ -50,10 +66,10 @@ public sealed partial class Bot
                 var n = ((byte)x, (byte)y);
                 bool mar = datos.IsWater(mapa, x, y);
                 int costo = actual.Costo + (agua == mar ? 1 : 6);
-                int estimado = costo + Distancia(n);
+                int estimado = costo + (hermana is null ? Distancia(n) : 0);
                 if (estimado > presupuesto || (vistos.TryGetValue(n, out var v) && v.Costo <= costo)
                     || evitar.Contains(n) || ocupadas.Contains(n) || datos.IsBlockedTile(mapa, x, y)
-                    || (datos.MapExits.ContainsKey((mapa, x, y)) && !(salida && n == destino && !mar))) continue;
+                    || (datos.MapExits.ContainsKey((mapa, x, y)) && !(salida && !mar && (n == destino || hermana?.Invoke(x, y) == true)))) continue;
                 vistos[n] = (p, costo);
                 abiertos.Enqueue((n, costo), estimado);
             }

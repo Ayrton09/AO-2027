@@ -72,10 +72,10 @@ public class ActualizarTests : IDisposable
     public void El_paquete_no_lleva_la_base_del_que_publica()
     {
         string ps1 = File.ReadAllText(BuscarEnElRepo(Path.Combine("hosting", "publish.ps1")));
-        var lista = Regex.Match(ps1, @"\$noViajan\s*=\s*@\((?<l>.*?)\)\s*\r?\nfunction", RegexOptions.Singleline);
-        Assert.True(lista.Success, "no encontré la lista $noViajan en hosting/publish.ps1");
-        foreach (var queda in new[] { "'data/coverao.db'", "'data/rescate-'", "'data/importacion-'", "'data/bots.txt'" })
-            Assert.Contains(queda, lista.Groups["l"].Value);
+        // Se excluye data/ completa, también cuando el administrador elige otro nombre para su base.
+        // test-release.ps1 abre los dos comprimidos y comprueba su contenido con archivos de prueba.
+        Assert.Contains("""$rel.StartsWith("$nombre/data/", [StringComparison]::OrdinalIgnoreCase)) { return $false }""", ps1);
+        Assert.Contains("'--exclude', \"$raizTar/[dD][aA][tT][aA]\"", ps1);
     }
 
     // ── 2. LAS OPCIONES NUEVAS SE AVISAN ──────────────────────────────────────────────────────────────

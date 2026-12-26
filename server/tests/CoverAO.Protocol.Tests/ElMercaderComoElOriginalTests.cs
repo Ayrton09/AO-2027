@@ -442,16 +442,40 @@ public class ElMercaderComoElOriginalTests : IDisposable
         var ficha = _datos.Npc(PropiedadesUllathorpe)!;
         var (npc, p, s, t) = TiendaConCliente(ficha);
         p.Gold = 20_000_000;
+        _db.CreateCharacter(_db.CreateAccount(p.Account, "clave_ficticia")!, p.Name, p.CharIndex, 1, 1, 3, 1, 1);
+        _db.SaveCharacter(p);
+        Assert.Equal(p.Gold, _db.LoadCharacter(p.Name, p.CharIndex, p.Account)!.Gold);
+        var otroPuesto = Mercader(ficha, new WorldPos(npc.Pos.Map, 51, 50));
+        _world.AddNpc(otroPuesto);
+        var (segunda, otraSesion, otraSalida) = Conectado("Luz", new WorldPos(npc.Pos.Map, 51, 51));
+        segunda.Gold = 20_000_000;
         await AbrirTienda(p, s, npc);
-        _loop.Enqueue(() => _dispatcher.VolcarPersistenciaDiferida(forzar: true));   // lo que ya estaba, al disco
-        await Task.Delay(250);
-
-        await Comprar(s, 1, 1);
+        await AbrirTienda(segunda, otraSesion, otroPuesto);
+        Assert.Equal(otroPuesto.CharIndex, segunda.TradingWith);
+        otraSalida.Recibidos.Clear();
+        // Las dos compras se encolan juntas con el mismo stock inicial.
+        await Task.WhenAll(Comprar(s, 1, 1), Comprar(otraSesion, 1, 1));
+        Assert.Equal(20_000_000, segunda.Gold);
+        Assert.DoesNotContain(segunda.Inventory, i => i.ObjIndex == LlaveCasa1Ullathorpe);
         Assert.Contains(p.Inventory, i => i.ObjIndex == LlaveCasa1Ullathorpe);
         Assert.Equal(0, npc.Stock![0].ObjIndex);                 // no es Crucial, y con InvReSpawn no se recarga
+        Assert.Equal(0, otroPuesto.Stock![0].Amount);
+        Assert.Contains(ServerPacketId.ChangeNPCInventorySlot, otraSalida.Ids());
 
-        _loop.Enqueue(() => _dispatcher.VolcarPersistenciaDiferida(forzar: true));   // lo que hace el apagado
-        await Task.Delay(250);
+        int oro = p.Gold;
+        t.Recibidos.Clear();
+        await Vender(s, (byte)Array.FindIndex(p.Inventory, i => i.ObjIndex == LlaveCasa1Ullathorpe), 1);
+        Assert.Contains(ServerPacketId.LocaleMsg, t.Ids());
+        Assert.Equal(oro, p.Gold);
+        Assert.Contains(p.Inventory, i => i.ObjIndex == LlaveCasa1Ullathorpe);
+        Assert.Equal(0, npc.Stock[0].Amount);
+
+        // Antes del autoguardado y sin forzar un cierre, las dos partes ya viajaron juntas.
+        _db.EsperarEscriturasPendientes();
+        var recuperado = _db.LoadCharacter(p.Name, p.CharIndex, p.Account)!;
+        Assert.True(p.Gold < 20_000_000);
+        Assert.Equal(p.Gold, recuperado.Gold);
+        Assert.Equal(1, recuperado.Inventory.Where(i => i.ObjIndex == LlaveCasa1Ullathorpe).Sum(i => i.Amount));
         var otroMundo = new World();
         foreach (var (f, ranuras) in _db.LoadLlavesVendidas()) otroMundo.LlavesVendidas[f] = ranuras;
         new NpcSystem(otroMundo, _datos).AddSpawn(ficha, npc.Pos);

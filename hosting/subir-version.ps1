@@ -6,8 +6,8 @@
     powershell -ExecutionPolicy Bypass -File hosting\subir-version.ps1 -SoloSubir -Borrador
     powershell -ExecutionPolicy Bypass -File hosting\subir-version.ps1 -SoloSubir
 
-  -SinApp / -SinServidor / -SinAppLinux permiten preparar un subconjunto. Al subir deben coincidir con lo armado.
-  La subida comprueba el recibo local y los hashes; los avisos se suben después de los paquetes.
+  -SinApp / -SinServidor / -SinAppLinux sólo se admiten con -SinSubir o -Borrador.
+  Antes de publicar se comparan los siete archivos remotos con el recibo local. Los avisos se suben al final.
 #>
 param([switch]$SinApp, [switch]$SinServidor, [switch]$SinSubir, [switch]$SoloSubir, [switch]$SinAppLinux,
       [switch]$Borrador, [string]$DistroLinux = "CoverAO-Verif", [string]$Version = "",
@@ -21,6 +21,9 @@ if ($Version -ne $versionFuente) { throw "-Version debe coincidir con VERSION; c
 if ($Repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw "Repositorio inválido: $Repo" }
 if ($SoloSubir -and $SinSubir) { throw "Elegí -SoloSubir o -SinSubir." }
 if ($SinApp -and $SinServidor) { throw "No se eligió ningún paquete." }
+if (($SinApp -or $SinServidor -or $SinAppLinux) -and -not ($SinSubir -or $Borrador)) {
+  throw "Una selección parcial requiere -SinSubir o -Borrador. Para publicar se necesitan las dos apps y los dos servidores."
+}
 $etiqueta = "v$Version"
 $dist = Join-Path $Root "dist"
 $recibo = Join-Path $dist "release-preparada.json"
@@ -39,6 +42,35 @@ function Github {
   $salida = & gh @Argumentos
   if ($LASTEXITCODE -ne 0) { throw "gh falló: $($Argumentos -join ' ')" }
   return $salida
+}
+function Leer-Paginas([string]$Ruta) {
+  $paginas = Github -Argumentos @("api", $Ruta, "--paginate", "--slurp") | Out-String | ConvertFrom-Json
+  foreach ($pagina in $paginas) { foreach ($elemento in $pagina) { $elemento } }
+}
+function Buscar-Borrador {
+  $coinciden = @(Leer-Paginas "repos/$Repo/releases" | Where-Object { $_.tag_name -ceq $etiqueta })
+  if ($coinciden.Count -gt 1) { throw "Hay más de una release para $etiqueta." }
+  if ($coinciden.Count -and -not $coinciden[0].draft) { throw "$etiqueta ya está publicada: no se reemplazan sus archivos." }
+  return $coinciden
+}
+function Comprobar-Borrador {
+  # Consultar otra vez después de la última subida. Un upload exitoso no garantiza que
+  # no queden archivos viejos, duplicados o pendientes de procesar.
+  $actual = @(Buscar-Borrador)
+  if ($actual.Count -ne 1 -or -not $actual[0].id -or ($existente.Count -and $actual[0].id -ne $existente[0].id)) {
+    throw "No se encontró el mismo borrador de $etiqueta tras la subida."
+  }
+  $remotos = @(Leer-Paginas "repos/$Repo/releases/$($actual[0].id)/assets")
+  if ($remotos.Count -ne 7 -or $preparada.archivos.Count -ne 7) {
+    throw "El borrador de $etiqueta debe contener exactamente siete archivos. Revisá los faltantes o sobrantes antes de publicar."
+  }
+  foreach ($registro in $preparada.archivos) {
+    $nombre = Split-Path $registro.ruta -Leaf
+    $asset = @($remotos | Where-Object { $_.name -ceq $nombre })
+    if ($asset.Count -ne 1 -or $asset[0].state -cne "uploaded" -or $asset[0].digest -ne "sha256:$($registro.sha256)") {
+      throw "No se confirmó el nombre, estado y SHA-256 remoto de $nombre. Se conserva el borrador."
+    }
+  }
 }
 function Quitar-Staging([string]$Rid) {
   if ($Rid -notin @("win-x64", "linux-x64")) { throw "Plataforma de staging inválida." }
@@ -131,10 +163,11 @@ if (-not $SoloSubir) {
 if (-not (Test-Path -LiteralPath $recibo)) { throw "Falta el recibo de armado. Corré primero con -SinSubir." }
 $preparada = Get-Content -LiteralPath $recibo -Raw | ConvertFrom-Json
 if ($preparada.version -ne $Version -or $preparada.commit -ne $commit) { throw "El armado no corresponde a VERSION y HEAD actuales." }
+if (-not ($SinSubir -or $Borrador) -and $preparada.archivos.Count -ne 7) { throw "El recibo debe contener exactamente siete archivos para publicar." }
 foreach ($f in ($subir + $avisos)) {
   if (-not (Test-Path -LiteralPath $f)) { throw "No está armado: $f" }
   $rel = $f.Substring($Root.Length + 1).Replace([char]92, '/')
-  $registro = @($preparada.archivos | Where-Object { $_.ruta -eq $rel })
+  $registro = @($preparada.archivos | Where-Object { $_.ruta -ceq $rel })
   if ($registro.Count -ne 1 -or $registro[0].sha256 -ne (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash) {
     throw "El archivo no coincide con el armado confirmado: $rel"
   }
@@ -158,9 +191,7 @@ $repoOrigen = if ($origen -match '^git@github\.com:(.+?)(?:\.git)?$') { $Matches
 if ($repoOrigen -ne $Repo) { throw "origin debe apuntar al repositorio principal $Repo." }
 Git-Fuente -Argumentos @("fetch", "--quiet", "origin", "main") | Out-Null
 Git-Fuente -Argumentos @("merge-base", "--is-ancestor", $commit, "origin/main") | Out-Null
-$paginas = Github -Argumentos @("api", "repos/$Repo/releases", "--paginate", "--slurp") | Out-String | ConvertFrom-Json
-$existente = @(foreach ($pagina in $paginas) { foreach ($release in $pagina) { if ($release.tag_name -eq $etiqueta) { $release } } })
-if ($existente.Count -gt 0 -and -not $existente[0].draft) { throw "$etiqueta ya está publicada: no se reemplazan sus archivos." }
+$existente = @(Buscar-Borrador)
 $tagLocal = & git -C $Root rev-parse --verify --quiet "refs/tags/$etiqueta^{commit}"
 if ($LASTEXITCODE -eq 0 -and $tagLocal.Trim() -ne $commit) { throw "La etiqueta local $etiqueta ya apunta a otro commit; no se mueve." }
 $remotas = @(Git-Fuente -Argumentos @("ls-remote", "origin", "refs/tags/$etiqueta", "refs/tags/$etiqueta^{}"))
@@ -186,11 +217,14 @@ if ($existente.Count -eq 0) {
   if ($texto) { $notas = "## Novedades`n`n$texto`n`n$notas" }
   # Las notas van por archivo: pasadas como argumento, PowerShell 5.1 parte las comillas dobles que traiga el CHANGELOG y gh
   # recibe pedazos sueltos (falló así la 1.0.26).
-  $archivoDeNotas = Join-Path ([IO.Path]::GetTempPath()) "notas-$etiqueta.md"
+  $archivoDeNotas = Join-Path ([IO.Path]::GetTempPath()) "notas-$etiqueta-$([Guid]::NewGuid()).md"
   [IO.File]::WriteAllText($archivoDeNotas, $notas, (New-Object Text.UTF8Encoding $false))
   try { Github -Argumentos @("release", "create", $etiqueta, "-R", $Repo, "--verify-tag", "--title", "AO 2027 $Version", "--notes-file", $archivoDeNotas, "--draft") | Out-Null }
   finally { Remove-Item -LiteralPath $archivoDeNotas -ErrorAction SilentlyContinue }
 }
 foreach ($f in ($subir + $avisos)) { Github -Argumentos @("release", "upload", $etiqueta, $f, "--clobber", "-R", $Repo) | Out-Null }
-if (-not $Borrador) { Github -Argumentos @("release", "edit", $etiqueta, "--draft=false", "--latest", "-R", $Repo) | Out-Null }
+if (-not $Borrador) {
+  Comprobar-Borrador
+  Github -Argumentos @("release", "edit", $etiqueta, "--draft=false", "--latest", "-R", $Repo) | Out-Null
+}
 Write-Host "Preparado $etiqueta en $Repo$(if ($Borrador) { ' (borrador)' } else { ' (publicado, latest)' })." -ForegroundColor Green

@@ -8867,7 +8867,7 @@ public sealed partial class Bot
                 && Barco(sentidos) != 0)
                 camino = RutaPorAgua(_entorno.Datos, mapa, desde, meta, esLaMeta ? tolerancia : 0,
                     trabas, sentidos.BaldosasOcupadas(), sentidos.Navegando || camino == null ? 200 : camino.Count - 1,
-                    salida: !esLaMeta) ?? camino;
+                    salida: !esLaMeta, mapas: camino is null || sentidos.Navegando ? _entorno.Mapas : null) ?? camino;
             porLaDerecha = null;
             // Si esquivando no queda camino, lo que tapaba era el único paso: se espera a que se corra y se vuelve a
             // probar por donde se venía.

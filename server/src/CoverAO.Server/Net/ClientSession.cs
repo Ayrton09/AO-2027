@@ -104,6 +104,7 @@ public sealed class ClientSession : IConnection
     internal bool ComprobandoEspectador { get; set; }
     private volatile bool _espectaSinPersonaje;
     internal bool EspectaSinPersonaje => _espectaSinPersonaje;
+    internal volatile bool EspectaConPersonaje;
     private long _revisionPlazoLista;
     /// <summary>La generación de la clave de la cuenta con la que esta conexión verificó la contraseña (ver
     /// PacketDispatcher.GeneracionDeClave).</summary>
@@ -341,8 +342,15 @@ public sealed class ClientSession : IConnection
         new BoundedChannelOptions(4096) { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
     private volatile string _motivoDeCierre = "";
 
-    public void Send(byte[] packet)
+    public void Send(byte[] packet) => Enviar(packet, desdeLaCamara: false);
+
+    internal void EnviarDesdeLaCamara(byte[] packet) => Enviar(packet, desdeLaCamara: true);
+
+    private void Enviar(byte[] packet, bool desdeLaCamara)
     {
+        // Se decide al encolar, en orden con el inicio y el fin de la vista. También hay efectos
+        // enviados directamente al personaje, por ejemplo el sonido de su propia muerte.
+        if (EspectaConPersonaje && !desdeLaCamara && PacketDispatcher.SoloParaLaCamara(packet)) return;
         // A un bot de la población no se le encola lo que sus lectores descartan (el orden del resto no cambia).
         if (_transport is TransporteDeBot { SoloLoQueLee: true } && !TransporteDeBot.SeLee(packet)) return;
         EncolarSalida(new Salida(packet));

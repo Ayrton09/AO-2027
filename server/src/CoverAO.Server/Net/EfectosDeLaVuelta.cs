@@ -10,6 +10,37 @@ namespace CoverAO.Server.Net;
 /// </summary>
 public static class EfectosDeLaVuelta
 {
+    /// <summary>El hechizo y el golpe del familiar comparten duración y aviso. Un segundo impacto
+    /// durante la ceguera no la renueva.</summary>
+    internal static void Cegar(Player p, long tick)
+    {
+        if (p.IsBlinded(tick)) return;
+        p.BlindedUntilTick = tick + 166;   // IntervaloParalizado / 3 (modHechizos.bas:1309)
+        if (p.ClientBlind) return;
+        p.ClientBlind = true;
+        p.Connection?.Send(ServerMessages.Blind());
+    }
+
+    internal static void QuitarCeguera(Player p)
+    {
+        p.BlindedUntilTick = 0;
+        if (!p.ClientBlind) return;
+        p.ClientBlind = false;
+        p.Connection?.Send(ServerMessages.BlindNoMore());
+    }
+
+    /// <summary>El contador es común a las dos marcas. ParalizeOK invierte el estado del cliente.</summary>
+    internal static void QuitarParalisis(Player p)
+    {
+        p.ParalyzedUntilTick = 0;
+        p.ParalyzedByCharIndex = 0;
+        p.MarcaParalizado = false;
+        p.MarcaInmovilizado = false;
+        if (!p.ClientParalyzed) return;
+        p.ClientParalyzed = false;
+        p.Connection?.Send(ServerMessages.ParalizeOK());
+    }
+
     public static void Aplicar(Player pl, long tick, World world, GameData gameData, ServerIni serverIni, PacketDispatcher? dispatcher,
         Random regenRng)
     {
@@ -23,17 +54,8 @@ public static class EfectosDeLaVuelta
             pl.Connection?.Send(ServerMessages.UpdateDexterity(pl.Agility));
             pl.Connection?.Send(ServerMessages.UpdateStrenght(pl.Strength));
         }
-        if (!pl.IsParalyzed(tick) && pl.ClientParalyzed) // paralysis wore off → toggle the client flag back
-        {
-            pl.ClientParalyzed = false;
-            pl.ParalyzedByCharIndex = 0;
-            pl.Connection?.Send(ServerMessages.ParalizeOK());
-        }
-        if (!pl.IsBlinded(tick) && pl.ClientBlind) // blindness wore off → tell the client
-        {
-            pl.ClientBlind = false;
-            pl.Connection?.Send(ServerMessages.BlindNoMore());
-        }
+        if (!pl.IsParalyzed(tick) && (pl.ClientParalyzed || pl.ParalyzedUntilTick != 0)) QuitarParalisis(pl);
+        if (!pl.IsBlinded(tick) && (pl.ClientBlind || pl.BlindedUntilTick != 0)) QuitarCeguera(pl);
         // Invisibilidad por hechizo vencida → volver visible (el /INVISIBLE de GM deja InvisibleUntilTick=0,
         // así que no la toca: su invisibilidad es permanente hasta re-togglear).
         dispatcher?.VencerInvisibilidad(pl, tick);

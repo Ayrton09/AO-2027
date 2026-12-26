@@ -1,5 +1,5 @@
 // La versión que viaja en los cinco paquetes de ingreso sale del mismo VERSION que el release.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 
 export function versionEnBytes(version) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('VERSION debe tener formato X.Y.Z.');
@@ -19,5 +19,6 @@ for (const archivo of ['./package.json', '../desktop/package.json']) {
     throw new Error(`${archivo} no coincide con VERSION.`);
 }
 mkdirSync(new URL('./dist/src/', import.meta.url), { recursive: true });
+copyFileSync(new URL('../desktop/menu/teclas.mjs', import.meta.url), new URL('./dist/src/teclas.js', import.meta.url));
 writeFileSync(new URL('./dist/src/version.js', import.meta.url),
   `// Generado desde /VERSION al compilar.\nexport const VERSION_CLIENTE = Object.freeze(${JSON.stringify(bytes)});\n`);

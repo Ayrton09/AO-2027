@@ -506,7 +506,8 @@ public sealed class AdminServer
                 {
                     // Se compara por BITS y no por número: el RoleMaster (32) vale más que el Admin (16) y no es más que él, y bajarlo
                     // de uno al otro le dejaba los permisos viejos puestos. Se lo echa si pierde cualquiera de los que tenía.
-                    if (_world.PlayerByName(nombre) is { } p && (p.Privileges & ~(_ini?.PrivilegioDe(nombre) ?? p.Privileges)) != 0)
+                    // El bit 1 identifica al jugador común. Al ascenderlo no pierde poderes de staff.
+                    if (_world.PlayerByName(nombre) is { IsGm: true } p && (p.Privileges & ~1 & ~_ini.PrivilegioDe(nombre)) != 0)
                     { Console.WriteLine($"[admin] echando a {p.Name}: queda como {cambio}"); p.Connection?.Close("rango de staff quitado"); }
                 });
                 return Ok($"{name} queda como {comoQueda}. Si bajó de rango y estaba conectado, se lo echa; si no, toma efecto en su próximo login.");

@@ -17,7 +17,7 @@ param(
   [string]$OutDir = "",
   [string]$Configuration = "Release",
   [switch]$Comprimir,             # ademas de la carpeta, deja el archivo para publicar
-  [string]$Version = "1.2.6",    # solo para el nombre del comprimido; subir-version.ps1 pasa VERSION explícitamente
+  [string]$Version = "1.2.7",    # solo para el nombre del comprimido; subir-version.ps1 pasa VERSION explícitamente
   [string]$Compilacion = ""       # la fecha ISO de la compilacion (vacia = ahora); la de Windows y Linux tiene que ser la misma
 )
 $ErrorActionPreference = "Stop"
@@ -127,18 +127,12 @@ if ((Test-Path $iniDestino) -and -not $esPaquete) {
 # La guia del host viaja EN EL PAQUETE: el que abre el zip no clona el repo.
 $doc = Join-Path $Root "docs\HOSTING.md"
 if (Test-Path $doc) {
-  # El HOSTING.md del repo abre con "## Armar el paquete", que es para QUIEN COMPILA. En el paquete esa
-  # seccion sobra y confunde: quien lo recibe tiene el binario, no el codigo, asi que no puede correr nada
-  # de ahi. Se copia todo lo demas --puertos, Server.ini, backups, varios servidores, HTTPS, licencia--,
-  # que es justo lo que necesita el que hostea.
-  # SE SACAN DOS SECCIONES, las dos por el mismo motivo: le hablan a quien tiene el CODIGO y no a quien
-  # recibio el zip. "Armar el paquete" es para el que compila, y "Docker" manda a correr `docker compose`
-  # con un docker-compose.yml que vive solo en el repo: seguirla al pie de la letra termina en un error.
+  # El paquete Linux ya trae Dockerfile y Compose. La guía de compilación es sólo para el repo.
   $fuera = $false
   $salida = foreach ($l in Get-Content $doc -Encoding UTF8) {
-    if ($l -match '^##\s') { $fuera = ($l -match '^##\s+Armar el paquete') }
-    if ($l -match '^\*\*Docker\*\*') { $fuera = $true }
-    elseif ($fuera -and $l -match '^\*\*') { $fuera = $false }
+    if ($l -match '^##\s') {
+      $fuera = ($l -match '^##\s+Armar el paquete') -or ($Rid -notlike 'linux*' -and $l -match '^##\s+Docker')
+    }
     if (-not $fuera) {
       # LAS RUTAS DEL REPO NO EXISTEN EN LA CAJA: los cuatro archivos que HOSTING.md enlaza como
       # hosting/... estan en la RAIZ del paquete, al lado del propio HOSTING.md. Copiadas tal cual, el
@@ -204,55 +198,9 @@ $lic = Join-Path $Root "LICENSE"
 if (Test-Path $lic) { Copy-Item -Force $lic (Join-Path $OutDir "LICENSE") }
 else { Write-Host "   OJO: no hay LICENSE en la raiz; el paquete NO se puede distribuir asi." -ForegroundColor Red }
 
-# NOVEDADES para el jugador. El servidor las manda al entrar (SendUpdate) y el cliente las muestra en
-# Menú → Novedades. Salen de la sección MÁS NUEVA del CHANGELOG.md —sus líneas que empiezan con "- "— y se
-# escriben en data/updates.txt, que tiene PRIORIDAD sobre lo que venga en el paquete: así el que hostea las
-# puede cambiar sin recompilar. Sin esto, el jugador veía el placeholder que los autores de CoverAO nunca
-# completaron ("12/8/21: 1", "16/8/21: 2"…), que es lo que trae el ACTUALIZACIONES.ini del install original.
-# EL JUGADOR NO LEE MARKDOWN. Estas lineas van a Menu -> Novedades tal cual, DENTRO del juego: los
-# asteriscos de la negrita y las comillas invertidas del codigo se le muestran crudos en pantalla
-# ("**Cada raza usa la ropa que le corresponde.**"). El CHANGELOG.md se sigue escribiendo en Markdown
-# porque tambien se lee en GitHub; lo que se limpia es la copia que viaja al juego.
-function Limpiar-Markdown([string]$t) {
-  $t = $t -replace '\*\*([^*]+)\*\*', '$1'
-  $t = $t -replace '(?<!\*)\*([^*]+)\*', '$1'
-  $t = $t -replace '`([^`]+)`', '$1'
-  $t = $t -replace '\[([^\]]+)\]\([^)]+\)', '$1'
-  return $t.Trim()
-}
-
-$changelog = Join-Path $Root "CHANGELOG.md"
-if (Test-Path $changelog) {
-  $lineas = @()
-  $enSeccion = $false
-  foreach ($l in Get-Content $changelog -Encoding UTF8) {
-    if ($l -match '^##\s') {
-      if ($enSeccion) { break }              # empezó la sección siguiente: ya tenemos la más nueva
-      if ($l -match '^##\s+\d') { $enSeccion = $true }   # "## 1.0.0 — fecha" (y no "## Cómo se agrega…")
-      continue
-    }
-    if (-not $enSeccion) { continue }
-    # TITULO DE GRUPO: "### Combate" viaja como "== Combate ==", que el cliente web pinta en negrita.
-    # No puede empezar con '#': el server toma esas lineas de updates.txt como comentario.
-    if ($l -match '^###\s+(.*)$') { $lineas += ("== " + (Limpiar-Markdown $Matches[1]) + " =="); continue }
-    if ($l -match '^\s*-\s+(.*)$') { $lineas += (Limpiar-Markdown $Matches[1]); continue }
-    # CONTINUACION de la vinieta anterior. Sin esto se PERDIA: una vinieta escrita en dos lineas -que en
-    # Markdown es una sola frase- llegaba al jugador cortada a la mitad, terminando en "y" o en "de". El
-    # bug no se ve en el paquete ni en el CHANGELOG: se ve en Menu -> Novedades, que es lo ultimo que uno
-    # mira. Se pega con un espacio, que es como lo renderiza cualquier lector de Markdown.
-    if ($lineas.Count -gt 0 -and $l -match '^\s+\S' -and $l -notmatch '^\s*#') {
-      $lineas[$lineas.Count - 1] = ($lineas[$lineas.Count - 1] + " " + (Limpiar-Markdown $l))
-    }
-  }
-  if ($lineas.Count -gt 0) {
-    $dataDir = Join-Path $OutDir "data"
-    New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-    Set-Content -Path (Join-Path $dataDir "updates.txt") -Value $lineas -Encoding UTF8
-    Write-Host ("   novedades: {0} linea(s) del CHANGELOG -> data/updates.txt" -f $lineas.Count) -ForegroundColor DarkGray
-  } else {
-    Write-Host "   OJO: el CHANGELOG no tiene una seccion de version con lineas '-'; el jugador vera el texto del install original." -ForegroundColor Yellow
-  }
-}
+# La imagen sólo copia el juego. El volumen data/ conserva los avisos personalizados del host.
+& $node.Source (Join-Path $PSScriptRoot "novedades.js") (Join-Path $Root "CHANGELOG.md") $OutDir
+if ($LASTEXITCODE -ne 0) { throw "No se pudieron generar las novedades del servidor." }
 
 Write-Host "== 4/4  scripts + LEEME ==" -ForegroundColor Cyan
 $bat = @"
@@ -490,32 +438,10 @@ if ((Test-Path $clave) -and $node) {
 # recuperacion, su personaje, sus logs, y 62 archivos de backup con copias de todo eso. Se lo llevaba
 # cualquiera que recibiera el zip.
 #
-# El paquete se reparte con `data\` VACIA: el server crea lo que necesita al arrancar. Lo unico que sigue
-# viajando de ahi son los dos archivos que el propio armador escribe (las novedades y la version).
-# Las tres carpetas de los archivos van sin la barra: el patron agarra tambien las que deja apartadas la importacion
-# a la base (`Cuentas.importado`, `Charfile.importado-<fecha>`), que tienen las mismas cuentas y personajes.
-$noViajan = @('data/Cuentas', 'data/Charfile', 'data/Misc', 'data/logs/', 'data/backups/', 'admin-token.txt',
-              # El SELLO DEL MUNDO lo escribe el SERVIDOR al arrancar, para saber de que version viene un
-              # mundo al actualizarlo. No es contenido del paquete: si viaja, el que lo recibe empieza con un
-              # mundo ya sellado por la maquina del que publico. Lo unico de `data/` que si es del paquete es
-              # `updates.txt`, que lo genera este armador desde el CHANGELOG.
-              'data/version.txt',
-              # Las CONTRASENAS de las cuentas de los bots de esta instalacion: las crea el servidor al arrancar
-              # con la clave Bots y no salen de la maquina donde se crearon. Se colaba en el zip de Windows.
-              'data/bots.txt', 'data/bots-metas.json',
-              # LA BASE: desde que los personajes y las cuentas viven en `data/coverao.db`, ESA es la cuenta y el
-              # personaje del que publica. El patron agarra tambien su diario, su candado y las copias que deja
-              # importar (`.importado`, `.antes-de-importar-...`). Y lo que la base deja al lado: el rescate de un
-              # apagado con la base caida, el informe de la importacion y las IPs baneadas de antes.
-              'data/coverao.db', 'data/rescate-', 'data/importacion-', 'data/banned-ips.txt',
-              # Y una base con OTRO nombre (`Archivo=` de [BASEDEDATOS]), con su diario: rearmar sobre una instalacion
-              # usada la dejaba viajar (auditoria de la 1.0.13).
-              'data/*.db', 'data/*.sqlite')
+# Todo data/ pertenece al host, incluidos sus avisos personales y las bases de cualquier nombre.
+$noViajan = @('admin-token.txt')
 function Viaja($rel) {
-  if ($rel -eq "$nombre/.env") { return $false }
-  # Y DE `data/` VIAJA SOLO `updates.txt`, que lo escribe este armador: los patrones de arriba no alcanzan para una base con
-  # un nombre cualquiera (`Archivo=mundo.dat`) ni para lo que el server escriba ahi manana (auditoria de la 1.0.20).
-  if ($rel -like "$nombre/data/*" -and $rel -ne "$nombre/data/updates.txt") { return $false }
+  if ($rel -eq "$nombre/.env" -or $rel.StartsWith("$nombre/data/", [StringComparison]::OrdinalIgnoreCase)) { return $false }
   foreach ($p in $noViajan) { if ($rel -like "*/$p*" -or $rel -like "*/$p") { return $false } }
   return $true
 }
@@ -540,14 +466,8 @@ if ($Comprimir) {
     # Compose también encuentra variantes de mayúsculas de .env en un host Windows.
     # El nombre de la carpeta puede contener un corchete literal si se usa -OutDir.
     $raizTar = $nombre.Replace('[', '[[]')
-    $excl = @('--exclude', "$raizTar/.[eE][nN][vV]")
+    $excl = @('--exclude', "$raizTar/.[eE][nN][vV]", '--exclude', "$raizTar/[dD][aA][tT][aA]")
     foreach ($p in $noViajan) { $excl += "--exclude"; $excl += ($p.TrimEnd('/') + "*") }
-    $dataOut = Join-Path $OutDir "data"
-    if (Test-Path $dataOut) {
-      foreach ($e in Get-ChildItem $dataOut -Force) {
-        if ($e.Name -ne 'updates.txt') { $excl += "--exclude"; $excl += ("$raizTar/data/" + $e.Name.Replace('[', '[[]')) }
-      }
-    }
     & $tarExe -czf $arch @excl -C $padre $nombre
     if ($LASTEXITCODE -ne 0) { throw "tar fallo con $LASTEXITCODE (con $tarExe)" }
   } else {

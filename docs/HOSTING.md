@@ -2,6 +2,12 @@
 
 ## Armar el paquete
 
+Desde la raíz del repositorio, instalá las dependencias del cliente con `npm --prefix client-web ci` y compilalo con `npm --prefix client-web run build`. Usá Node.js 24 LTS con npm, PowerShell y el SDK de .NET 10.
+
+La app oficial acepta clientes firmados con la clave del proyecto. Para probar cambios locales, usá `npm ci` y `npm start` en `desktop/`. Si distribuís tu propio cliente y lanzador, generá tu par de claves una sola vez en tu copia del código con `node desktop/firmar.js --generar`. Este comando escribe la clave privada cifrada en `~/.coverao-firma/` y **reemplaza la clave pública de tu lanzador** en `desktop/clave-publica.pem`. Conservá una copia cifrada de la privada fuera del repositorio con `node desktop/firmar.js --copia <archivo-nuevo>`.
+
+El armado firma el cliente web del paquete si encuentra la clave privada. Para firmar sólo una carpeta de cliente, usá `node desktop/firmar.js <carpeta-del-cliente>`. El script comprueba que la firma coincida con la clave pública del lanzador. Las herramientas de armado sin consola leen la contraseña de `COVERAO_FIRMA_CLAVE`. El actualizador de servidor verifica por separado la clave definida en `Actualizacion.cs`.
+
 ```powershell
 pwsh hosting/publish.ps1                 # -> dist/CoverAO-win-x64
 pwsh hosting/publish.ps1 -Rid linux-x64  # -> dist/CoverAO-linux-x64
@@ -18,16 +24,15 @@ anterior queda en la carpeta de arriba, como `Server.ini.anterior-...`. Una inst
 Con `-Comprimir` deja además el archivo para publicar, con el formato que corresponde a cada plataforma:
 `.zip` para Windows y `.tar.gz` para Linux. No hay que armarlo a mano.
 
+Para armar la imagen Docker desde el repositorio, colocá el paquete oficial de Linux en `dist/CoverAO-servidor-linux-x64.tar.gz` y ejecutá `docker compose up -d`. La publicación con `hosting/subir-version.ps1` admite subconjuntos con `-SinSubir` o `-Borrador`. Para publicar la versión definitiva requiere un recibo completo del mismo commit y los siete archivos en GitHub con sus nombres, estado y SHA-256 verificados.
+
+## Arrancar el servidor
+
 > **Ojo con el permiso de ejecución.** Antes acá decía que el `.tar.gz` se usa *porque el zip no guarda el
 > permiso de ejecución*, y eso es media verdad: **armado desde Windows, el `.tar.gz` tampoco lo guarda**.
 > Medido sobre el paquete publicado, recién descomprimido en Ubuntu, tanto el binario como `servidor.sh`
 > salen `-rw-rw-rw-`. Lo que hace que igual arranque es el `chmod +x` que `servidor.sh` se hace a sí mismo,
 > y por eso el `bash` de adelante no es un detalle de estilo.
-
-```powershell
-pwsh hosting/publish.ps1 -Comprimir -Version 1.0.0
-pwsh hosting/publish.ps1 -Rid linux-x64 -Comprimir -Version 1.0.0
-```
 
 ```
 CoverAO-win-x64/
@@ -57,7 +62,7 @@ Se configura uno solo, `StartPort`, y de ahí salen los otros tres:
 
 El servidor los imprime al arrancar y quedan en el log del día.
 
-La app usa una sola dirección y se conecta por `/ws`. Para internet publicá esa dirección mediante HTTPS
+La app usa la raíz del servidor, sin subcarpetas, y se conecta por `/ws`. Para internet publicá esa dirección mediante HTTPS
 en el proxy. En el backend, la página y el WebSocket comparten `StartPort + 3`. El navegador abre la página
 de descarga. El puerto de administración y el WebSocket de compatibilidad quedan fuera de la ruta pública.
 
@@ -605,7 +610,9 @@ journalctl -u coverao@rojo -f
 
 Para un solo servidor está [`hosting/coverao.service`](../hosting/coverao.service), sin el `@nombre`.
 
-**Docker**: un contenedor por servidor. La imagen se arma desde el **paquete oficial de Linux**, que incluye el cliente
+## Docker en Linux
+
+Usá un contenedor por servidor. La imagen se arma desde el **paquete oficial de Linux**, que incluye el cliente
 firmado para la app de escritorio. Desde la carpeta del paquete (`CoverAO-servidor-linux-x64.tar.gz` descomprimido), que ya trae
 su `Dockerfile` y su `docker-compose.yml`:
 
@@ -614,9 +621,9 @@ docker compose up -d
 docker compose logs -f
 ```
 
-Desde el repo es lo mismo con el `.tar.gz` en `dist/` (lo deja ahí `hosting/subir-version.ps1 -SinSubir`). Si el paquete no
-trae la firma, la imagen no se arma y lo dice. La imagen no lleva `Server.ini`: se configura con variables de entorno
-(ver el compose).
+La imagen requiere el paquete firmado y se configura con las variables de entorno de Compose.
+
+Las novedades de cada versión viajan en `/app/gamedata/ACTUALIZACIONES.json`. Para mostrar avisos propios, creá `/app/data/updates.txt` en el volumen con un mensaje por línea y reiniciá el contenedor. Las líneas que empiezan con `#` se ignoran. Al cambiar de imagen se conservan los avisos del volumen. Si retirás ese archivo vuelven las novedades de la imagen.
 
 El volumen `coverao-data:/app/data` es lo único que no se regenera. El `stop_grace_period: 60s` está puesto
 para que el guardado del apagado llegue a terminar. El panel de administración se publica sólo en el `127.0.0.1`

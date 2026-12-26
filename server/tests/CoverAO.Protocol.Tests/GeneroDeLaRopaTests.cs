@@ -116,11 +116,11 @@ public class GeneroDeLaRopaTests
     }
 
     /// <summary>
-    /// Y CONTRA TODA LA DATA: una mujer se pone las de mujer, las túnicas y las Tribales de novato de la Orca, y nada más; un
+    /// Y CONTRA TODA LA DATA: una mujer se pone las de mujer, las túnicas, las Tribales de novato y los uniformes de premio. Un
     /// hombre, todo menos las de mujer. Cascos, escudos y armas no tienen género.
     /// </summary>
     [Fact]
-    public void La_mujer_se_pone_las_de_mujer_las_tunicas_y_las_tribales()
+    public void La_mujer_se_pone_las_de_mujer_las_tunicas_las_tribales_y_los_uniformes()
     {
         var datos = Datos();
         var todos = Enumerable.Range(1, 1700).Select(i => datos.Obj((short)i)).Where(o => o is not null).Select(o => o!).ToList();
@@ -130,7 +130,8 @@ public class GeneroDeLaRopaTests
 
         foreach (var o in deCuerpo)
         {
-            bool deMujer = o.Gender == Mujer, deLasDos = Equipment.EsTunica(o) || o.Index == Equipment.TribalesDeNovato;
+            bool deMujer = o.Gender == Mujer, deLasDos = Equipment.EsTunica(o) || o.Index == Equipment.TribalesDeNovato
+                || o.Index is >= 1500 and <= 1593;
             int genero = Equipment.GeneroDeLaPrenda(o);
             Assert.True((deMujer || deLasDos) == Equipment.PuedeUsarloSuGenero(genero, Mujer), $"'{o.Name}' ({o.Index}) para una mujer");
             Assert.True(!deMujer == Equipment.PuedeUsarloSuGenero(genero, Hombre), $"'{o.Name}' ({o.Index}) para un hombre");

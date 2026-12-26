@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using CoverAO.Protocol;
 using CoverAO.Server.Game;
 
@@ -48,6 +49,7 @@ public sealed partial class PacketDispatcher
             { AvisarQueNoPuedeEspectar(sesion); return; }
             var vista = new VistaEspectador(observado) { Gm = gm };
             _espectadores[sesion] = vista;
+            sesion.EspectaConPersonaje = true;
             EnviarEscena(sesion, vista);
             return;
         }
@@ -141,19 +143,45 @@ public sealed partial class PacketDispatcher
     /// LO QUE PASA AL LADO, TAMBIÉN AL QUE OBSERVA. La escena (<see cref="EnviarEscena"/>) es una foto cada tres vueltas: los
     /// personajes, las criaturas y el suelo. Lo que dura un instante no entra en una foto, así que al espectador no le llegaban los
     /// golpes, los hechizos, las pociones, el fantasma del que muere ni el portal. Reportado por el tester (25/11). Se le reenvía lo
-    /// que va a los que ven esa baldosa (<see cref="World.BroadcastToObservers"/>) si el que mira la ve, salvo al GM que con su
-    /// personaje ya lo recibió.
+    /// que va a los que ven esa baldosa (<see cref="World.BroadcastToObservers"/>) si el objetivo la ve.
     /// </summary>
     private void ReenviarAlEspectador(WorldPos pos, byte[] paquete)
     {
         if (_espectadores.Count == 0 || paquete.Length == 0 || !AvisosParaElEspectador.Contains(paquete[0])) return;
+        bool compartido = ActualizaAmbasVistas(paquete);
         foreach (var (sesion, vista) in _espectadores)
         {
             if (sesion.Cerrada || !World.InView(vista.Objetivo.Pos, pos)) continue;
-            if (vista.Gm is { } gm && World.InView(gm.Pos, pos)) continue;
-            sesion.Send(paquete);
+            // Los cambios persistentes ya le llegaron si su cuerpo también está en el área.
+            if (compartido && vista.Gm is { } gm && World.InView(gm.Pos, pos)) continue;
+            sesion.EnviarDesdeLaCamara(paquete);
         }
     }
+
+    // Gritos, charla global y sonidos de mapa no pasan por el área. El texto de consola, los
+    // susurros y los canales privados conservan sus propios destinatarios.
+    private void ReenviarAvisoDeMapa(short? mapa, byte[] paquete)
+    {
+        if (_espectadores.Count == 0 || paquete.Length == 0 ||
+            (ServerPacketId)paquete[0] is not (ServerPacketId.PlayWave or ServerPacketId.ChatOverHead)) return;
+        foreach (var (sesion, vista) in _espectadores)
+            if (!sesion.Cerrada && (mapa is null || vista.Objetivo.Pos.Map == mapa))
+                sesion.EnviarDesdeLaCamara(paquete);
+    }
+
+    internal static bool SoloParaLaCamara(byte[] paquete) =>
+        paquete.Length != 0 && AvisosParaElEspectador.Contains(paquete[0]) && !ActualizaAmbasVistas(paquete);
+
+    // El cliente conserva el mundo del GM mientras observa. Hay que quitarle los personajes que se fueron
+    // y mantener sus auras y partículas persistentes, para que al volver el estado siga al día.
+    private static bool ActualizaAmbasVistas(byte[] paquete) => (ServerPacketId)paquete[0] switch
+    {
+        ServerPacketId.CharacterRemove or ServerPacketId.AuraToChar or ServerPacketId.RemoveCharDialog => true,
+        // EfectoCharParticula: id, personaje (2), partícula (2), duración (4), quitar (1).
+        ServerPacketId.EfectoCharParticula when paquete.Length == 10 =>
+            paquete[9] != 0 || BinaryPrimitives.ReadSingleLittleEndian(paquete.AsSpan(5)) < 0,
+        _ => false,
+    };
 
     /// <summary>Los avisos de un instante: los sonidos, los efectos y partículas, el diálogo y el daño sobre la cabeza, las auras y el
     /// que se va (con su fantasma). Lo que queda, lo trae la escena.</summary>
@@ -169,6 +197,7 @@ public sealed partial class PacketDispatcher
     {
         sesion.RevisionDeEspectador++;
         if (sesion.EspectaSinPersonaje) sesion.CambiarEspectadorSinPersonaje(false);
+        sesion.EspectaConPersonaje = false;
         if (!_espectadores.Remove(sesion) || sesion.Cerrada) return;
         sesion.Send(new ByteQueueWriter().WritePacketId(ServerPacketId.EscenaEspectador).WriteInteger(0).ToArray());
     }

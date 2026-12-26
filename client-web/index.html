@@ -768,6 +768,9 @@
     .subpie { display:flex; align-items:center; gap:8px; padding:10px 12px; flex-wrap:wrap; }
     .subpie label { margin-left:auto; display:flex; align-items:center; gap:4px; }
     .sbtn.off { opacity:.4; cursor:default; }
+    #mail-box .frow { flex-wrap:wrap; padding:6px 0; }
+    #mail-box .frow > span { flex-basis:100%; overflow-wrap:anywhere; }
+    #mail-box button:disabled { opacity:.5; cursor:not-allowed; }
     .nsub { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:0 12px 12px; }
     .nscol { display:flex; flex-direction:column; gap:8px; }
     .nscol label { display:flex; flex-direction:column; gap:2px; } .nscol label .cantbox { width:auto; }
@@ -1306,6 +1309,7 @@
     // LA VERSIÓN PUBLICADA, fijada al compilar el cliente desde /VERSION. No se toma de la respuesta del servidor:
     // un cliente cacheado debe seguir anunciando la versión con la que se armó.
     import { VERSION_CLIENTE } from './dist/src/version.js?v=1';
+    import { TECLAS_DEF, TECLAS_NOMBRE, leerTeclas, reasignarTecla } from './dist/src/teclas.js';
     const CLIENT = { LoginExistingChar: 1, LoginNewChar: 2, ConnectAccount: 66, CreateNewAccount: 67, Walk: 0, Talk: 3, attack: 6, CastSpell: 18, DoubleClick: 20, CommerceBuy: 34, UseItem: 22, CommerceSell: 36,
       CraftBlacksmith: 23, CraftCarpenter: 24, Craftalquimia: 25, CraftSastre: 26, BankExtractItem: 35, BankDeposit: 37,
       BankExtractGold: 84, BankDepositGold: 85, EquipItem: 29, PickUp: 7, Drop: 16, RequestGuildLeaderInfo: 10, CreateNewGuild: 28,
@@ -1616,6 +1620,16 @@
     const ignorados = new Set();   // /IGNORAR: lista LOCAL, igual que frmOpciones.AgregarIgnorado del original
     const inventory = {};          // slot -> {objIndex, amount, equipped}  (from ChangeInventorySlot)
     let cartas = [];               // bandeja del buzon (CorreoList); el indice+1 es el slot que espera el server
+    let esperandoBandeja = false;
+    // El retiro puede fallar y borrar compacta las ranuras. Recién CorreoList confirma el resultado.
+    function operarCarta(slot, retirar) {
+      const carta = cartas[slot - 1];
+      if (!loggedIn || espectador || ws?.readyState !== 1 || esperandoBandeja || !carta) return;
+      if (retirar !== (carta.objIndex > 0)) return;
+      esperandoBandeja = true;
+      document.querySelectorAll('#mail-box button').forEach(b => { b.disabled = true; });
+      send(W().writeByte(CLIENT.PacketsCorreo).writeByte(retirar ? 5 : 6).writeByte(slot));
+    }
 
     // Pinta la bandeja. El original numera las cartas desde 1 y distingue las no leidas; el adjunto solo se
     // ofrece si la carta todavia lo tiene (retirarlo lo pone en 0 y la carta se queda).
@@ -1627,10 +1641,11 @@
         const slot = i + 1;
         const adj = c.objIndex > 0 ? `<button class="sbtn ghost" data-act="mail-take" data-slot="${slot}">Retirar ${c.cantidad}x #${c.objIndex}</button>` : '';
         return `<div class="frow" style="${c.leida ? 'opacity:.65' : 'font-weight:600'}">
-          <span style="flex:1">${slot}. <b>${esc(c.emisor)}</b>: ${esc(c.carta)}</span>${adj}
+          <span>${slot}. <b>${esc(c.emisor)}</b>: ${esc(c.carta)}</span>${adj}
           <button class="sbtn ghost" data-act="mail-read" data-slot="${slot}">Leída</button>
-          <button class="sbtn ghost" data-act="mail-del" data-slot="${slot}">Borrar</button></div>`;
+          <button class="sbtn ghost" data-act="mail-del" data-slot="${slot}" ${adj ? 'disabled title="Retirá el adjunto antes de borrar la carta"' : ''}>Borrar</button></div>`;
       }).join('');
+      if (esperandoBandeja) document.querySelectorAll('#mail-box button').forEach(b => { b.disabled = true; });
     }
     const ground = new Map();      // "x,y" -> {objIndex, amount}  (dropped items, from ObjectCreate/Delete)
     const sueloOrdenado = new WeakMap();
@@ -3962,6 +3977,7 @@
       ws.onclose = (ev) => {
         if (ws !== sock) return;
         const observabaSinPersonaje = espectador?.sinPersonaje;
+        cartas = []; esperandoBandeja = false; correoPendiente = false; renderCartas();
         cerrarVistaEspectador(false);
         const wasLogged = loggedIn; loggedIn = false;      // reset por conexión: 'Logged' lo vuelve a poner true
         myKey = DEFAULT_XOR_KEY; entrandoDesde = 0;         // la clave es de la conexión: la siguiente arranca en 13
@@ -4660,19 +4676,7 @@
         capturandoTecla = (e) => {
           capturandoTecla = null;
           const k = (e.key || '').toLowerCase();
-          // SE ACEPTAN LAS TECLAS CON NOMBRE, no sólo letras y números: shift, control, alt, supr, fin, inicio,
-          // insert, av/re pág, tab y la barra. Antes sólo entraba un carácter suelto, así que atar "usar" a
-          // SHIFT —para potear con la izquierda sin soltar el mouse— era imposible.
-          //
-          // Quedan afuera las que el juego necesita para sí: las flechas (caminar), Enter (chat), Escape
-          // (cerrar) y F1-F10 (la hotbar). Atar una de ésas dejaría muerta su función y sin forma de volver.
-          const CON_NOMBRE = new Set(['shift', 'control', 'alt', 'delete', 'end', 'home', 'insert',
-                                      'pageup', 'pagedown', 'tab', ' ', 'backspace']);
-          const valida = (k.length === 1 && /[a-z0-9]/.test(k)) || CON_NOMBRE.has(k);
-          if (!valida) { log('Esa tecla no se puede asignar.', '#b94'); abrirTeclas(); return; }
-          // Queda vacía, no borrada: borrada, al recargar volvía la de fábrica y chocaba con la nueva.
-          for (const a in teclas) if (teclas[a] === k && a !== accion) teclas[a] = '';
-          teclas[accion] = k;
+          if (!reasignarTecla(teclas, accion, k)) { log('Esa tecla no se puede asignar.', '#b94'); abrirTeclas(); return; }
           guardarTeclas();
           abrirTeclas();
         };
@@ -4946,33 +4950,8 @@
     // una self-action y viaja por Work (21), que es el handler que este cliente no usaba.
     const SKILL_OCULTARSE = 11;
     const SKILL_DOMAR = 12;        // la tecla D del original (mKeyTamAnimal); pide un objetivo, como Talar o Robar
-    // TECLAS RECONFIGURABLES. El original deja cambiarlas (frmElegirTeclas, que muestra en el PRIMER arranque:
-    // General.bas:490) y era la única de sus 42 pantallas vivas sin equivalente acá. Los valores por defecto
-    // salen de `Cliente/Init/Controls.bin`; las cuatro últimas son nuestras, de acciones que el original no
-    // tiene atadas a ninguna tecla.
-    const TECLAS_DEF = {
-      combate: 'c', agarrar: 'a', tirar: 't', usar: 'u', equipar: 'e', domar: 'd', robar: 'r',
-      seguroRes: 's', ocultarse: 'o', nombres: 'n', actualizar: 'l',
-      hechizos: 'h', info: 'i', clan: 'j', meditar: 'm', habilidades: 'k', lanzar: 'f', escalado: 'p',
-      inventario: 'b',
-    };
-    const TECLAS_NOMBRE = {
-      combate: 'modo combate', agarrar: 'agarrar del piso', tirar: 'tirar el elegido',
-      usar: 'usar el elegido', equipar: 'equipar el elegido', domar: 'domar', robar: 'robar',
-      seguroRes: 'seguro de resurrección', ocultarse: 'ocultarse', nombres: 'nombres on/off',
-      actualizar: 'actualizar posición', hechizos: 'libro de hechizos', info: 'estadísticas',
-      clan: 'panel de clan', meditar: 'meditar', habilidades: 'habilidades', lanzar: 'lanzar hechizo',
-      escalado: 'escalado del mundo', inventario: 'inventario (interfaz moderna)',
-    };
-    let teclas = { ...TECLAS_DEF };
-    try { Object.assign(teclas, JSON.parse(localStorage.getItem('ao_teclas') || '{}')); } catch (e) {}
-    // Una de fábrica que no está guardada (una acción nueva, o una guardada sin el vacío) no le pisa la tecla a una
-    // reasignada: queda sin tecla.
-    try {
-      const guardadas = JSON.parse(leerPref('ao_teclas') || '{}');
-      for (const a in TECLAS_DEF)
-        if (!(a in guardadas) && Object.keys(guardadas).some((o) => o !== a && guardadas[o] === teclas[a])) teclas[a] = '';
-    } catch (e) {}
+    // Controles compartidos con el lanzador. Los originales salen de Cliente/Init/Controls.bin.
+    let teclas = leerTeclas(leerPref('ao_teclas'));
     // Devuelve la ACCIÓN atada a una tecla, o null. Se compara en minúsculas para que Shift no la cambie.
     const accionDe = (k) => {
       // El `k.length !== 1` que había acá dejaba MUERTA cualquier tecla con nombre: se podía asignar Shift y
@@ -5099,7 +5078,7 @@
           <div class="frow"><input id="mail-msg" placeholder="mensaje"></div>
           <div class="frow"><input id="mail-slot" type="number" min="0" max="25" value="0" style="max-width:6em"><span class="fhint">slot a adjuntar (0=nada)</span><button class="sbtn" data-act="mail-send">Enviar</button></div>
           <div class="fsec">Bandeja</div>
-          <div class="fhint">Se abre haciendo doble clic en el buzon de correo del pueblo, como en el original.</div>
+          <div class="fhint">Hacé doble clic en el buzón del pueblo para actualizar las cartas.</div>
           <div id="mail-box"></div></div>
         <div class="subpane${on('skills')}" data-p="skills">
           <div class="fhint">Puntos libres: <b id="sk-libres">${puntosLibres}</b> — repartilos y aplicá.</div>
@@ -5117,6 +5096,8 @@
           <button class="sbtn ghost" data-act="safe-res">Seguro de resurrección (on/off)</button>
           <button class="sbtn ghost" data-act="rest">Descansar junto a fogata</button>
           <div class="frow"><span class="fhint">Entrenar mascota (junto a un domador):</span><button class="sbtn ghost" data-act="train1">Mascota 1</button><button class="sbtn ghost" data-act="train2">Mascota 2</button></div></div>`, 'acciones');
+      // El servidor manda la lista antes de abrir el buzón. También al reabrir el panel hay que pintarla.
+      renderCartas();
       const skPend = {};
       const skPuestos = () => Object.keys(skPend).reduce((a, k) => a + (skPend[k] || 0), 0);
       const refrescarLibresPend = () => { const e = modalCard.querySelector('#sk-libres'); if (e) e.textContent = puntosLibres - skPuestos(); };
@@ -5175,14 +5156,8 @@
         const a = el.dataset.act;
         // El adjunto viaja como RANURA del inventario, como en el original (frmcorreo: lstInv.ListIndex + 1).
         if (a === 'mail-send') { const to = pv('mail-to'), m = pv('mail-msg'), slot = +pv('mail-slot') || 0; const hay = inventory[slot]?.objIndex ? slot : 0; if (to) send(W().writeByte(CLIENT.EnviarCorreo).writeAsciiString(to).writeAsciiString(m).writeInteger(hay).writeInteger(hay ? 1 : 0)); }
-        // Acciones por carta (VB6 HandlePacketsCorreo): 1=borrar, 2=marcar leida, 3=retirar el adjunto.
-        // El slot sale de `el` (el elemento con data-act que resolvió el closest), no de un `e` que no existe
-        // en este scope: el handler recibe `ev`. Los tres botones tiraban ReferenceError y la bandeja del
-        // buzón quedaba de sólo lectura — no se podía borrar, marcar leída ni retirar el adjunto.
-        // El server no vuelve a mandar la bandeja (el cliente original cierra el buzón): se actualiza acá.
-        else if (a === 'mail-del') { const n = +el.dataset.slot; send(W().writeByte(CLIENT.PacketsCorreo).writeByte(1).writeByte(n)); cartas.splice(n - 1, 1); renderCartas(); }
+        else if (a === 'mail-del' || a === 'mail-take') operarCarta(+el.dataset.slot, a === 'mail-take');
         else if (a === 'mail-read') { const n = +el.dataset.slot; send(W().writeByte(CLIENT.PacketsCorreo).writeByte(2).writeByte(n)); if (cartas[n - 1]) cartas[n - 1].leida = 1; renderCartas(); }
-        else if (a === 'mail-take') { const n = +el.dataset.slot; send(W().writeByte(CLIENT.PacketsCorreo).writeByte(3).writeByte(n)); if (cartas[n - 1]) { cartas[n - 1].objIndex = 0; cartas[n - 1].cantidad = 0; } renderCartas(); }
         // Y al aplicar se VACIA lo pendiente: sin eso, un segundo clic en Aplicar remandaba el mismo reparto
         // contra los puntos que ya se gastaron, o sea un pedido de mas -- que ahora es motivo de corte.
         else if (a === 'sk-apply') {
@@ -5253,7 +5228,10 @@
         case 'AddPJ': altaHecha(CLIENT.CreateNewAccount); cuentaAceptada = true; showCharList(f.account, f.chars); break;   // lista de personajes de la cuenta (flujo AO original)
         // form 1 = selección de personaje: actuamos sobre AddPJ, que ya trae la lista. form 9/10 = el
         // formulario de SKINS, que el server manda como respuesta a /SKIN (AbrirForms 112).
-        case 'AbrirFormularios': if (f.form === 9 || f.form === 10) abrirSkins(); break;
+        case 'AbrirFormularios':
+          if (f.form === 6 && loggedIn && !espectador) openActions('correo');
+          else if (f.form === 9 || f.form === 10) abrirSkins();
+          break;
         // El cuadro de diálogo del server. Es por donde llegan los rechazos de login del original: el
         // personaje ya está conectado, o ya hay otro de la misma cuenta adentro. Antes de decodificarlo, el
         // cliente se quedaba en "logueando…" para siempre y sin explicación.
@@ -5329,7 +5307,8 @@
           // (Protocol.bas:1841-1865), y la diferencia importa: `moverA` también corre en `PosUpdate` —la
           // corrección del server cuando RECHAZA un paso— y en `ForceCharMove`. Colgado de `moverA`, chocar
           // contra una pared disparaba un paso por cada rebote: medí 27 sonidos para 6 tiles caminados.
-          sonarPaso(c, f.x, f.y);
+          // El cuerpo del GM sigue recibiendo movimientos para la vuelta. Sus pasos sólo se oyen al volver.
+          if (!espectador) sonarPaso(c, f.x, f.y);
         } break; }
         case 'CharacterChange': { const c = chars.get(f.charIndex); const estabaMuerto = c && c.body === CUERPO_MUERTO;
           if (c) {   // equip/appearance change
@@ -5553,7 +5532,7 @@
           if (c) { c.status = f.status; if (!c.esNpc) { c.name = f.tag; c.donador = f.donador; } }
           break;
         }
-        case 'CorreoList': cartas = f.cartas; renderCartas(); break;   // la bandeja del buzon
+        case 'CorreoList': esperandoBandeja = false; cartas = f.cartas; renderCartas(); break;
         case 'UpdateUserStats': myStats = f; break;   // HP/mana/level for the HUD
         case 'FamiliarInfo': miFamiliar = f.tipo ? f : null; break;
         // La vida de un jefe a la vista (paquete nuestro): la barra de arriba la lee de acá cada cuadro.

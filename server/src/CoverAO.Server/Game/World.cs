@@ -774,6 +774,7 @@ public sealed class World
     {
         foreach (var (_, p) in _players)
             p.Connection?.Send(packet);
+        AlMapa?.Invoke(null, packet);
     }
 
     // --- Area-scoped visibility (ModAreas.bas). The world is tiled into 9×9 "areas"; a character sees
@@ -808,6 +809,9 @@ public sealed class World
     /// <c>PacketDispatcher.ReenviarAlEspectador</c>).</summary>
     public Action<WorldPos, byte[]>? AlArea { get; set; }
 
+    /// <summary>Avisos públicos de un mapa completo o, con null, de todo el mundo.</summary>
+    public Action<short?, byte[]>? AlMapa { get; set; }
+
     /// <summary>Manda un paquete a TODOS los usuarios de un mapa, vean o no el tile (VB6
     /// <c>SendData(SendTarget.toMap, ...)</c> → <c>SendToMap</c>, modSendData.bas:515, que itera
     /// <c>ConnGroups(Map)</c> SIN filtro de área). Lo necesita <c>BlockPosition</c>: el cliente mantiene su
@@ -816,5 +820,6 @@ public sealed class World
     {
         foreach (var (_, p) in _players)
             if (p.Pos.Map == map) p.Connection?.Send(packet);
+        AlMapa?.Invoke(map, packet);
     }
 }

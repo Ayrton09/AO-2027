@@ -14,6 +14,33 @@ public class LasVestimentasAlEnlistarseTests
     private const byte Humano = 1, Gnomo = 4, Enano = 5;
     private const byte Clerigo = 1, Mago = 2, Ladron = 5, Nigromante = 18;
 
+    [Fact]
+    public void Los_uniformes_de_ambas_jerarquias_sirven_a_quien_los_recibe()
+    {
+        var datos = GameData.Load();
+        var vistos = new HashSet<short>();
+        foreach (byte bando in new byte[] { Player.StatusMilicia, Player.StatusArmada, Player.StatusCaos })
+        for (byte raza = 1; raza <= 6; raza++)
+        for (byte clase = 1; clase <= Nigromante; clase++)
+        for (byte genero = 1; genero <= 2; genero++)
+        {
+            var p = new Player { CharIndex = 1, Name = "Luz", Account = "luz", Race = raza, Class = clase,
+                FactionStatus = bando, Gender = genero };
+            foreach (short id in new[] { PacketDispatcher.ArmaduraAlEnlistarse(p), PacketDispatcher.ArmaduraDeSegundaJerarquia(p) })
+            {
+                if (id == 0) continue;
+                var premio = datos.Obj(id);
+                Assert.NotNull(premio);
+                Assert.False(premio.RaceForbidden(raza));
+                Assert.False(premio.ClassForbidden(clase));
+                Assert.True(Equipment.LeSirveASuFaccion(premio, bando));
+                Assert.True(Equipment.PuedeUsarloSuGenero(Equipment.GeneroDeLaPrenda(premio), genero), premio.Name);
+                vistos.Add(id);
+            }
+        }
+        Assert.Equal(Enumerable.Range(1500, 94).Select(i => (short)i), vistos.Order());
+    }
+
     private static short Vestimenta(byte estado, byte raza, byte clase) =>
         PacketDispatcher.ArmaduraAlEnlistarse(new Player { CharIndex = 1, Name = "Aldo", Account = "aldo", FactionStatus = estado, Race = raza, Class = clase });
 

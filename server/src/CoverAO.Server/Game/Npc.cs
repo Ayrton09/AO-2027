@@ -243,6 +243,9 @@ public sealed class Npc
     /// </summary>
     public long InmovilizadaHastaTick { get; set; }
 
+    /// <summary>La inmunidad de la ficha impide tanto paralizar como inmovilizar (VB6 AfectaParalisis).</summary>
+    public bool InmuneAParalisis => Template.Inmunidad != 0;
+
     /// <summary>VB6 <c>flags.Paralizado</c>: quieta y sin IA.</summary>
     public bool EstaParalizada(long tick) => tick < ParalyzedUntilTick;
 

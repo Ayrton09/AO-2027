@@ -55,8 +55,7 @@ function verificarActualizacion(a, clavePublica, idLocal, extension = '.exe') {
   } catch { return null; }
 }
 
-// LAS NOVEDADES QUE TRAE LA APP: las de la sección más nueva del CHANGELOG, igual que las arma hosting/publish.ps1 para el
-// data/updates.txt del server (ver ahí por qué se limpia el Markdown y por qué los títulos van como "== Título ==").
+// El menú de escritorio y hosting/novedades.js usan las mismas notas de la última versión.
 const limpiarMarkdown = (t) => t
   .replace(/\*\*([^*]+)\*\*/g, '$1')
   .replace(/(?<!\*)\*([^*]+)\*/g, '$1')
@@ -68,7 +67,7 @@ const limpiarMarkdown = (t) => t
 function novedadesDelChangelog(texto) {
   const lineas = [];
   let enSeccion = false;
-  for (const l of String(texto).split(/\r?\n/)) {
+  for (const l of String(texto).replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (/^##\s/.test(l)) {
       if (enSeccion) break;
       if (/^##\s+\d/.test(l)) enSeccion = true;

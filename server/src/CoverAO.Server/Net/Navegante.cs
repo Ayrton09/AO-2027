@@ -307,11 +307,17 @@ public sealed class Navegante
     public IReadOnlyList<(byte X, byte Y)>? CaminoAUnaPuertaHermana(int mapa, (byte X, byte Y) desde, (byte X, byte Y) puerta,
                                                                   IReadOnlySet<(byte X, byte Y)> evitar)
     {
+        if (HermanasDe(mapa, puerta) is not { } hermanas) return null;
+        return CaminoALaPuertaMasCercana(mapa, desde, hermanas.Mapa, evitar, hermanas.EsHermana);
+    }
+
+    /// <summary>A pie y por agua sólo se puede cambiar la salida si deja en la misma zona del mismo mapa.</summary>
+    internal (int Mapa, Func<int, int, bool> EsHermana)? HermanasDe(int mapa, (byte X, byte Y) puerta)
+    {
         if (!_datos.MapExits.TryGetValue((mapa, puerta.X, puerta.Y), out var aca)) return null;
         var zona = Alcanzables(aca.DestMap, ((byte)aca.DestX, (byte)aca.DestY));
-        return CaminoALaPuertaMasCercana(mapa, desde, aca.DestMap, evitar,
-            (x, y) => (x, y) != (puerta.X, puerta.Y) && _datos.MapExits.TryGetValue((mapa, x, y), out var alla)
-                      && zona.Contains(Clave((byte)alla.DestX, (byte)alla.DestY)));
+        return (aca.DestMap, (x, y) => (x, y) != (puerta.X, puerta.Y) && _datos.MapExits.TryGetValue((mapa, x, y), out var alla)
+            && alla.DestMap == aca.DestMap && zona.Contains(Clave((byte)alla.DestX, (byte)alla.DestY)));
     }
 
     /// <summary>

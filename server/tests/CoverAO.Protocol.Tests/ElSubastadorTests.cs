@@ -124,7 +124,10 @@ public class ElSubastadorTests : IDisposable
         var recibir = cliente.ReceiveLoopAsync(_cts.Token);
         try
         {
-            Assert.True(await bot.PasarPorLaSubastaAsync(t, s, recibir, _cts.Token).WaitAsync(TimeSpan.FromSeconds(45)));
+            // Del Subastador al banco para revisar la bóveda, de vuelta a comprar y al banco a retirar.
+            Assert.True(await bot.PasarPorLaSubastaAsync(t, s, recibir, _cts.Token).WaitAsync(TimeSpan.FromSeconds(120)));
+            Assert.True(s.VecesQueVioLaBoveda >= 2);
+            Assert.True(s.VecesQueVioLasSubastas >= 2);
             Assert.Empty(_world.Subastas.Abiertas);
             Assert.Equal(250_000 - precio.Final, p.Gold);
             Assert.True(!p.BankInventory.Any(i => i.ObjIndex == 474), $"Barca en la bóveda. Posición {p.Pos}, banco visto {s.VecesQueVioElBanco}, bóveda {s.VecesQueVioLaBoveda}");

@@ -24,8 +24,8 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS paquete
 ADD dist/CoverAO-servidor-linux-x64.tar.gz /paquete/
 # SIN LA FIRMA NO HAY IMAGEN: un cliente sin firma.json deja afuera a la app de escritorio, y que eso se descubra al
 # armar es mejor que al primer jugador que no puede entrar. Después se saca lo que no es para un contenedor: los
-# arranques de Windows y systemd, el Server.ini (la configuración va por entorno) y las novedades de data/, que caerían
-# en el volumen y quedarían viejas al actualizar la imagen (el server usa entonces las del juego).
+# arranques de Windows y systemd, el Server.ini y data/. Las notas de esta versión viajan en
+# gamedata/ACTUALIZACIONES.json. Si el volumen trae un data/updates.txt propio, tiene prioridad.
 RUN set -e; mv /paquete/CoverAO-linux-x64 /app; cd /app; \
     if [ ! -f webclient/firma.json ] || [ ! -f archivos.json ]; then \
       echo "El paquete de dist/ no trae la firma del autor (webclient/firma.json): la app de escritorio no entraria. Usa el paquete oficial."; \

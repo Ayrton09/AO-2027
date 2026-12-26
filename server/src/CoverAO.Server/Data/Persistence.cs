@@ -169,11 +169,8 @@ public sealed class Persistence : IDisposable
         => LoadSueloConOrigen().Select(o => (o.Posicion, o.Objeto, o.Cantidad)).ToList();
 
     /// <summary>Las llaves ya vendidas (<see cref="Game.World.LlavesVendidas"/>): ficha del mercader → ranura → objeto.</summary>
-    public void SaveLlavesVendidas(IReadOnlyDictionary<int, Dictionary<int, short>> vendidas)
-    {
-        var llaves = vendidas.SelectMany(m => m.Value.Select(r => new LlaveVendida(m.Key, r.Key, r.Value))).ToList();
-        _cola.Escribir("guardar las llaves vendidas", a => a.GuardarLlavesVendidas(llaves), new RescateDeLlaves(llaves), clave: "llaves");
-    }
+    public static RescateDeLlaves FotoDeLlaves(IReadOnlyDictionary<int, Dictionary<int, short>> vendidas)
+        => new(vendidas.SelectMany(m => m.Value.Select(r => new LlaveVendida(m.Key, r.Key, r.Value))).ToList());
 
     public Dictionary<int, Dictionary<int, short>> LoadLlavesVendidas()
     {
@@ -337,7 +334,22 @@ public sealed class Persistence : IDisposable
                     break;
             }
         var junto = new RescateJunto(partes);
-        _cola.Escribir(que, junto.Aplicar, junto, cubre: claves);
+        if (partes.Any(parte => parte is RescateDeLlaves))
+            _cola.Escribir(que, GuardarVentaUnica, junto, cubre: claves);
+        else
+            _cola.Escribir(que, junto.Aplicar, junto, cubre: claves);
+
+        void GuardarVentaUnica(IAlmacen almacen)
+        {
+            try { junto.Aplicar(almacen); }
+            // Una restricción SQL también revierte la transacción. Si la cola la saltea, el
+            // autoguardado siguiente podría dejar una llave en la mochila y otra en la tienda.
+            // Mantener el orden y el rescate hasta que se pueda registrar la venta completa.
+            catch (System.Data.Common.DbException ex) when (!ColaDeLaBase.EsQueLaBaseNoResponde(ex))
+            {
+                throw new LaBaseNoResponde($"falló la venta de una propiedad, revisar la base: {ex.Message}", ex);
+            }
+        }
     }
 
     /// <summary>Espera a que la cola aplique todo lo encolado. La llaman el APAGADO —sin esto, el que se desconectó un

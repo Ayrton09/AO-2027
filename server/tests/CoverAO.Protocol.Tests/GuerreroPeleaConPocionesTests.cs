@@ -31,7 +31,10 @@ public sealed class GuerreroPeleaConPocionesTests
         // Duran más de lo que el bot las da por activas: 50.000 vueltas de 40 ms.
         Assert.True(datos.Obj(Amarilla)!.DuracionEfectoEnVueltas * 40L > Bot.EfectoDeAtributoMs);
         Assert.True(datos.Obj(Verde)!.DuracionEfectoEnVueltas * 40L > Bot.EfectoDeAtributoMs);
-        var stock = datos.Npc(Alquimista)!.StockItems.Select(s => (short)s.ObjIndex).ToList();
+        var mercader = datos.Npc(Alquimista);
+        Assert.NotNull(mercader);
+        Assert.NotNull(mercader.StockItems);
+        var stock = mercader.StockItems.Select(s => (short)s.ObjIndex).ToList();
         Assert.Contains(Amarilla, stock);
         Assert.Contains(Verde, stock);
         Assert.True(datos.Obj(RemoverParalisis) is { IsPotion: true, SubType: 5 } o

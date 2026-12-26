@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; style-src 'unsafe-inline'; font-src file:; script-src 'unsafe-inline'; img-src file:; media-src file:; frame-src http: https:" />
+        content="default-src 'none'; style-src 'unsafe-inline'; font-src file:; script-src 'self' 'unsafe-inline'; img-src file:; media-src file:; frame-src http: https:" />
   <title>AO 2027</title>
   <style>
     /* ESTILO "HIERRO Y BRASA", el mismo del juego (el autor, 15/11): hierro oscuro, una tinta y UN acento naranja de fragua
@@ -306,7 +306,8 @@
 
   <audio id="musica" src="menu/musica.mp3" loop preload="auto"></audio>
 
-  <script>
+  <script type="module">
+    import { TECLAS_DEF, TECLAS_NOMBRE, leerTeclas, reasignarTecla } from './menu/teclas.mjs';
     const $ = (id) => document.getElementById(id);
     const q = new URLSearchParams(location.search);
     const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
@@ -424,30 +425,10 @@
       $('o-completa').setAttribute('aria-checked', String(await window.escritorio.pantallaCompleta(!ahora)));
     });
 
-    // ---- Controles: las teclas del juego. Las acciones, sus nombres y sus teclas de fábrica son las de client-web/index.html
-    // (`TECLAS_DEF` y `TECLAS_NOMBRE`): si el juego agrega una, va acá también. ----
-    const TECLAS_DEF = {
-      combate: 'c', agarrar: 'a', tirar: 't', usar: 'u', equipar: 'e', domar: 'd', robar: 'r',
-      seguroRes: 's', ocultarse: 'o', nombres: 'n', actualizar: 'l',
-      hechizos: 'h', info: 'i', clan: 'j', meditar: 'm', habilidades: 'k', lanzar: 'f', escalado: 'p',
-    };
-    const TECLAS_NOMBRE = {
-      combate: 'modo combate', agarrar: 'agarrar del piso', tirar: 'tirar el elegido',
-      usar: 'usar el elegido', equipar: 'equipar el elegido', domar: 'domar', robar: 'robar',
-      seguroRes: 'seguro de resurrección', ocultarse: 'ocultarse', nombres: 'nombres on/off',
-      actualizar: 'actualizar posición', hechizos: 'libro de hechizos', info: 'estadísticas',
-      clan: 'panel de clan', meditar: 'meditar', habilidades: 'habilidades', lanzar: 'lanzar hechizo',
-      escalado: 'escalado del mundo',
-    };
-    // Las mismas que deja el juego: letras, números y algunas con nombre. Las flechas, Enter, Esc y F1-F10 son del juego.
-    const CON_NOMBRE = new Set(['shift', 'control', 'alt', 'delete', 'end', 'home', 'insert', 'pageup', 'pagedown', 'tab', ' ', 'backspace']);
+    // ---- Controles compartidos con el juego. ----
     const NOMBRE_DE_TECLA = { ' ': 'espacio', control: 'ctrl', delete: 'supr', pageup: 're pág', pagedown: 'av pág', backspace: 'borrar' };
     let capturando = null;
-    function teclasActuales() {
-      let t = { ...TECLAS_DEF };
-      try { if (ajustes.ao_teclas) t = { ...t, ...JSON.parse(ajustes.ao_teclas) }; } catch {}
-      return t;
-    }
+    const teclasActuales = () => leerTeclas(ajustes.ao_teclas);
     function pintarTeclas() {
       const t = teclasActuales();
       $('teclas').innerHTML = Object.keys(TECLAS_DEF).map((a) => `<div class="opcion"><div class="que">${esc(TECLAS_NOMBRE[a] || a)}</div>
@@ -464,14 +445,8 @@
         ev.stopPropagation();   // la tecla es para esto: ni el Esc vuelve al menú
         capturando = null;
         const k = (ev.key || '').toLowerCase();
-        if (k === 'escape') { pintarTeclas(); return; }
-        const valida = (k.length === 1 && /[a-z0-9]/.test(k)) || CON_NOMBRE.has(k);
-        if (!valida) { pintarTeclas(); return; }
         const t = teclasActuales();
-        // Si la tecla ya estaba usada, se la saca de la otra acción, como en el juego.
-        for (const a in t) if (t[a] === k && a !== accion) delete t[a];
-        t[accion] = k;
-        cambiar('ao_teclas', JSON.stringify(t));
+        if (reasignarTecla(t, accion, k)) cambiar('ao_teclas', JSON.stringify(t));
         pintarTeclas();
       };
     });

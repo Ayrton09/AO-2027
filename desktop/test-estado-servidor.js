@@ -16,14 +16,21 @@ async function probar() {
     leerJson: async () => lista, esperaMs: 500,
   });
   const entradas = [
+    'https://AO.example.org:7669', 'https://ao.example.org:7669/',
     'https://AO.example.org:7669/mundo', 'https://ao.example.org:7669/mundo/',
     'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://ao.local',
     'http://ao.example.org', 'https://usuario:clave@ao.example.org', 'file:///tmp',
     'https://ao.example.org/?token=prueba', 'https://ao.example.org/#privado',
   ].map(direccion => ({ direccion, nombre: ' Reino  Norte ' }));
   assert.deepEqual(await leer([...entradas, null, {}]), [
-    { direccion: 'https://ao.example.org:7669/mundo/', nombreDelServer: 'Reino Norte' },
+    { direccion: 'https://ao.example.org:7669/', nombreDelServer: 'Reino Norte' },
   ]);
+  await assert.rejects(leer([{ direccion: 'https://ejemplo.org/juego/', nombre: 'Con prefijo' }]), /válidas/);
+  assert.equal(estadoServidor.normalizar(' localhost:7669 '), 'http://localhost:7669/');
+  assert.equal(estadoServidor.normalizar('http://[::1]:7669/'), 'http://[::1]:7669/');
+  for (const dir of ['localhost:7669/juego', 'http://localhost:7669/juego/../', 'https://ejemplo.org//',
+    'https://ejemplo.org?juego', 'https://ejemplo.org/#x', 'http://user@ejemplo.org', 'ftp://ejemplo.org'])
+    assert.equal(estadoServidor.normalizar(dir), null, dir);
   assert.deepEqual(await leer([]), []);
   await assert.rejects(leer({}), /inválido/);
   await assert.rejects(leer([null]), /válidas/);

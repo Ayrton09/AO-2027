@@ -7,7 +7,7 @@
 //   --clave <ruta>   otra clave privada que la de ~/.coverao-firma/clave-privada.pem
 //
 // Archivos oficiales: los de la raíz del paquete (menos el Server.ini del host y lo que el server escribe ahí), las carpetas
-// gamedata/, webclient/ y wwwroot/, y de data/ sólo updates.txt. Lo demás (personajes, base, logs, backups) no se lista: el
+// gamedata/ (incluidas las novedades), webclient/ y wwwroot/. Lo del host en data/ no se lista: el
 // actualizador no toca lo que no está en la lista.
 const fs = require('fs');
 const os = require('os');
@@ -59,7 +59,6 @@ for (const e of fs.readdirSync(carpeta, { withFileTypes: true })) {
   if (e.isFile() && !NO_SON_DEL_PAQUETE.has(e.name.toLowerCase())) oficiales.push(e.name);
   else if (e.isDirectory() && CARPETAS.includes(e.name)) recorrer(path.join(carpeta, e.name), e.name, oficiales);
 }
-if (fs.existsSync(path.join(carpeta, 'data', 'updates.txt'))) oficiales.push('data/updates.txt');
 
 const archivos = {};
 for (const rel of oficiales.sort()) {

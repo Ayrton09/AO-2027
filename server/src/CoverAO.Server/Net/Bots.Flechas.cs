@@ -41,7 +41,7 @@ public sealed partial class Bot
     /// <summary>Cuántas pide en un paquete: de a una para aprender, y las flechas del lote de a <see cref="FlechasPorPaquete"/>, sin
     /// pasarse del lote.</summary>
     private short CantidadPorPaquete(SentidosDelBot s, short receta, Oficios.Fabricacion regla, Func<int, int> tiene) =>
-        CarpinteroFabricaParaVender(s) && receta == _loteDeCarpinteria && EsFlechaDeCarpintero(_entorno.Datos, receta)
+        LoteDeCarpinteria(s) == receta && EsFlechaDeCarpintero(_entorno.Datos, receta)
             ? (short)Math.Clamp(Math.Min(CuantasAlcanzan(_entorno.Datos, receta, regla, tiene), FlechasPorLote - tiene(receta)), 1, FlechasPorPaquete)
             : DruidaSeLaHace(s, receta) ? (short)Math.Clamp(CuantasAlcanzan(_entorno.Datos, receta, regla, tiene), 1, PocionesPorPaquete)
             : (short)1;

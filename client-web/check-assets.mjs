@@ -59,6 +59,17 @@ function seUsaElGrh(id) {
 // Cada grh dice de qué hoja sale. Una hoja que falte deja un agujero donde iba el sprite.
 {
   const grh = leer(join(A, 'grh.json')).grh;
+  const items = leer(join(A, 'items.json'));
+  for (const [id, [icono]] of Object.entries(items)) {
+    if (icono && !grh[icono]) fallas.push(`objeto ${id}: gráfico inexistente ${icono}`);
+  }
+  const graficosServidor = leer(join(RAIZ, 'gamedata/grh.json')).grh;
+  for (const obj of leer(join(RAIZ, 'gamedata/obj.json')).OBJ) {
+    for (const clave of ['GrhIndex', 'VGrande']) {
+      const id = Number(obj[clave] || 0);
+      if (id && !graficosServidor[id]) fallas.push(`objeto ${obj._index}: ${clave} inexistente ${id}`);
+    }
+  }
   const hojas = new Map();                 // hoja -> cuántos grh la usan
   for (const g of Object.values(grh)) {
     if (g && typeof g === 'object' && 'file' in g) hojas.set(g.file, (hojas.get(g.file) || 0) + 1);
@@ -187,12 +198,19 @@ function seUsaElGrh(id) {
 {
   const hay = new Set();
   const destinos = new Map();
+  const salidas = leer(join(RAIZ, 'gamedata/MapExits.json'));
+  const valida = e => Array.isArray(e) && e.length === 5
+    && [e[0], e[1], e[3], e[4]].every(n => Number.isInteger(n) && n >= 1 && n <= 100);
+  for (const [mapa, lista] of Object.entries(salidas)) {
+    for (const e of lista) if (!valida(e)) fallas.push(`salida fuera de rango en el servidor, mapa ${mapa}: ${e}`);
+  }
   for (const f of readdirSync(A).filter((x) => /^map\d+\.json$/.test(x))) {
     hay.add(Number(f.match(/\d+/)[0]));
   }
   for (const f of readdirSync(A).filter((x) => /^map\d+\.json$/.test(x))) {
     const origen = Number(f.match(/\d+/)[0]);
     for (const e of (leer(join(A, f)).exits || [])) {
+      if (!valida(e)) fallas.push(`salida fuera de rango en el cliente, mapa ${origen}: ${e}`);
       const d = Array.isArray(e) ? e[2] : null;
       if (Number.isInteger(d) && d > 0 && !destinos.has(d)) destinos.set(d, origen);
     }

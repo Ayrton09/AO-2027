@@ -31,18 +31,19 @@ public static class Equipment
 
     /// <summary>
     /// ¿DE QUÉ GÉNERO ES ESA PRENDA? Sólo la armadura de cuerpo tiene (<see cref="MiraElGenero"/>): la marca de la data si la
-    /// trae, y si no, DE HOMBRE, salvo las túnicas y la ropa de novato de la Orca, que son de cualquiera (0).
+    /// trae, y si no, DE HOMBRE, salvo túnicas, ropa inicial de la Orca y uniformes sin versión por género (0).
     ///
     /// <para>DECISIÓN DEL AUTOR del 2026-09-27, sobre otro reporte del tester: "en todas las ropas, las de hombre se las pueden
     /// poner las mujeres". La data marca sólo las 43 de mujer; las de hombre no tienen marca, así que se las distingue por
     /// descarte: todo lo que no es de mujer es de hombre, salvo las túnicas (<see cref="EsTunica"/>), que las usa cualquiera.
     /// Y las Vestimentas Tribales (Newbies), la ropa con la que nace la Orca, porque no tienen versión de mujer (ver
-    /// <see cref="RopaDeNovatoDeMujer"/>). A una mujer le quedan las de mujer y las túnicas.</para>
+    /// <see cref="RopaDeNovatoDeMujer"/>). Los premios 1500–1593 de las tres facciones sólo tienen variantes por
+    /// estatura. La restricción de bando y la de raza se comprueban aparte, también para los ya entregados.</para>
     /// </summary>
     public static int GeneroDeLaPrenda(ObjInfo o) =>
         !MiraElGenero(o) ? 0
         : o.Gender > 0 ? o.Gender
-        : EsTunica(o) || o.Index == TribalesDeNovato ? 0
+        : EsTunica(o) || o.Index == TribalesDeNovato || (o.Index is >= 1500 and <= 1593 && o.Faccion is 1 or 2 or 3) ? 0
         : Hombre;
 
     /// <summary>¿Es una túnica? Por el nombre: la data no trae otra cosa que las distinga, y son 57, con y sin acento.</summary>

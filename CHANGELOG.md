@@ -2,6 +2,49 @@
 
 Lo que cambia en cada versión, escrito para el jugador. El juego las muestra en Menú → Novedades.
 
+## 1.2.7 (2026-12-26)
+
+### Casas y correo
+
+- **Comprar una casa** ahora guarda juntos el pago, la llave en la mochila y la venta de la propiedad. Si el servidor se interrumpe antes del próximo guardado, los tres cambios se recuperan juntos.
+- Si dos vendedores ofrecen la misma casa, la compra retira la llave de ambos mostradores, incluso si otro jugador tiene abierta la tienda. Los comerciantes ya no aceptan que les vendas de vuelta una llave de propiedad registrada.
+- **El buzón** muestra las cartas al hacer doble clic y al volver a abrir la pestaña Correo. Al retirar un adjunto, la bandeja espera la respuesta del servidor y evita los pedidos duplicados.
+- Si la mochila y el suelo están llenos, el objeto sigue en la carta. Hacé lugar y volvé a intentar. El botón Borrar se habilita cuando retirás el adjunto.
+
+### Familiares y combate
+
+- La pantalla vuelve a la normalidad al terminar la ceguera, al quitar el efecto o al morir. Recibir otro golpe de ceguera mientras dura el primero ya no deja la pantalla oscura.
+- Los golpes y hechizos de los familiares respetan la inmunidad a la parálisis de los jefes, incluido el Rey Dragón.
+- Al atacar criaturas, el familiar espera **tres segundos** entre acciones, tanto si lanza un hechizo como si golpea. Si no puede lanzar la magia elegida, puede intentar un golpe en ese turno.
+- Una parálisis aplicada después de una inmovilización vuelve a impedir la salida del juego mientras dura.
+
+### Facciones, monturas y navegación
+
+- Los **94 uniformes de facción** que sólo tenían variantes por altura ahora sirven para ambos géneros. También podés usar los que ya recibiste. Se mantienen los requisitos de cada prenda, sus defensas y la facción correspondiente.
+- Al embarcar, la montura se desequipa y queda en la mochila. Al desembarcar podés volver a montar. Si una montura había quedado marcada como equipada por error, la marca se corrige al ingresar.
+- Los carpinteros reservan una embarcación para navegar y cuentan únicamente las sobrantes al preparar lotes para vender en subastas.
+- Después de un reinicio, los bots revisan si tienen un barco utilizable en la bóveda antes de comprar otro. Si el banco no responde, conservan el retiro pendiente.
+- Cuando hay varios pasos por agua hacia la misma zona, los bots buscan uno alcanzable. Por ejemplo, entre los mapas 23 y 24 pueden usar la salida vecina si la primera queda fuera de su alcance.
+
+### Controles, mapas y directorio
+
+- El lanzador incluye **Inventario** entre las teclas configurables. Por defecto se abre con B en la interfaz moderna. Si reasignás una tecla, su acción anterior queda libre incluso después de reiniciar.
+- El directorio, el menú y el acceso directo usan la dirección raíz del servidor. Si pegás una dirección con una subcarpeta, el cliente te avisa antes de intentar conectarse.
+- Se retiraron seis salidas inválidas de las zonas bloqueadas de los mapas 113, 172 y 188. Se conservaron el guardia muerto y las siete placas que apuntaban a gráficos inexistentes, sin asignarles imágenes de otros objetos.
+
+### Espectador y permisos de GM
+
+- Al observar desde un personaje, los sonidos y efectos siguen a la cámara. Ya no se mezclan con los del lugar donde quedó el GM ni se duplican cuando ambos están cerca. Al dejar de observar, vuelve el sonido del personaje.
+- La cámara muestra también los diálogos de los bots, los gritos y los globos del chat global. Los sonidos de mapa se oyen donde está el personaje observado.
+- Ascender a un jugador a GM desde el panel mantiene su conexión. Recibe los nuevos permisos al volver a ingresar. Si pierde permisos de staff, el servidor cierra la sesión de inmediato.
+
+### Para quienes alojan o distribuyen el juego
+
+- **Actualizá el servidor y el cliente a la 1.2.7** para jugar juntos. No hace falta crear personajes nuevos ni editar el archivo `Server.ini`.
+- Las novedades de la versión viajan firmadas en `gamedata/ACTUALIZACIONES.json`. Docker también las muestra con un volumen nuevo. Si personalizaste `data/updates.txt`, tu mensaje conserva la prioridad.
+- Los paquetes excluyen la carpeta `data/` completa. El publicador exige los siete archivos de la versión y comprueba sus nombres, estado y huellas SHA-256 antes de marcarla como última versión.
+- Se actualizaron las dependencias de armado del escritorio y las instrucciones de compilación, firma y despliegue con Docker. El servidor sigue en .NET 10 LTS.
+
 ## 1.2.6 (2026-12-22)
 
 ### Bots con barcos propios

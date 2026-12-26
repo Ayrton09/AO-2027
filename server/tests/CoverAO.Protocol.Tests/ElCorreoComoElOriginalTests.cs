@@ -52,6 +52,7 @@ public class ElCorreoComoElOriginalTests : IDisposable
     {
         _cts.Cancel();
         try { _corriendo.Wait(TimeSpan.FromSeconds(5)); } catch { /* cancelado */ }
+        _db.Dispose();
         try { Directory.Delete(_root, recursive: true); } catch { /* el temp queda */ }
     }
 
@@ -61,10 +62,16 @@ public class ElCorreoComoElOriginalTests : IDisposable
         Pos = new WorldPos(1, x, 50), Heading = 3, Hp = 100, MaxHp = 100, Level = 1, Gold = 10_000,
     };
 
+    private void DarDeAlta(Player p)
+    {
+        _db.CreateCharacter(_db.CreateAccount(p.Account, "clave_ficticia")!, p.Name, p.CharIndex, 1, 1, 3, 1, 1);
+        _db.SaveCharacter(p);
+    }
+
     private (Player, ClientSession, Transporte) Conectado(string nombre, byte x)
     {
         var p = Pj(nombre, x);
-        _db.SaveCharacter(p);
+        DarDeAlta(p);
         var t = new Transporte();
         var sesion = new ClientSession(t, _dispatcher) { Player = p };
         p.Connection = sesion;
@@ -190,6 +197,38 @@ public class ElCorreoComoElOriginalTests : IDisposable
     }
 
     [Fact]
+    public async Task Sin_espacio_el_adjunto_se_confirma_y_no_se_puede_borrar_hasta_retirarlo()
+    {
+        var (p, s, t) = Conectado("Aldo", 50);
+        for (byte i = 1; i <= GameLimits.MaxInventorySlots; i++)
+            p.Inventory[i] = new InventorySlot { ObjIndex = 1, Amount = 1 };
+        for (byte x = 35; x <= 65; x++)
+        for (byte y = 35; y <= 65; y++) _world.SetGround(new WorldPos(1, x, y), 1, 1);
+        var carta = new MailEntry("Bruma", "tomá", PocionRoja, 2);
+        _world.DeliverMail("Aldo", carta);
+        await Buzon(s, 5, 1);
+        await Buzon(s, 6, 1);
+        await Asentar(t);
+        Assert.Equal(carta, Assert.Single(_world.PeekMail("Aldo")));
+        Assert.Equal(2, t.Recibidos.Count(x => x.SequenceEqual(ServerMessages.CorreoList([carta]))));
+        Assert.Contains(t.Textos(), texto => texto.Contains("sigue en la carta"));
+        p.Inventory[1] = default;
+        await Buzon(s, 5, 1);
+        _db.EsperarEscriturasPendientes();
+        var recuperado = _db.LoadCharacter(p.Name, p.CharIndex, p.Account)!;
+        Assert.Equal(PocionRoja, recuperado.Inventory[1].ObjIndex);
+        Assert.Equal(2, recuperado.Inventory[1].Amount);
+        Assert.Equal(0, Assert.Single(_db.LoadMailboxes()[p.Name]).ObjIndex);
+        await Buzon(s, 6, 1);
+        await Asentar(t);
+        Assert.Equal(2, p.Inventory[1].Amount);
+        Assert.Equal(PocionRoja, p.Inventory[1].ObjIndex);
+        Assert.True(t.Recibio(ServerMessages.CorreoList([carta with { ObjIndex = 0, Amount = 0 }])));
+        Assert.True(t.Recibio(ServerMessages.CorreoList([])));
+        Assert.Empty(_world.PeekMail("Aldo"));
+    }
+
+    [Fact]
     public async Task Retirar_con_el_inventario_lleno_avisa_y_lo_tira_al_piso()
     {
         var (p, s, t) = Conectado("Aldo", 50);
@@ -208,7 +247,7 @@ public class ElCorreoComoElOriginalTests : IDisposable
     {
         var (gm, s, t) = Conectado("Rugura", 50);
         gm.Privileges = 8;
-        _db.SaveCharacter(Pj("Bruma", 60));                // offline
+        DarDeAlta(Pj("Bruma", 60));                // offline
 
         await Mandar(s, new ByteQueueWriter().WriteByte((byte)ClientPacketId.GMCommands).WriteByte(87)
             .WriteAsciiString("Bruma").WriteAsciiString("ya te ayudo").WriteAsciiString("Usuario").ToArray());
@@ -225,7 +264,7 @@ public class ElCorreoComoElOriginalTests : IDisposable
     {
         var (gm, s, t) = Conectado("Rugura", 50);
         gm.Privileges = 8;
-        _db.SaveCharacter(Pj("Bruma", 60));
+        DarDeAlta(Pj("Bruma", 60));
         for (int i = 0; i < GameLimits.MaxCorreos; i++) _world.DeliverMail("Bruma", new MailEntry("x", "y", 0, 0));
 
         await Mandar(s, new ByteQueueWriter().WriteByte((byte)ClientPacketId.GMCommands).WriteByte(87)
